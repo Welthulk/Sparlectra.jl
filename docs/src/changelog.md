@@ -1,3 +1,9 @@
+# Version 1.3.2 - 2026-12-02
+
+Faster CGMES import.
+
+- **CGMES files are parsed once.** The pass that orders the files of a delivery reads only the model header; before, every file was parsed twice. The import result is the same.
+
 # Version 1.3.1 - 2026-11-24
 
 Batch executor rule and two fixes.
