@@ -491,6 +491,28 @@ function run_cgmes_importer_tests()
       @test !haskey(store.objects, "_should_not_appear")
     end)() end
 
+    @testset "header pass gives the file info of the whole document" begin (function ()
+      # readCGMESHeader parses only the document head; it must return what
+      # the whole-document pass with an empty profile filter returns, also
+      # where it has to fall back to the whole document
+      C = Sparlectra.CGMESImporter
+      head_block = r"<md:FullModel.*?</md:FullModel>"s
+      docs = [
+        "eq" => _CGMES_SYNTH_EQ,
+        "ssh" => _CGMES_SYNTH_SSH,
+        "difference" => _CGMES_SYNTH_DIFF,
+        "headerless" => replace(_CGMES_SYNTH_EQ, head_block => ""),
+        "self-closing header" => replace(_CGMES_SYNTH_EQ, head_block => "<md:FullModel rdf:about=\"urn:uuid:sc\"/>"),
+        "header without profile" => replace(_CGMES_SYNTH_EQ, head_block => "<md:FullModel rdf:about=\"urn:uuid:np\"></md:FullModel>"),
+      ]
+      for (label, text) in docs
+        f = C.CGMESFile(label * ".xml", "synthetic", text)
+        whole = C.readCGMESFile!(Dict{String,C.CIMObject}(), Dict{Symbol,Vector{String}}(), f; profile_filter = Set{Symbol}())
+        head = C.readCGMESHeader(f)
+        @test all(x -> getfield(whole, x) == getfield(head, x), fieldnames(C.CGMESFileInfo))
+      end
+    end)() end
+
     @testset "import failure analysis names supplied models and gaps" begin (function ()
       # The synthetic store carries a model id per file and known unresolved
       # references (_missing_container, the island's _tn_* members).

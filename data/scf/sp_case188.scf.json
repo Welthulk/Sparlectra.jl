@@ -11084,7 +11084,8 @@
           "node": 48,
           "sensor": 722,
           "sigma": 1.0,
-          "type": "P"
+          "type": "P",
+          "value": 1.57376892
         },
         {
           "node": 48,
@@ -11204,8 +11205,7 @@
           "node": 20,
           "sensor": 541,
           "sigma": 0.55,
-          "type": "U",
-          "value": 109.381956
+          "type": "U"
         },
         {
           "node": 20,
@@ -11367,7 +11367,8 @@
           "node": 163,
           "sensor": 550,
           "sigma": 0.55,
-          "type": "U"
+          "type": "U",
+          "value": 107.628102
         },
         {
           "node": 163,
@@ -11421,8 +11422,7 @@
           "node": 51,
           "sensor": 553,
           "sigma": 0.55,
-          "type": "U",
-          "value": 107.432699
+          "type": "U"
         },
         {
           "node": 51,
@@ -11482,7 +11482,8 @@
           "node": 67,
           "sensor": 744,
           "sigma": 1.0,
-          "type": "P"
+          "type": "P",
+          "value": -10.5517821
         },
         {
           "node": 67,
@@ -11699,14 +11700,14 @@
           "node": 85,
           "sensor": 756,
           "sigma": 1.0,
-          "type": "P"
+          "type": "P",
+          "value": -1.12156524
         },
         {
           "node": 85,
           "sensor": 756,
           "sigma": 1.0,
-          "type": "Q",
-          "value": 0.345855552
+          "type": "Q"
         },
         {
           "node": 25,
@@ -11767,8 +11768,7 @@
           "node": 27,
           "sensor": 572,
           "sigma": 0.1,
-          "type": "U",
-          "value": 17.8643782
+          "type": "U"
         },
         {
           "node": 27,
@@ -11786,7 +11786,8 @@
           "node": 68,
           "sensor": 573,
           "sigma": 0.1,
-          "type": "U"
+          "type": "U",
+          "value": 17.4320042694489441
         },
         {
           "node": 68,
@@ -11804,8 +11805,7 @@
           "node": 138,
           "sensor": 574,
           "sigma": 0.1,
-          "type": "U",
-          "value": 16.8264898
+          "type": "U"
         },
         {
           "node": 138,
@@ -11865,8 +11865,7 @@
           "node": 92,
           "sensor": 765,
           "sigma": 1.0,
-          "type": "P",
-          "value": 1.60421036
+          "type": "P"
         },
         {
           "node": 92,
@@ -11932,7 +11931,8 @@
           "node": 110,
           "sensor": 581,
           "sigma": 0.1,
-          "type": "U"
+          "type": "U",
+          "value": 17.322401
         },
         {
           "node": 110,
@@ -11950,7 +11950,8 @@
           "node": 174,
           "sensor": 582,
           "sigma": 0.1,
-          "type": "U"
+          "type": "U",
+          "value": 16.825493
         },
         {
           "node": 174,
@@ -11969,14 +11970,13 @@
           "sensor": 583,
           "sigma": 0.1,
           "type": "U",
-          "value": 16.5758005374439654
+          "value": 16.5758005
         },
         {
           "node": 164,
           "sensor": 771,
           "sigma": 1.0,
-          "type": "P",
-          "value": -0.94026106
+          "type": "P"
         },
         {
           "node": 164,
@@ -12030,7 +12030,8 @@
           "node": 39,
           "sensor": 774,
           "sigma": 1.0,
-          "type": "P"
+          "type": "P",
+          "value": 0.946598132
         },
         {
           "node": 39,
@@ -12042,8 +12043,7 @@
           "node": 53,
           "sensor": 587,
           "sigma": 0.55,
-          "type": "U",
-          "value": 107.204117
+          "type": "U"
         },
         {
           "node": 53,
@@ -12061,8 +12061,7 @@
           "node": 28,
           "sensor": 588,
           "sigma": 0.55,
-          "type": "U",
-          "value": 105.342227
+          "type": "U"
         },
         {
           "node": 28,
@@ -12074,7 +12073,8 @@
           "node": 28,
           "sensor": 776,
           "sigma": 1.0,
-          "type": "Q"
+          "type": "Q",
+          "value": 0.73023622
         },
         {
           "node": 71,
@@ -12104,7 +12104,8 @@
           "node": 136,
           "sensor": 778,
           "sigma": 1.0,
-          "type": "P"
+          "type": "P",
+          "value": 14.8727876
         },
         {
           "node": 136,
@@ -12170,7 +12171,8 @@
           "node": 90,
           "sensor": 594,
           "sigma": 0.55,
-          "type": "U"
+          "type": "U",
+          "value": 107.311749
         },
         {
           "node": 90,
@@ -12188,7 +12190,8 @@
           "node": 118,
           "sensor": 595,
           "sigma": 0.55,
-          "type": "U"
+          "type": "U",
+          "value": 107.536377
         },
         {
           "node": 118,
@@ -12224,7 +12227,8 @@
           "node": 109,
           "sensor": 597,
           "sigma": 0.55,
-          "type": "U"
+          "type": "U",
+          "value": 108.096418
         },
         {
           "node": 109,
@@ -12296,7 +12300,8 @@
           "node": 12,
           "sensor": 601,
           "sigma": 0.55,
-          "type": "U"
+          "type": "U",
+          "value": 104.987661
         },
         {
           "node": 12,
@@ -12344,21 +12349,20 @@
           "node": 54,
           "sensor": 791,
           "sigma": 1.0,
-          "type": "Q",
-          "value": -1.43758674
+          "type": "Q"
         },
         {
           "node": 29,
           "sensor": 604,
           "sigma": 0.1,
-          "type": "U"
+          "type": "U",
+          "value": 19.0665382
         },
         {
           "node": 29,
           "sensor": 792,
           "sigma": 1.0,
-          "type": "P",
-          "value": 0.928607208
+          "type": "P"
         },
         {
           "node": 29,
@@ -12418,21 +12422,21 @@
           "node": 144,
           "sensor": 795,
           "sigma": 1.0,
-          "type": "Q"
+          "type": "Q",
+          "value": -0.0219194297
         },
         {
           "node": 155,
           "sensor": 608,
           "sigma": 0.1,
           "type": "U",
-          "value": 16.78921119115454497
+          "value": 16.7892111911547715
         },
         {
           "node": 155,
           "sensor": 796,
           "sigma": 1.0,
-          "type": "P",
-          "value": -0.534659021
+          "type": "P"
         },
         {
           "node": 155,
@@ -12486,8 +12490,7 @@
           "node": 116,
           "sensor": 799,
           "sigma": 1.0,
-          "type": "P",
-          "value": -1.66237469
+          "type": "P"
         },
         {
           "node": 116,
@@ -12571,7 +12574,8 @@
           "node": 159,
           "sensor": 616,
           "sigma": 0.1,
-          "type": "U"
+          "type": "U",
+          "value": 18.4712672
         },
         {
           "node": 159,
@@ -12589,7 +12593,8 @@
           "node": 77,
           "sensor": 617,
           "sigma": 0.1,
-          "type": "U"
+          "type": "U",
+          "value": 17.7095357
         },
         {
           "node": 77,
@@ -12607,8 +12612,7 @@
           "node": 13,
           "sensor": 618,
           "sigma": 0.1,
-          "type": "U",
-          "value": 17.4922859459483759
+          "type": "U"
         },
         {
           "node": 13,
@@ -12728,14 +12732,14 @@
           "node": 151,
           "sensor": 812,
           "sigma": 1.0,
-          "type": "Q"
+          "type": "Q",
+          "value": -1.06996833
         },
         {
           "node": 5,
           "sensor": 625,
           "sigma": 0.1,
-          "type": "U",
-          "value": 17.9542028
+          "type": "U"
         },
         {
           "node": 5,
@@ -12747,15 +12751,13 @@
           "node": 5,
           "sensor": 813,
           "sigma": 1.0,
-          "type": "Q",
-          "value": -1.12178069
+          "type": "Q"
         },
         {
           "node": 91,
           "sensor": 626,
           "sigma": 0.1,
-          "type": "U",
-          "value": 17.3154934994278253
+          "type": "U"
         },
         {
           "node": 91,
@@ -12773,7 +12775,8 @@
           "node": 120,
           "sensor": 627,
           "sigma": 0.1,
-          "type": "U"
+          "type": "U",
+          "value": 16.6927878
         },
         {
           "node": 120,
@@ -12785,8 +12788,7 @@
           "node": 120,
           "sensor": 815,
           "sigma": 1.0,
-          "type": "Q",
-          "value": -1.58768412
+          "type": "Q"
         },
         {
           "node": 130,
@@ -12864,7 +12866,8 @@
           "node": 78,
           "sensor": 632,
           "sigma": 0.55,
-          "type": "U"
+          "type": "U",
+          "value": 108.131876
         },
         {
           "node": 78,
@@ -12960,7 +12963,8 @@
           "node": 140,
           "sensor": 825,
           "sigma": 1.0,
-          "type": "P"
+          "type": "P",
+          "value": -19.6706243
         },
         {
           "node": 140,
@@ -12978,8 +12982,7 @@
           "node": 65,
           "sensor": 826,
           "sigma": 1.0,
-          "type": "P",
-          "value": -0.923102128
+          "type": "P"
         },
         {
           "node": 65,
@@ -13010,7 +13013,7 @@
           "sensor": 640,
           "sigma": 0.55,
           "type": "U",
-          "value": 109.674513861105232
+          "value": 109.674514
         },
         {
           "node": 3,
@@ -13053,8 +13056,7 @@
           "node": 119,
           "sensor": 830,
           "sigma": 1.0,
-          "type": "P",
-          "value": 0.243674931
+          "type": "P"
         },
         {
           "node": 119,
@@ -13120,14 +13122,14 @@
           "node": 167,
           "sensor": 646,
           "sigma": 0.55,
-          "type": "U",
-          "value": 106.180906
+          "type": "U"
         },
         {
           "node": 167,
           "sensor": 834,
           "sigma": 1.0,
-          "type": "P"
+          "type": "P",
+          "value": -10.9338112
         },
         {
           "node": 167,
@@ -13176,7 +13178,7 @@
           "sensor": 649,
           "sigma": 0.1,
           "type": "U",
-          "value": 19.1018335
+          "value": 19.10183354629539698
         },
         {
           "node": 15,
@@ -13194,8 +13196,7 @@
           "node": 18,
           "sensor": 650,
           "sigma": 0.1,
-          "type": "U",
-          "value": 18.5833661498724201
+          "type": "U"
         },
         {
           "node": 18,
@@ -13213,7 +13214,8 @@
           "node": 43,
           "sensor": 651,
           "sigma": 0.1,
-          "type": "U"
+          "type": "U",
+          "value": 18.1536790863670405
         },
         {
           "node": 43,
@@ -13231,8 +13233,7 @@
           "node": 62,
           "sensor": 652,
           "sigma": 0.1,
-          "type": "U",
-          "value": 17.5146368
+          "type": "U"
         },
         {
           "node": 62,
@@ -13250,8 +13251,7 @@
           "node": 38,
           "sensor": 653,
           "sigma": 0.1,
-          "type": "U",
-          "value": 16.8661997
+          "type": "U"
         },
         {
           "node": 38,
@@ -13395,7 +13395,8 @@
           "node": 181,
           "sensor": 661,
           "sigma": 0.1,
-          "type": "U"
+          "type": "U",
+          "value": 18.5952141381270497
         },
         {
           "node": 181,
@@ -13419,15 +13420,13 @@
           "node": 101,
           "sensor": 850,
           "sigma": 1.0,
-          "type": "P",
-          "value": -2.65313727
+          "type": "P"
         },
         {
           "node": 101,
           "sensor": 850,
           "sigma": 1.0,
-          "type": "Q",
-          "value": -1.13373347
+          "type": "Q"
         },
         {
           "node": 168,
@@ -13451,8 +13450,7 @@
           "node": 158,
           "sensor": 664,
           "sigma": 0.1,
-          "type": "U",
-          "value": 16.8836728584494034
+          "type": "U"
         },
         {
           "node": 158,
@@ -13470,7 +13468,8 @@
           "node": 82,
           "sensor": 665,
           "sigma": 0.1,
-          "type": "U"
+          "type": "U",
+          "value": 16.4807663312263042
         },
         {
           "node": 82,
@@ -13542,14 +13541,14 @@
           "node": 36,
           "sensor": 669,
           "sigma": 0.1,
-          "type": "U"
+          "type": "U",
+          "value": 18.596833
         },
         {
           "node": 36,
           "sensor": 857,
           "sigma": 1.0,
-          "type": "P",
-          "value": 2.49900113
+          "type": "P"
         },
         {
           "node": 36,
@@ -13580,15 +13579,13 @@
           "node": 141,
           "sensor": 671,
           "sigma": 0.1,
-          "type": "U",
-          "value": 17.6148369
+          "type": "U"
         },
         {
           "node": 141,
           "sensor": 859,
           "sigma": 1.0,
-          "type": "P",
-          "value": -0.437236099
+          "type": "P"
         },
         {
           "node": 141,
@@ -13600,8 +13597,7 @@
           "node": 150,
           "sensor": 672,
           "sigma": 0.1,
-          "type": "U",
-          "value": 16.8615529
+          "type": "U"
         },
         {
           "node": 150,
@@ -13619,14 +13615,14 @@
           "node": 6,
           "sensor": 673,
           "sigma": 0.1,
-          "type": "U",
-          "value": 16.5924269
+          "type": "U"
         },
         {
           "node": 6,
           "sensor": 861,
           "sigma": 1.0,
-          "type": "P"
+          "type": "P",
+          "value": -1.54701969
         },
         {
           "node": 6,
@@ -13710,8 +13706,7 @@
           "node": 102,
           "sensor": 678,
           "sigma": 0.55,
-          "type": "U",
-          "value": 105.970374
+          "type": "U"
         },
         {
           "node": 102,
@@ -13819,8 +13814,7 @@
           "node": 49,
           "sensor": 684,
           "sigma": 0.55,
-          "type": "U",
-          "value": 107.08501
+          "type": "U"
         },
         {
           "node": 49,
@@ -13844,8 +13838,7 @@
           "node": 59,
           "sensor": 873,
           "sigma": 1.0,
-          "type": "P",
-          "value": -0.469142556
+          "type": "P"
         },
         {
           "node": 59,
@@ -13947,7 +13940,8 @@
           "node": 100,
           "sensor": 691,
           "sigma": 0.55,
-          "type": "U"
+          "type": "U",
+          "value": 105.279852
         },
         {
           "node": 100,
@@ -14001,7 +13995,8 @@
           "node": 103,
           "sensor": 694,
           "sigma": 0.1,
-          "type": "U"
+          "type": "U",
+          "value": 19.0438503879431864
         },
         {
           "node": 103,
@@ -14019,7 +14014,8 @@
           "node": 179,
           "sensor": 695,
           "sigma": 0.1,
-          "type": "U"
+          "type": "U",
+          "value": 18.4395323
         },
         {
           "node": 179,
@@ -14055,14 +14051,14 @@
           "node": 172,
           "sensor": 697,
           "sigma": 0.1,
-          "type": "U",
-          "value": 17.3422714
+          "type": "U"
         },
         {
           "node": 172,
           "sensor": 885,
           "sigma": 1.0,
-          "type": "P"
+          "type": "P",
+          "value": -3.21447647
         },
         {
           "node": 172,
@@ -14074,8 +14070,7 @@
           "node": 160,
           "sensor": 698,
           "sigma": 0.1,
-          "type": "U",
-          "value": 17.1255478076110834
+          "type": "U"
         },
         {
           "node": 160,
@@ -14093,8 +14088,7 @@
           "node": 87,
           "sensor": 699,
           "sigma": 0.1,
-          "type": "U",
-          "value": 16.6219574
+          "type": "U"
         },
         {
           "node": 87,
@@ -14112,14 +14106,14 @@
           "node": 23,
           "sensor": 700,
           "sigma": 0.1,
-          "type": "U",
-          "value": 16.4695387187603104
+          "type": "U"
         },
         {
           "node": 23,
           "sensor": 888,
           "sigma": 1.0,
-          "type": "P"
+          "type": "P",
+          "value": 0.579471296
         },
         {
           "node": 23,
@@ -14221,8 +14215,7 @@
           "node": 153,
           "sensor": 706,
           "sigma": 0.1,
-          "type": "U",
-          "value": 18.5687703
+          "type": "U"
         },
         {
           "node": 153,
@@ -14258,13 +14251,15 @@
           "node": 89,
           "sensor": 708,
           "sigma": 0.1,
-          "type": "U"
+          "type": "U",
+          "value": 17.6214443
         },
         {
           "node": 89,
           "sensor": 896,
           "sigma": 1.0,
-          "type": "P"
+          "type": "P",
+          "value": 3.44737519
         },
         {
           "node": 89,
@@ -14276,7 +14271,8 @@
           "node": 113,
           "sensor": 709,
           "sigma": 0.1,
-          "type": "U"
+          "type": "U",
+          "value": 16.7277696
         },
         {
           "node": 113,
@@ -14366,8 +14362,7 @@
           "node": 165,
           "sensor": 714,
           "sigma": 0.1,
-          "type": "U",
-          "value": 18.359684492501811004
+          "type": "U"
         },
         {
           "node": 165,
@@ -14385,7 +14380,8 @@
           "node": 86,
           "sensor": 715,
           "sigma": 0.1,
-          "type": "U"
+          "type": "U",
+          "value": 18.0509941
         },
         {
           "node": 86,
@@ -14403,7 +14399,8 @@
           "node": 19,
           "sensor": 716,
           "sigma": 0.1,
-          "type": "U"
+          "type": "U",
+          "value": 17.5394075
         },
         {
           "node": 19,
@@ -14415,15 +14412,13 @@
           "node": 19,
           "sensor": 904,
           "sigma": 1.0,
-          "type": "Q",
-          "value": -0.0340195131
+          "type": "Q"
         },
         {
           "node": 44,
           "sensor": 717,
           "sigma": 0.1,
-          "type": "U",
-          "value": 16.8654425561612609
+          "type": "U"
         },
         {
           "node": 44,
@@ -14441,7 +14436,8 @@
           "node": 60,
           "sensor": 718,
           "sigma": 0.1,
-          "type": "U"
+          "type": "U",
+          "value": 16.7114351
         },
         {
           "node": 60,
@@ -14477,7 +14473,7 @@
     },
     "meta": {
       "case_name": "sp_case188",
-      "created_by": "Sparlectra 1.3.1",
+      "created_by": "Sparlectra 1.3.2",
       "f_nom": 50.0,
       "intended_calculations": ["power_flow", "state_estimation", "short_circuit", "contingency", "scenarios"],
       "notes": "Self-built Sparlectra demo network; the bus count in the name does not make it the IEEE case of that size, and no data was taken from MATPOWER, DTF or any other source.",

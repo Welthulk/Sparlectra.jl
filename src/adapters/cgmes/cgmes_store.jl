@@ -71,11 +71,45 @@ function loadCGMES(path; profile_filter::Set{Symbol} = IMPORT_PROFILE_TAGS)::CGM
   return CGMESStore(objects, byclass, infos, version, boundary, multirefs)
 end
 
-"""Cheap header-only pass (no object parsing) used for read ordering."""
+# The document up to the end of its model header (md:FullModel,
+# md:DifferenceModel, dcat:Dataset), with the root element closed, or
+# `nothing` when no closing header tag is found (headerless file,
+# self-closing header). The root start tag is kept, so the cim namespace and
+# with it the version stay the same.
+const _CGMES_HEADER_END = r"</(?:[A-Za-z_][\w.-]*:)?(?:FullModel|DifferenceModel|Dataset)\s*>"
+const _CGMES_ROOT_START = r"<(?![?!])([A-Za-z_][\w.:-]*)"
+
+function _cgmesHeadDocument(text::String)::Union{Nothing,String}
+  root = match(_CGMES_ROOT_START, text)
+  root === nothing && return nothing
+  h = findnext(_CGMES_HEADER_END, text, root.offset)
+  h === nothing && return nothing
+  return string(SubString(text, 1, last(h)), "</", root.captures[1], ">")
+end
+
+"""
+    readCGMESHeader(file) -> CGMESFileInfo
+
+Header-only pass used for read ordering. Parses the document only up to the
+end of its model header and returns the file info `readCGMESFile!` gives
+with an empty profile filter: for a header that names a profile, and for a
+difference model, that pass stops after the header as well. A file without
+a closed header or without a profile is read whole, as before.
+"""
 function readCGMESHeader(file::CGMESFile)::CGMESFileInfo
-  empty_objects = Dict{String,CIMObject}()
-  empty_byclass = Dict{Symbol,Vector{String}}()
-  return readCGMESFile!(empty_objects, empty_byclass, file; profile_filter = Set{Symbol}())
+  head = _cgmesHeadDocument(file.content)
+  if head !== nothing
+    info = try
+      readCGMESFile!(Dict{String,CIMObject}(), Dict{Symbol,Vector{String}}(), CGMESFile(file.name, file.source, head); profile_filter = Set{Symbol}())
+    catch e
+      # the expected failure: the cut ends inside a nested header element
+      # and is not well-formed; the whole document is read below
+      e isa EzXML.XMLError || rethrow()
+      nothing
+    end
+    info !== nothing && info.skipped && return info
+  end
+  return readCGMESFile!(Dict{String,CIMObject}(), Dict{Symbol,Vector{String}}(), file; profile_filter = Set{Symbol}())
 end
 
 # --- accessors (kept deliberately dumb) -------------------------------------
