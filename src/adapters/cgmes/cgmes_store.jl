@@ -17,6 +17,19 @@
 # index and deliberately dumb typed accessors. No query language. The API is
 # shaped so that a later column-store swap stays invisible to layers 4/5.
 
+# Transformer ends per PowerTransformer and tap changers per end, so the
+# mapping looks them up instead of scanning all ends and changers per call
+# (RealGrid: 1.6 s of a 2.6 s import). Built by _buildTrafoIndex!;
+# `n_objects` is the object count of the store at that time (-1: not built),
+# which lets a test see that importCGMES builds it after the topology
+# processor has added its nodes.
+mutable struct _TrafoIndex
+  n_objects::Int
+  ends::Dict{String,Vector{CIMObject}}
+  changers::Dict{String,Vector{CIMObject}}
+end
+_TrafoIndex() = _TrafoIndex(-1, Dict{String,Vector{CIMObject}}(), Dict{String,Vector{CIMObject}}())
+
 """
 Merged CGMES data set: all profiles of one delivery in a single object store.
 `boundary` holds the mRIDs of objects defined in boundary-profile files
@@ -29,7 +42,10 @@ struct CGMESStore
   version::String                # "2.4.15" | "3.0" | "" (mixed/unknown)
   boundary::Set{String}
   multirefs::CGMESMultiRefs      # overflow of repeated reference properties, see refsAll
+  trafo_index::_TrafoIndex       # derived lookup, see _buildTrafoIndex!
 end
+
+CGMESStore(objects, byclass, files, version, boundary, multirefs) = CGMESStore(objects, byclass, files, version, boundary, multirefs, _TrafoIndex())
 
 """
     loadCGMES(path; profile_filter=IMPORT_PROFILE_TAGS) -> CGMESStore

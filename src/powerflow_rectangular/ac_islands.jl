@@ -193,9 +193,12 @@ function _power_flow_islands(net::Net)
     push!(get!(Vector{Int}, members, reps[b]), b)
   end
   comps = _active_ac_island_components(wnet)
-  islands = [sort!(reduce(vcat, (members[r] for r in comp); init = Int[])) for comp in comps]
+  # append! keeps the concatenation linear; reduce(vcat, ...) over a
+  # generator copies the growing vector at every step (RealGrid: 90 ms)
+  gather(roots) = (out = Int[]; foreach(r -> append!(out, members[r]), roots); out)
+  islands = [sort!(gather(comp)) for comp in comps]
   held = [any(r -> wnet.nodeVec[r]._nodeType in (Slack, PV), comp) for comp in comps]
-  refs = [sort!(reduce(vcat, (members[r] for r in comp if wnet.nodeVec[r]._nodeType == Slack); init = Int[])) for comp in comps]
+  refs = [sort!(gather(r for r in comp if wnet.nodeVec[r]._nodeType == Slack)) for comp in comps]
   return islands, held, refs
 end
 
