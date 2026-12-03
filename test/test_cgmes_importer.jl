@@ -1771,6 +1771,10 @@ function run_cgmes_importer_tests()
       @test any(m -> startswith(m, "topology processor:"), nb.messages)
       @test length(nb.net.nodeVec) == length(net.nodeVec)
       @test fingerprint(nb_store) == nb_before
+      # the transformer index is built after the processor: it counts the
+      # nodes the processor added to the copy
+      @test length(nb.store.objects) > length(nb_store.objects)
+      @test nb.store.trafo_index.n_objects == length(nb.store.objects)
       # the configured import takes ignore_connected from the configuration
       # unless the caller passes it
       cfg = SparlectraConfig()

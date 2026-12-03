@@ -1098,6 +1098,9 @@ function _deEnergizeSourcelessComponents!(net, ctx::_MapCtx)
   n_bus = 0
   p_unsupplied = 0.0
   p_dropped = 0.0
+  # buses with any prosumer, once, instead of a filter over all prosumers
+  # per component (a prosumer without bus attaches to none)
+  prosumer_buses = Set{Int}(ps.comp.cFrom_bus for ps in net.prosumpsVec if ps.comp.cFrom_bus !== nothing)
   # sorted by root (the smallest bus index of the component), so the
   # messages come in the same order on every run
   for (r, buses) in sort!(collect(members); by = first)
@@ -1106,7 +1109,7 @@ function _deEnergizeSourcelessComponents!(net, ctx::_MapCtx)
     # unconnected boundary node) -- skip it silently instead of drowning the
     # message log. Anything larger, or a lone bus that does carry an injection,
     # is reported.
-    length(buses) == 1 && isempty(filter(ps -> ps.comp.cFrom_bus == buses[1], net.prosumpsVec)) && continue
+    length(buses) == 1 && !(buses[1] in prosumer_buses) && continue
     nload, p_load, p_fed, _ = _deEnergizeBuses!(net, buses)
     push!(ctx.messages, "notice: de-energized a component of $(length(buses)) bus(es) around $(net.nodeVec[first(buses)].comp.cName): no source inside (no unit with P > 0 or voltage regulation); $(nload) injection(s) zeroed, load P = $(round(p_load; digits = 2)) MW unsupplied$(_droppedLoadInfeed(p_fed))")
     n_comp += 1
@@ -1159,16 +1162,36 @@ function _regulatedBus(store::CGMESStore, topo::CGMESTopology, tcc::CIMObject)
   return (bus = topo.bus_name[tn], vn_kV = topo.vn_kV[tn])
 end
 
-# tap changers attached to a transformer end (RatioTapChanger.TransformerEnd)
-function _tapChangersOfEnd(store::CGMESStore, endmrid::String)
-  out = CIMObject[]
-  for cls in (:RatioTapChanger, :PhaseTapChangerLinear, :PhaseTapChangerSymmetrical, :PhaseTapChangerAsymmetrical, :PhaseTapChangerTabular)
-    for tc in objectsOf(store, cls)
-      get(tc.refs, :TransformerEnd, "") == endmrid && push!(out, tc)
-    end
+const _TAP_CHANGER_CLASSES = (:RatioTapChanger, :PhaseTapChangerLinear, :PhaseTapChangerSymmetrical, :PhaseTapChangerAsymmetrical, :PhaseTapChangerTabular)
+
+# Builds store.trafo_index from the objects as they are now. importCGMES
+# calls it right after the topology processor, so the index sees the store
+# the mapping reads. The order is the one of a scan over the store: tap
+# changers by class in _TAP_CHANGER_CLASSES order, then in objectsOf order;
+# ends in objectsOf order, then sorted by endNumber (stable sort).
+function _buildTrafoIndex!(store::CGMESStore)::_TrafoIndex
+  ix = store.trafo_index
+  empty!(ix.ends)
+  empty!(ix.changers)
+  for e in objectsOf(store, :PowerTransformerEnd)
+    push!(get!(Vector{CIMObject}, ix.ends, get(e.refs, :PowerTransformer, "")), e)
   end
-  return out
+  for v in values(ix.ends)
+    sort!(v; by = e -> something(num(e, :endNumber), 1.0))
+  end
+  for cls in _TAP_CHANGER_CLASSES, tc in objectsOf(store, cls)
+    push!(get!(Vector{CIMObject}, ix.changers, get(tc.refs, :TransformerEnd, "")), tc)
+  end
+  ix.n_objects = length(store.objects)
+  return ix
 end
+
+# the index of `store`, built on first use outside importCGMES
+_trafoIndex(store::CGMESStore)::_TrafoIndex = store.trafo_index.n_objects < 0 ? _buildTrafoIndex!(store) : store.trafo_index
+
+# tap changers attached to a transformer end (RatioTapChanger.TransformerEnd);
+# a copy, the index stays untouched
+_tapChangersOfEnd(store::CGMESStore, endmrid::String)::Vector{CIMObject} = copy(get(_trafoIndex(store).changers, endmrid, CIMObject[]))
 
 # fold the fixed tap corrections of transformer end `e` into (ratio, shift).
 # `on_from_side`: the end sits on the branch's from bus → ratio multiplies;
@@ -1772,11 +1795,8 @@ function _mapEquivalentBranches!(net, store, topo, created, svmap, baseMVA, ctx:
   return nothing
 end
 
-function _endsOfTransformer(store::CGMESStore, pt::CIMObject)::Vector{CIMObject}
-  ends = [e for e in objectsOf(store, :PowerTransformerEnd) if get(e.refs, :PowerTransformer, "") == pt.mrid]
-  sort!(ends; by = e -> something(num(e, :endNumber), 1.0))
-  return ends
-end
+# the ends of a transformer sorted by endNumber; a copy, the index stays untouched
+_endsOfTransformer(store::CGMESStore, pt::CIMObject)::Vector{CIMObject} = copy(get(_trafoIndex(store).ends, pt.mrid, CIMObject[]))
 
 function _terminalInfo(store::CGMESStore, topo::CGMESTopology, e::CIMObject)
   tmrid = get(e.refs, :Terminal, nothing)
@@ -4856,6 +4876,9 @@ function importCGMES(;
   # partition from connectivity nodes and switch states BEFORE the
   # bus-branch topology is built; TP-carrying deliveries skip this
   applyNodeBreakerTopologyProcessor!(store, ctx)
+  # the transformer index after the processor: it is the last step that
+  # writes into the store, the mapping below only reads
+  _buildTrafoIndex!(store)
 
   # with neither a TP profile nor node-breaker connectivity there is no
   # topology information at all; explain instead of mapping into a void

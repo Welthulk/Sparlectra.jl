@@ -1,3 +1,9 @@
+# Version 1.3.3 - 2026-12-03
+
+Faster CGMES import.
+
+- **Faster import of grids with many transformers.** Transformer ends and tap changers are found through an index instead of a search over the whole delivery. The network is the same.
+
 # Version 1.3.2 - 2026-12-02
 
 Faster CGMES import.
