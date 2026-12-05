@@ -251,7 +251,7 @@ reported result is that of the fixed run.
 | Write back to the model | `state_estimation.update_taps = true` (keyword `updateTaps`), off by default: ratio, shift and the stored steps of the fixed run, and r, x, g, b when an impedance source applied (see Impedance per step) |
 | Exclusion | `state_estimation.tap_estimation.exclude` (names or mRIDs): released changers of these transformers stay out, `reason = :excluded`, not calculated. Machine transformers stay out unless `include_machine_transformers = true`, see [Tap estimation per transformer](@ref se-tap-exclude) |
 | Machine transformers | `runse!` calculates the step of the first ratio changer of a machine transformer it kept out after a converged run with `update_net` (`status = :calculated`, `reason = :machine_transformer`; without a Q measurement on every bus of the machine node `:not_estimated` with `reason = :q_not_measured_in_group`, without a P measurement `note = :p_from_schedule`); `calcMachineTrafoTapFromSE(net; trafo, v_machine_pu, p_mw, q_mvar)` runs the same calculation for a transformer that is not released (`s_est`, the electrical and the nearest physical step, the reactive-power residual), writes nothing |
-| Result | `SEResult.tapEstimates`, one row per released tap changer: branch, `regulator` (index in the changer set), transformer name and mRID, `changer` and `changer_mrid`, `kind`, `role`, `side`, `alpha_deg`, `du`, `neutral_step`, the estimate `s_est` with `du_est`, `ratio_est`, `angle_est_deg`, `s_fixed` (the position of the fixed run), `step_model`, `step_fixed`, `deviation_steps`, `sigma_s` (standard deviation of the step from the covariance) with `round_distance_sigma` (distance to the rounded step in units of it), `step_from_target` (see Reasons), `out_of_range`, `fixed`, `reactance_source` (`:table`, `:analytic`, `:nominal`, see Impedance per step), `status` (`:estimated`, `:out_of_range` for an estimate too far outside the band, see Fixation, `:not_estimated`, or `:calculated` for a machine transformer) with its `reason`, `note`, `step_assumed` (the import carried no step, `step_model` is the middle position), `notice`, and `island` on multi-island nets. `SEResult.tapFixation`: `fixed` (false when the steps were not fixed), `fallback_used` with `fallback_reason` (the run with tap estimation did not converge and the result is the run without it, see [Tap estimation switch and fallback](@ref se-tap-fallback)), `j_before`/`dof_before` with the steps as states, `j_after`/`dof_after` with the steps fixed, the iterations of both runs, `offgrid_residual`, `k_removed`, `delta_j_notice`, and `j_rise_exceeds_quantile`, `sequential` and `j_simultaneous` for the sequential fixation (see Fixation) |
+| Result | `SEResult.tapEstimates`, one row per released tap changer: branch, `regulator` (index in the changer set), transformer name and mRID, `changer` and `changer_mrid`, `kind`, `role`, `side`, `alpha_deg`, `du`, `neutral_step`, the estimate `s_est` with `du_est`, `ratio_est`, `angle_est_deg`, `s_fixed` (the position of the fixed run), `step_model`, `step_fixed`, `deviation_steps`, `sigma_s` (standard deviation of the step from the covariance) with `round_distance_sigma` (distance to the rounded step in units of it), `step_from_target` (see Reasons), `out_of_range`, `fixed`, `reactance_source` (`:table`, `:analytic`, `:nominal`, see Impedance per step), `status` (`:estimated`, `:out_of_range` for an estimate too far outside the band, see Fixation, `:not_estimated`, or `:calculated` for a machine transformer) with its `reason`, `note`, `step_assumed` (the import carried no step, `step_model` is the middle position), `notice`, and `island` on multi-island nets. `SEResult.tapFixation`: `fixed` (false when the steps were not fixed), `fallback_used` with `fallback_reason` (the run with tap estimation did not converge and the result is the run without it, see [Tap estimation switch and fallback](@ref se-tap-fallback)), `j_before`/`dof_before` with the steps as states, `j_after`/`dof_after` with the steps fixed, the iterations of both runs, `offgrid_residual`, `k_removed`, `delta_j_notice`, and `j_rise_exceeds_quantile`, `sequential`, `sequential_rounds` and `j_simultaneous` for the sequential fixation (see Fixation) |
 | Artifact | `se_tap_estimates.csv`, one row per regulator, columns below; the metadata key `se_tap_out_of_range` counts the rows with status `out_of_range` |
 | Web UI | "estimate taps" (`state_estimation.tap_estimation.enabled`, on by default) releases every declared tap changer of every in-service transformer, in the mode its changers give; the Case page sets per transformer whether it is estimated. Result table: [Web UI](webui_reference.md#State-estimation) |
 
@@ -345,16 +345,22 @@ When the fixed run converged, the fixation raises J by more than the 95 % quanti
 both runs gate the same Ia rows, the run logs the fixation line as a warning
 instead of an info line and sets `tapFixation.j_rise_exceeds_quantile`; the
 notice then names the rise and the quantile, with `k` of 2 or more also both J. With `k` of 2 or more
-the steps are fixed once more one at a time, starting from the continuous
-estimate: the step closest to its physical position first, the others
-estimated again, and so on. The sequential result is kept when every solve
-converged, it gates the same Ia rows and its J is smaller
-(`tapFixation.sequential`; the J of the fixation at once is in
-`tapFixation.j_simultaneous`). Strongly coupled regulators, such as two
+the steps are fixed once more in rounds, starting from the continuous
+estimate: each round fixes half of the free steps (at least one), those
+closest to their physical position first (the lower column on a tie), and
+estimates the others again in one solve. K steps need at most
+ceil(log2(K)) + 1 solves (125 steps: 8 instead of 125); with two or three
+steps the order is the one of fixing one step per solve. The sequential
+result is kept when every solve converged, it gates the same Ia rows and
+its J is smaller (`tapFixation.sequential`; the J of the fixation at once
+is in `tapFixation.j_simultaneous`, the number of rounds in
+`tapFixation.sequential_rounds`, 0 without a sequential fixation, summed
+over the islands of an island-wise run). Strongly coupled regulators, such as two
 ratio changers at one bus, can need this: rounded together they can land on
 a pair far from the data although the true pair fits. The SE service
-carries both flags in the result metadata (`se_tap_j_rise_exceeds_quantile`,
-`se_tap_sequential_fixation`).
+carries both flags and the rounds in the result metadata
+(`se_tap_j_rise_exceeds_quantile`, `se_tap_sequential_fixation`,
+`se_tap_sequential_rounds`).
 
 **Observability per changer.** Before the first iteration a rank test on
 the measurement Jacobian at the start point decides which steps are
