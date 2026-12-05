@@ -1883,17 +1883,20 @@ _tap_fixable_columns(map::TapStateMap)::Vector{Int} = Int[ts.cols[c] for ts in m
 ## sequential fixation fixes the column with the smallest distance first
 _tap_step_distance(ch::SETapChanger, s::Float64)::Float64 = abs(s - _tap_fixed_position(ch, s))
 
-## The fixable column of `map` at `x` closest to its physical step (the
-## lowest column on a tie), 0 when none is left
-function _tap_next_fix(x::Vector{Float64}, map::TapStateMap)::Int
-  best = 0
-  bestD = Inf
+## The columns of one round of the sequential fixation: of the n fixable
+## columns of `map` at `x`, the max(1, floor(n/2)) closest to their physical
+## step (the lower column first on a tie); empty when none is left. Halving
+## per round bounds the solves by about log2(K) + 1 instead of K; for K = 2
+## and K = 3 the order is the one of fixing one column per solve.
+function _tap_next_round(x::Vector{Float64}, map::TapStateMap)::Vector{Int}
+  cand = Tuple{Float64,Int}[]
   for ts in map.trafos, c in eachindex(ts.cols)
     _tap_fixable(ts, c) || continue
-    d = _tap_step_distance(ts.set.changers[c], x[ts.cols[c]])
-    d < bestD && (best = ts.cols[c]; bestD = d)
+    push!(cand, (_tap_step_distance(ts.set.changers[c], x[ts.cols[c]]), ts.cols[c]))
   end
-  return best
+  isempty(cand) && return Int[]
+  sort!(cand)
+  return Int[col for (_, col) in cand[1:max(1, div(length(cand), 2))]]
 end
 
 """

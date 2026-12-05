@@ -2450,6 +2450,7 @@ function _run_state_estimation_service_body(
       "se_tap_offgrid_residual" => res.tapFixation === nothing ? false : res.tapFixation.offgrid_residual,
       "se_tap_j_rise_exceeds_quantile" => res.tapFixation === nothing ? false : res.tapFixation.j_rise_exceeds_quantile,
       "se_tap_sequential_fixation" => res.tapFixation === nothing ? false : res.tapFixation.sequential,
+      "se_tap_sequential_rounds" => res.tapFixation === nothing ? 0 : res.tapFixation.sequential_rounds,
       "se_topology_station_findings" => diag.topology_findings === nothing ? nothing : [Dict{String,Any}("location" => tf.location, "evidence" => tf.evidence, "notes" => [String(n) for n in tf.notes]) for tf in diag.topology_findings],
       # rows for the result page table, one per regulator: the columns of
       # se_tap_estimates.csv plus role

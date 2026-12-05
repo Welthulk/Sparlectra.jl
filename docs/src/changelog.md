@@ -1,3 +1,10 @@
+# Version 1.3.4 - 2026-12-05
+
+State estimation on large grids with many tap changers.
+
+- **Tap fixation in rounds.** When fixing all tap steps at once raises J above the 95 % quantile, the steps are now fixed in rounds of half the free steps, so 125 tap changers need 8 solves instead of 125.
+- **Residuals mapped to measurements.** `SEResult.residualIndex` names the measurement of every residual, and `SEResult.unusedMeasurements` lists each active measurement without a residual with its reason.
+
 # Version 1.3.3 - 2026-12-03
 
 Faster CGMES import.

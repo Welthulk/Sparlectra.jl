@@ -235,6 +235,22 @@ struct SEResult
   # the replacement values from the schedule (on_unobservable = scheduled,
   # `restore_observability`): one row per value taken; `nothing` otherwise
   restoredRows::Union{Nothing,Vector{NamedTuple}}
+  # the position of each residual in the measurement vector given to runse!
+  # (0 for a row the estimator adds itself, such as the aggregate of a
+  # closed-link cluster); one entry per element of `residuals`, also on a
+  # multi-island result
+  residualIndex::Union{Nothing,Vector{Int}}
+  # every active measurement without a residual, as `(index, id, reason)`
+  # with its position in the measurement vector given to runse!. Reasons:
+  # :current_below_3_sigma (current magnitude gate),
+  # :current_angle_with_gated_magnitude (its magnitude fell to that gate),
+  # :open_link, :collapsed_branch, :isolated_bus, :partial_cluster_injection
+  # (removed when closed links are contracted),
+  # :merged_into_cluster_aggregate (part of an aggregate row, index 0 in
+  # residualIndex), :outside_islands, :not_inside_island,
+  # :island_not_estimated (multi-island runs). Empty when every active
+  # measurement has a residual.
+  unusedMeasurements::Union{Nothing,Vector{NamedTuple}}
 end
 
 ## Two-stage robust weight modification (SE phase 4): per
@@ -4847,6 +4863,8 @@ function _runse_islands!(net::Net, measurements::Vector{Measurement}, cfg::State
   seQinj = zeros(Float64, nOrig)
   islandsInfo = NamedTuple[]
   residuals = Float64[]
+  residualIndex = Int[]
+  unusedRows = NamedTuple[(index = k, id = measurements[k].id, reason = :outside_islands) for k in part.unassigned]
   Jsum = 0.0
   νsum = 0
   activeJsum = 0.0
@@ -4887,6 +4905,7 @@ function _runse_islands!(net::Net, measurements::Vector{Measurement}, cfg::State
   tapK = 0
   tapAnyExceeds = false
   tapAnySequential = false
+  tapSeqRoundsSum = 0
   tapJSimSum = 0.0
   tapNotices = String[]
   αdeg = nothing
@@ -4947,6 +4966,7 @@ function _runse_islands!(net::Net, measurements::Vector{Measurement}, cfg::State
   for (iid, row) in enumerate(part.rows)
     refBus = row.n_ref > 0 ? 0 : row.chosen_ref_bus
     if prepared[iid] === nothing
+      append!(unusedRows, NamedTuple[(index = k, id = measurements[k].id, reason = :island_not_estimated) for k in part.perIsland[iid]])
       info = (island = iid, n_bus = row.n_bus, estimated = false, reason = get(skipReason, iid, :no_measurements), converged = false, iterations = 0, objectiveJ = 0.0, dof = 0, band_reason = :none, z_wh = NaN, promoted_ref_bus = refBus, va_ref_offset_deg = nothing)
       push!(islandsInfo, obsMode ? merge(info, obsFields(iid, row, false)) : info)
       continue
@@ -4990,6 +5010,13 @@ function _runse_islands!(net::Net, measurements::Vector{Measurement}, cfg::State
       activeνsum += max(res.dof, 0)
     end
     append!(residuals, res.residuals)
+    # island-local positions back to the caller's measurement vector
+    append!(residualIndex, res.residualIndex === nothing ? zeros(Int, length(res.residuals)) : Int[k == 0 ? 0 : keptIdx[k] for k in res.residualIndex])
+    res.unusedMeasurements === nothing || append!(unusedRows, NamedTuple[merge(u, (index = keptIdx[u.index],)) for u in res.unusedMeasurements])
+    kept = Set(keptIdx)
+    for k in part.perIsland[iid]
+      k in kept || push!(unusedRows, (index = k, id = measurements[k].id, reason = :not_inside_island))
+    end
     if res.conditioning !== nothing && (worstCond === nothing || res.conditioning.condition_number > worstCond.condition_number)
       worstCond = res.conditioning
     end
@@ -5050,6 +5077,7 @@ function _runse_islands!(net::Net, measurements::Vector{Measurement}, cfg::State
         tapK += tf.k_removed
         tapAnyExceeds |= tf.j_rise_exceeds_quantile
         tapAnySequential |= tf.sequential
+        tapSeqRoundsSum += tf.sequential_rounds
         tapJSimSum += tf.j_simultaneous
         isempty(tf.delta_j_notice) || push!(tapNotices, string("island ", iid, ": ", tf.delta_j_notice))
       end
@@ -5163,7 +5191,7 @@ function _runse_islands!(net::Net, measurements::Vector{Measurement}, cfg::State
     unobsNames = String[string(names[Int(net.branchVec[j].fromBus)], " - ", names[Int(net.branchVec[j].toBus)]) for j in part.observable.unobservable_branches]
     obsResult = (label_of_bus = labelOf, estimated = est, relative_angle = relOf, unobservable_branches = part.observable.unobservable_branches, unobservable_branch_names = unobsNames, dropped_measurements = String[measurements[q].id for q in part.observable.dropped], removed_buses = part.observable.removed_buses, report = part.observable.report)
   end
-  return SEResult(mergedV, conv, iters, norm(residuals), residuals, Jsum, νsum, _j_within_3sigma_band(Jsum, νsum), nα == 1 ? αdeg : nothing, anyShunt ? shuntRows : nothing, anyRobust ? robustRows : nothing, islandsInfo, anyTap ? tapRows : nothing, anyTapFix ? (fixed = tapAllFixed, j_before = tapJBefore, dof_before = tapDofBefore, j_after = tapJAfter, dof_after = tapDofAfter, iterations_estimation = tapIteEst, iterations_fixation = tapIteFix, offgrid_residual = tapAnyOffgrid, k_removed = tapK, delta_j_notice = join(tapNotices, "; "), j_rise_exceeds_quantile = tapAnyExceeds, sequential = tapAnySequential, j_simultaneous = tapJSimSum, fallback_used = false, fallback_reason = :none, failure = tapFailure) : nothing, nothing, anyActiveObj ? (j = activeJsum, dof = activeνsum, suppressed = suppressedSum) : nothing, nothing, worstCond, anyZI ? ziRows : nothing, cfg.flatstart ? :flat : :stored, nothing, obsResult, nothing)
+  return SEResult(mergedV, conv, iters, norm(residuals), residuals, Jsum, νsum, _j_within_3sigma_band(Jsum, νsum), nα == 1 ? αdeg : nothing, anyShunt ? shuntRows : nothing, anyRobust ? robustRows : nothing, islandsInfo, anyTap ? tapRows : nothing, anyTapFix ? (fixed = tapAllFixed, j_before = tapJBefore, dof_before = tapDofBefore, j_after = tapJAfter, dof_after = tapDofAfter, iterations_estimation = tapIteEst, iterations_fixation = tapIteFix, offgrid_residual = tapAnyOffgrid, k_removed = tapK, delta_j_notice = join(tapNotices, "; "), j_rise_exceeds_quantile = tapAnyExceeds, sequential = tapAnySequential, sequential_rounds = tapSeqRoundsSum, j_simultaneous = tapJSimSum, fallback_used = false, fallback_reason = :none, failure = tapFailure) : nothing, nothing, anyActiveObj ? (j = activeJsum, dof = activeνsum, suppressed = suppressedSum) : nothing, nothing, worstCond, anyZI ? ziRows : nothing, cfg.flatstart ? :flat : :stored, nothing, obsResult, nothing, residualIndex, sort!(unusedRows; by = u -> u.index))
 end
 
 ## The stage-1 topology precheck of `_runse_configured!` (advisory): the
@@ -5764,7 +5792,7 @@ function _se_tap_fallback_result(res::SEResult, reason::Symbol, ite1::Int; net::
   notice = string(reason === :worse_fit ? "tap estimation rejected (" : "tap estimation did not converge (", reason, ", ", ite1, " iterations); the result is the run without tap estimation, every tap keeps its transferred step")
   # failure :none: this run has no tap states, run 1 is named by
   # fallback_reason and iterations_estimation
-  tf = (fixed = false, j_before = res.objectiveJ, dof_before = res.dof, j_after = res.objectiveJ, dof_after = res.dof, iterations_estimation = ite1, iterations_fixation = 0, offgrid_residual = false, k_removed = 0, delta_j_notice = notice, j_rise_exceeds_quantile = false, sequential = false, j_simultaneous = NaN, fallback_used = true, fallback_reason = reason, failure = (reason = :none, iterations = 0))
+  tf = (fixed = false, j_before = res.objectiveJ, dof_before = res.dof, j_after = res.objectiveJ, dof_after = res.dof, iterations_estimation = ite1, iterations_fixation = 0, offgrid_residual = false, k_removed = 0, delta_j_notice = notice, j_rise_exceeds_quantile = false, sequential = false, sequential_rounds = 0, j_simultaneous = NaN, fallback_used = true, fallback_reason = reason, failure = (reason = :none, iterations = 0))
   return _se_result_with(res; tapEstimates = rows, tapFixation = tf)
 end
 
@@ -6243,6 +6271,7 @@ function _runse_with_config!(net::Net, measurements::Vector{Measurement}, cfg::S
   activeMeas = prep.meas
   activeOrig = prep.origIdx   # caller-vector positions (0 = LINKAGG aggregate)
   isempty(activeMeas) && throw(SENoActiveMeasurementsError("runse!: no active measurements"))
+  unusedRows = _se_unused_after_prepare(measurements, prep)
 
   # ImagMeas value gate: near zero current the derivative of
   # |I| is discontinuous, so a current measurement below 3 sigma is excluded
@@ -6257,6 +6286,7 @@ function _runse_with_config!(net::Net, measurements::Vector{Measurement}, cfg::S
       if m.typ == ImagMeas && m.value < 3.0 * m.sigma
         @info "runse!: current measurement $(m.id) excluded (value $(m.value) A below 3 sigma = $(3.0 * m.sigma) A)"
         push!(droppedImagLoc, (m.branchIdx, m.busIdx, m.direction))
+        push!(unusedRows, (index = activeOrig[k], id = m.id, reason = :current_below_3_sigma))
       else
         push!(keepGate, k)
       end
@@ -6268,6 +6298,7 @@ function _runse_with_config!(net::Net, measurements::Vector{Measurement}, cfg::S
       for (k, m) in enumerate(activeMeas)
         if m.typ == IaMeas && (m.branchIdx, m.busIdx, m.direction) in droppedImagLoc
           @info "runse!: current-angle measurement $(m.id) excluded (:ia_below_current_floor, its paired magnitude failed the 3 sigma value gate)"
+          push!(unusedRows, (index = activeOrig[k], id = m.id, reason = :current_angle_with_gated_magnitude))
         else
           push!(keepIa, k)
         end
@@ -6889,6 +6920,7 @@ function _runse_with_config!(net::Net, measurements::Vector{Measurement}, cfg::S
   tapIteFix = 0
   tapExceeds = false
   tapSequential = false
+  tapSeqRounds = 0
   tapJSim = NaN
   tapJSeq = NaN
   tapQuantile = 0.0
@@ -7468,10 +7500,13 @@ function _runse_with_config!(net::Net, measurements::Vector{Measurement}, cfg::S
         tapPriorCols = priorEst
         seqOk = true
         seqIte = 0
+        # in rounds: each round fixes half of the free columns, closest to
+        # their step first, then one solve
         while true
-          seqCol = _tap_next_fix(x, tapMap)
-          seqCol == 0 && break
-          seqOk = tapFixAndSolve!([seqCol])
+          seqCols = _tap_next_round(x, tapMap)
+          isempty(seqCols) && break
+          tapSeqRounds += 1
+          seqOk = tapFixAndSolve!(seqCols)
           seqIte += iteDone
           seqOk || break
         end
@@ -7782,7 +7817,7 @@ function _runse_with_config!(net::Net, measurements::Vector{Measurement}, cfg::S
         # defect 3 of the cross check: the rise of the simultaneous
         # fixation above the quantile is named, with the sequential result
         if tapExceeds
-          seqText = isnan(tapJSeq) ? "one step state, no sequential fixation" : string("sequential fixation J ", round(tapJSeq; sigdigits = 4), " against simultaneous J ", round(tapJSim; sigdigits = 4), ", kept the ", tapSequential ? "sequential" : "simultaneous", " result")
+          seqText = isnan(tapJSeq) ? "one step state, no sequential fixation" : string("sequential fixation in ", tapSeqRounds, " round(s) J ", round(tapJSeq; sigdigits = 4), " against simultaneous J ", round(tapJSim; sigdigits = 4), ", kept the ", tapSequential ? "sequential" : "simultaneous", " result")
           deltaNotice = string(deltaNotice, "; the simultaneous fixation raised J by ", round(tapJSim - tapJBefore; sigdigits = 4), ", above the 95 % quantile ", round(tapQuantile; sigdigits = 4), "; ", seqText)
         end
       end
@@ -7792,7 +7827,7 @@ function _runse_with_config!(net::Net, measurements::Vector{Measurement}, cfg::S
       # failure: how this run with tap states failed, the fallback
       # condition of _runse_configured! (reason :none when it did not fail)
       tapFailure = _se_tap_failure_of(converged, jval, Vest, tapFixed, iteDone, tapIteEst, tapIteFix)
-      tapFixation = (fixed = tapFixed, j_before = tapJBefore, dof_before = tapDofBefore, j_after = jval, dof_after = ν, iterations_estimation = tapIteEst, iterations_fixation = tapFixed ? tapIteFix : 0, offgrid_residual = offgrid, k_removed = kRemoved, delta_j_notice = deltaNotice, j_rise_exceeds_quantile = tapExceeds, sequential = tapSequential, j_simultaneous = tapFixed ? tapJSim : NaN, fallback_used = false, fallback_reason = :none, failure = tapFailure)
+      tapFixation = (fixed = tapFixed, j_before = tapJBefore, dof_before = tapDofBefore, j_after = jval, dof_after = ν, iterations_estimation = tapIteEst, iterations_fixation = tapFixed ? tapIteFix : 0, offgrid_residual = offgrid, k_removed = kRemoved, delta_j_notice = deltaNotice, j_rise_exceeds_quantile = tapExceeds, sequential = tapSequential, sequential_rounds = tapSeqRounds, j_simultaneous = tapFixed ? tapJSim : NaN, fallback_used = false, fallback_reason = :none, failure = tapFailure)
       # a released run that did not converge has no fixation; the fallback
       # in _runse_configured! names it
       if tapFixed
@@ -7810,7 +7845,21 @@ function _runse_with_config!(net::Net, measurements::Vector{Measurement}, cfg::S
   # layout (angles without the slack, magnitudes, then the extra states),
   # rows follow `meas`; `buses` maps a working-net bus to the caller's bus
   wantLin && (linearization[] = (cap = linCap[], x = copy(x), slackIdx = slackIdx, nbus = nbus, withVaOffset = withVaOffset, vaRefDeg = vaRefDeg, buses = prep.buses, meas = activeMeas, orig = activeOrig, converged = converged))
-  return SEResult(VestModel, converged, iteDone, norm(r), r, jval, ν, _j_within_3sigma_band(jval, ν), withVaOffset ? rad2deg(x[end]) : nothing, shuntEstimates, robustRows, nothing, tapEstimates, tapFixation, nothing, activeObjective, linkCircEst, conditioning, ziMultipliers, flatstart ? :flat : :stored, nothing, nothing, nothing)
+  return SEResult(VestModel, converged, iteDone, norm(r), r, jval, ν, _j_within_3sigma_band(jval, ν), withVaOffset ? rad2deg(x[end]) : nothing, shuntEstimates, robustRows, nothing, tapEstimates, tapFixation, nothing, activeObjective, linkCircEst, conditioning, ziMultipliers, flatstart ? :flat : :stored, nothing, nothing, nothing, copy(activeOrig), sort!(unusedRows; by = u -> u.index))
+end
+
+## the active measurements of the caller that left in `_se_prepare`, with
+## the reason of its notes; a member of an aggregated cluster injection has
+## no note of its own (the note names the aggregate)
+function _se_unused_after_prepare(measurements::Vector{Measurement}, prep)::Vector{NamedTuple}
+  kept = Set(prep.origIdx)
+  reasonOf = Dict{String,Symbol}(String(n.id) => n.reason for n in prep.notes if hasproperty(n, :id) && n.reason !== :aggregated_cluster_injection)
+  rows = NamedTuple[]
+  for (k, m) in enumerate(measurements)
+    (m.active && !(k in kept)) || continue
+    push!(rows, (index = k, id = m.id, reason = get(reasonOf, String(m.id), :merged_into_cluster_aggregate)))
+  end
+  return rows
 end
 
 # The multipliers of the constraint rows `conIdx` of `meas` (on the working

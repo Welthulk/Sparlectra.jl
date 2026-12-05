@@ -477,6 +477,11 @@ function test_state_estimation_zero_injection_constraint()::Bool
     end
     @test ri.converged
     @test ri.islands !== nothing && length(ri.islands) == 2
+    # the residuals of both islands point back into imeas: every active row
+    # once, none unused
+    @test length(ri.residualIndex) == length(ri.residuals)
+    @test sort(ri.residualIndex) == findall(m -> m.active, imeas)
+    @test isempty(ri.unusedMeasurements)
     @test ri.objectiveJ < 1e-6
     @test maximum(abs.(Float64[nd._vm_pu for nd in snet.nodeVec] .- truth)) < 1e-6
     di = with_state_estimation_config(zero_injection = :constraint, max_iter = 20, tol = 1e-8, jac_eps = 1e-6) do
@@ -2334,6 +2339,11 @@ function test_state_estimation_ia_measurements()::Bool
     resW = Test.@test_logs (:info, r"Ia_weak excluded") match_mode = :any with_state_estimation_config(() -> runse!(net, weak); max_iter = 25, tol = 1e-9, update_net = false)
     @test resW.converged
     @test resW.dof == res.dof   # both extra rows gated away again
+    # both rows stand in the unused list with their reason, every other
+    # active row has exactly one residual
+    # (the base set already gates the weak current of branch 2)
+    @test Set((weak[u.index].id, u.reason) for u in resW.unusedMeasurements) == union(Set((meas[u.index].id, u.reason) for u in res.unusedMeasurements), Set([("Imag_weak", :current_below_3_sigma), ("Ia_weak", :current_angle_with_gated_magnitude)]))
+    @test sort(resW.residualIndex) == setdiff(findall(m -> m.active, weak), [u.index for u in resW.unusedMeasurements])
 
     # 4) observability invariance: identical verdict with and without Ia
     noIa = [m for m in meas if m.typ != Sparlectra.IaMeas]
@@ -3569,6 +3579,58 @@ function test_tap_estimation_microgrid_be()::Bool
     @test res.converged && tf.j_rise_exceeds_quantile && tf.sequential && tf.j_simultaneous > 3000.0
     @test all(t -> t.fixed && t.deviation_steps == 2.0, res.tapEstimates)
     @test abs(tf.j_after - ref.objectiveJ) < 1e-6 && tf.dof_after == ref.dof
+  end)() end
+  return true
+end
+
+function test_state_estimation_tap_rounds()::Bool
+  # The sequential tap fixation in rounds (1.3.4): every round fixes half of
+  # the free step columns, closest to their step first, then one solve.
+  # sp_case188, all 13 ratio regulators released, the truth 0.45 steps off
+  # the grid and noise-free measurements with tight sigmas: the continuous
+  # estimate meets the truth (J about 0), rounding every step at once raises
+  # J far above the 95 % quantile of chi2(13), so the sequential fixation
+  # runs. Rounds 13 -> 7 -> 4 -> 2 -> 1 -> 0 free columns: 5 rounds, the
+  # bound ceil(log2(K)) + 1 = 5 (13 solves when fixing one column per solve).
+  @testset "State estimation tap fixation in rounds" begin (function ()
+    S = Sparlectra
+    c188 = joinpath(dirname(@__DIR__), "data", "scf", "sp_case188.scf.json")
+    cfg = S.resolve_config(S.DEFAULT_SPARLECTRA_CONFIG_PATH, c188).config
+    mg = redirect_stdout(() -> S.import_case(c188, cfg; run_kind = :state_estimation), devnull)
+    empty!(mg.net.measurements)
+    regs = [k for (k, br) in enumerate(mg.net.branchVec) if br.has_ratio_tap]
+    ic = mg.config.state_estimation.tap_estimation.impedance_correction
+    tn = deepcopy(mg.net)
+    for k in regs
+      br = tn.branchVec[k]
+      set = S._effective_tap_changers(br)
+      s0 = S._tap_s_from_branch(set, br)
+      S._tap_apply_position!(br, set, s0 .+ 0.45; s_from = s0, impedance = ic)
+    end
+    _, erg = redirect_stdout(() -> runpf!(tn; config = S._copy_powerflow_with(mg.config.powerflow; tol = 1e-10, max_iter = 40)), devnull)
+    @test erg == 0
+    meas = generateMeasurementsFromPF(tn; noise = false, stddev = measurementStdDevs(vm = 0.001, pinj = 0.1, qinj = 0.1, pflow = 0.1, qflow = 0.1), relativeSigma = false)
+    net = deepcopy(mg.net)
+    for k in regs
+      setTapEstimation!(net; trafo = k, mode = S._tap_release_mode(net.branchVec[k]))
+    end
+    te = S.TapEstimationConfig(impedance_correction = ic, include_machine_transformers = true)
+    res = Logging.with_logger(Test.TestLogger()) do
+      S.with_sparlectra_config(mg.config) do
+        with_state_estimation_config(() -> runse!(net, meas); max_iter = 50, tol = 1e-6, update_net = false, tap_estimation = te)
+      end
+    end
+    tf = res.tapFixation
+    K = tf.k_removed
+    @test res.converged && K == length(regs) == 13
+    @test tf.j_before < 1e-9 && tf.j_rise_exceeds_quantile
+    # one solve per round: 5 rounds for 13 columns, at most ceil(log2(K)) + 1
+    @test tf.sequential_rounds == 5 <= ceil(Int, log2(K)) + 1
+    @test occursin("sequential fixation in 5 round(s)", tf.delta_j_notice)
+    # rule of the take-over: the sequential result only with a smaller J
+    # than the simultaneous one, else the simultaneous state stays
+    @test tf.sequential ? tf.j_after < tf.j_simultaneous : isapprox(tf.j_after, tf.j_simultaneous; rtol = 1e-9)
+    @test count(t -> t.role === :ratio && t.fixed, res.tapEstimates) == 13
   end)() end
   return true
 end
@@ -5967,6 +6029,7 @@ end
       ("Tap estimation Jacobian column", test_tap_estimation_jacobian),
       ("Tap estimation T2 line", test_tap_estimation_t2_line),
       ("Tap estimation MicroGrid BE", test_tap_estimation_microgrid_be),
+      ("Tap fixation in rounds", test_state_estimation_tap_rounds),
       ("Tap estimation across islands", test_state_estimation_tap_islands),
       ("Tap completion (write-back, PMU, machine trafo)", test_state_estimation_tap_completion),
       ("DTF case through the SE service", test_state_estimation_dtf_service),

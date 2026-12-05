@@ -161,7 +161,9 @@ bad data localizable.
   voltage measurements alone.
 - Value gate: a current with `value < 3 sigma` is excluded for the whole run
   (one info line per exclusion); the derivative of `|I|` is discontinuous
-  near zero current.
+  near zero current. The paired `IaMeas` row goes with it. The limit is
+  relative to the sigma: scaling every sigma changes which rows pass, and
+  with them J and the degrees of freedom.
 - Bus-referenced currents feed the shunt back-calculation (case B below).
 
 ### PMU current-phasor angles (`IaMeas`)
@@ -311,6 +313,19 @@ SE runs on the same `Net` as the power flow:
 | `runse_diagnostics(net, measurements)` | adds the [sequential elimination](@ref se-max-eliminations): one trace row per elimination (id, normalized residual before, `wii`, objective before/after) and a `stop_reason`: `:consistent`, `:band_low`, `:no_suspicious_left`, `:no_localizable_suspect`, `:max_eliminations` or `:not_converged`; the counter `range_check` of the [range check](@ref se-range-check) |
 | `summarize_se_diagnostics(diag)` | `global_consistency` (`true` when the estimator converged and the objective passes the band test, else `false` with a `reason`), suspicious count |
 | `print_se_diagnostics(diag; io=stdout, topN=10, format=:plain\|:markdown)` | statistics, ranking (with `wii`) and elimination trace |
+
+### Residuals and unused measurements
+
+`SEResult.residualIndex` gives for every element of `residuals` its position
+in the measurement vector passed to `runse!` (0 for a row the estimator adds
+itself, such as the aggregate of a closed-link cluster), also when the
+islands are estimated one by one. Every active measurement without a
+residual is listed in `SEResult.unusedMeasurements` as `(index, id, reason)`:
+for example `:current_below_3_sigma` and
+`:current_angle_with_gated_magnitude` (value gate above),
+`:collapsed_branch` or `:merged_into_cluster_aggregate` (closed links),
+`:outside_islands` or `:island_not_estimated` (island-wise runs). Together
+they account for every active measurement once.
 
 ### Write-back policy
 
