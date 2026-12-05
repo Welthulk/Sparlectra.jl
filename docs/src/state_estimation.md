@@ -327,6 +327,32 @@ for example `:current_below_3_sigma` and
 `:outside_islands` or `:island_not_estimated` (island-wise runs). Together
 they account for every active measurement once.
 
+### Why a run stopped
+
+`SEResult.stopReason` names why the iteration ended: `:converged` (the
+state step fell below `tol`), `:max_iterations` (the iteration limit), or
+`:stalled`. A run stalls when the best objective of the last five
+iterations is no better than the best one before them while the step stays
+above `tol`, does not shrink and is below 1e-3 (a cycle around a fixed
+point; a run that still moves with large steps runs to `max_iter`). The estimator then refines the finite-difference step of the
+Jacobian once (`jac_eps / 100`); a stall after that ends the run as not
+converged with `:stalled`, before `max_iter`. A multi-island run reports
+`:stalled` when one island stalled. The service writes the reason to the
+metadata key `se_stop_reason`. While the staged robust weights still
+change, the stall test waits for their freeze.
+
+Two causes are known. A row whose measurement function bends on the scale
+of the finite-difference step (the angle of a weak current on a branch
+with a very small voltage drop) makes one state cycle with an amplitude of
+a few `jac_eps`; the finer step removes it. A current-angle row whose
+predicted current sits at its activity threshold can enter and leave the
+gate on alternate iterations; inside one solve a gated row returns only
+above 1.2 times its threshold, and from iteration
+`state_estimation.ia_gate_freeze_iteration` (default 8) the gate set is kept.
+The final J/dof exclusion uses the plain threshold. The per-iteration trace (`@debug "SE iteration"` with J, step,
+the state that sets it, the gated rows and the row whose residual changed
+most) shows which case applies.
+
 ### Write-back policy
 
 Estimation never mutates the model unless a write-back key is set, and

@@ -251,6 +251,12 @@ struct SEResult
   # :island_not_estimated (multi-island runs). Empty when every active
   # measurement has a residual.
   unusedMeasurements::Union{Nothing,Vector{NamedTuple}}
+  # why the iteration stopped: :converged, :max_iterations (iteration
+  # limit) or :stalled (J no longer improves while the step stays above
+  # tol, also after a finer finite-difference step; see the stall test of
+  # the solve loop). A multi-island result names :stalled when an island
+  # stalled, else :max_iterations when one did not converge.
+  stopReason::Symbol
 end
 
 ## Two-stage robust weight modification (SE phase 4): per
@@ -4864,6 +4870,7 @@ function _runse_islands!(net::Net, measurements::Vector{Measurement}, cfg::State
   islandsInfo = NamedTuple[]
   residuals = Float64[]
   residualIndex = Int[]
+  anyStalled = false
   unusedRows = NamedTuple[(index = k, id = measurements[k].id, reason = :outside_islands) for k in part.unassigned]
   Jsum = 0.0
   νsum = 0
@@ -5010,6 +5017,7 @@ function _runse_islands!(net::Net, measurements::Vector{Measurement}, cfg::State
       activeνsum += max(res.dof, 0)
     end
     append!(residuals, res.residuals)
+    anyStalled |= res.stopReason === :stalled
     # island-local positions back to the caller's measurement vector
     append!(residualIndex, res.residualIndex === nothing ? zeros(Int, length(res.residuals)) : Int[k == 0 ? 0 : keptIdx[k] for k in res.residualIndex])
     res.unusedMeasurements === nothing || append!(unusedRows, NamedTuple[merge(u, (index = keptIdx[u.index],)) for u in res.unusedMeasurements])
@@ -5191,7 +5199,7 @@ function _runse_islands!(net::Net, measurements::Vector{Measurement}, cfg::State
     unobsNames = String[string(names[Int(net.branchVec[j].fromBus)], " - ", names[Int(net.branchVec[j].toBus)]) for j in part.observable.unobservable_branches]
     obsResult = (label_of_bus = labelOf, estimated = est, relative_angle = relOf, unobservable_branches = part.observable.unobservable_branches, unobservable_branch_names = unobsNames, dropped_measurements = String[measurements[q].id for q in part.observable.dropped], removed_buses = part.observable.removed_buses, report = part.observable.report)
   end
-  return SEResult(mergedV, conv, iters, norm(residuals), residuals, Jsum, νsum, _j_within_3sigma_band(Jsum, νsum), nα == 1 ? αdeg : nothing, anyShunt ? shuntRows : nothing, anyRobust ? robustRows : nothing, islandsInfo, anyTap ? tapRows : nothing, anyTapFix ? (fixed = tapAllFixed, j_before = tapJBefore, dof_before = tapDofBefore, j_after = tapJAfter, dof_after = tapDofAfter, iterations_estimation = tapIteEst, iterations_fixation = tapIteFix, offgrid_residual = tapAnyOffgrid, k_removed = tapK, delta_j_notice = join(tapNotices, "; "), j_rise_exceeds_quantile = tapAnyExceeds, sequential = tapAnySequential, sequential_rounds = tapSeqRoundsSum, j_simultaneous = tapJSimSum, fallback_used = false, fallback_reason = :none, failure = tapFailure) : nothing, nothing, anyActiveObj ? (j = activeJsum, dof = activeνsum, suppressed = suppressedSum) : nothing, nothing, worstCond, anyZI ? ziRows : nothing, cfg.flatstart ? :flat : :stored, nothing, obsResult, nothing, residualIndex, sort!(unusedRows; by = u -> u.index))
+  return SEResult(mergedV, conv, iters, norm(residuals), residuals, Jsum, νsum, _j_within_3sigma_band(Jsum, νsum), nα == 1 ? αdeg : nothing, anyShunt ? shuntRows : nothing, anyRobust ? robustRows : nothing, islandsInfo, anyTap ? tapRows : nothing, anyTapFix ? (fixed = tapAllFixed, j_before = tapJBefore, dof_before = tapDofBefore, j_after = tapJAfter, dof_after = tapDofAfter, iterations_estimation = tapIteEst, iterations_fixation = tapIteFix, offgrid_residual = tapAnyOffgrid, k_removed = tapK, delta_j_notice = join(tapNotices, "; "), j_rise_exceeds_quantile = tapAnyExceeds, sequential = tapAnySequential, sequential_rounds = tapSeqRoundsSum, j_simultaneous = tapJSimSum, fallback_used = false, fallback_reason = :none, failure = tapFailure) : nothing, nothing, anyActiveObj ? (j = activeJsum, dof = activeνsum, suppressed = suppressedSum) : nothing, nothing, worstCond, anyZI ? ziRows : nothing, cfg.flatstart ? :flat : :stored, nothing, obsResult, nothing, residualIndex, sort!(unusedRows; by = u -> u.index), conv ? :converged : (anyStalled ? :stalled : :max_iterations))
 end
 
 ## The stage-1 topology precheck of `_runse_configured!` (advisory): the
@@ -6250,6 +6258,8 @@ function _runse_with_config!(net::Net, measurements::Vector{Measurement}, cfg::S
   maxIte = cfg.max_iter
   flatstart = cfg.flatstart
   jacEps = cfg.jac_eps
+  # why the last solve of this call stopped (SEResult.stopReason)
+  seStopReason = :max_iterations
   # The Jacobian is built by forward differences with step `jacEps`, so its
   # error floor is O(jacEps): the state step cannot become smaller than that
   # noise, no matter how well the estimate has converged. Asking for a
@@ -6563,14 +6573,39 @@ function _runse_with_config!(net::Net, measurements::Vector{Measurement}, cfg::S
   end
   # rows gated at the last evaluated state (drives the final J/dof exclusion)
   iaGatedNow = Set{Int}()
-  function _ia_gated!(Vnow::Vector{ComplexF64})
+  # gate cycle guard: a row whose predicted current sits at the
+# threshold can enter and leave the gate on alternate iterations; each
+# change moves the state back across the threshold, and the solve cycles
+# with period 2 (reproduced on sp_case118 with tight Ia sigmas). Inside
+# the solve loop (track = true) two rules apply, both only within one
+# solve: hysteresis, a gated row returns only above IA_GATE_HYSTERESIS
+# times its threshold; and from iteration
+# state_estimation.ia_gate_freeze_iteration on the gate set is kept as it
+# is. 0 switches both off. Every other evaluation (the final J/dof
+# exclusion, the candidate check after the solve) uses the plain
+# threshold as before.
+iaGatePrev = Set{Int}()
+iaGateFreezeAt = cfg.ia_gate_freeze_iteration
+function _ia_gated!(Vnow::Vector{ComplexF64}; track::Bool = false, ite::Int = 0)
+  guard = track && iaGateFreezeAt > 0
+  if guard && ite >= iaGateFreezeAt && ite > 1
+    # frozen: the set of the previous iteration
     empty!(iaGatedNow)
-    for i in iaRows
-      ipred = abs(_end_current_A(net, activeMeas[i], Vnow, shuntMap === nothing ? nothing : _shunt_b_override(x, shuntMap), _tap_ov(x)))
-      ipred < iaThreshold[i] && push!(iaGatedNow, i)
-    end
+    union!(iaGatedNow, iaGatePrev)
     return iaGatedNow
   end
+  empty!(iaGatedNow)
+  for i in iaRows
+    ipred = abs(_end_current_A(net, activeMeas[i], Vnow, shuntMap === nothing ? nothing : _shunt_b_override(x, shuntMap), _tap_ov(x)))
+    thr = (guard && i in iaGatePrev) ? IA_GATE_HYSTERESIS * iaThreshold[i] : iaThreshold[i]
+    ipred < thr && push!(iaGatedNow, i)
+  end
+  if guard
+    empty!(iaGatePrev)
+    union!(iaGatePrev, iaGatedNow)
+  end
+  return iaGatedNow
+end
 
   # robust R modification (SE phase 4): active from robust_start_iteration,
   # modifies ONLY the solve weights of the current linearization. Every
@@ -6648,6 +6683,19 @@ function _runse_with_config!(net::Net, measurements::Vector{Measurement}, cfg::S
     local stepScale = _tap_step_scale(tapMap, length(x))
     local priorCols = (tapMap === nothing || tapMap.ncols == 0) ? Int[] : tapPriorCols
     local priorInit = (tapMap === nothing || tapMap.ncols == 0) ? Float64[] : _tap_s_init(tapMap)
+    # iteration trace for a debug logger: the Ia rows gated in
+    # the previous iteration, to name the rows that came and went
+    local tracePrevGated = Set{Int}()
+    local tracePrevR = Float64[]
+    # stall test: J per iteration; the finite-difference step of
+    # this solve, refined once when the iteration stalls
+    local jHist = Float64[]
+    local sHist = Float64[]
+    local fdEps = jacEps
+    local fdRefined = false
+    seStopReason = :max_iterations
+    # the gate cycle guard holds per solve
+    empty!(iaGatePrev)
     for ite = 1:maxIte
       # one abort check per iteration: a Web UI run that the user gave up
       # on stops here instead of finishing its 20 iterations (the Jacobian
@@ -6658,7 +6706,7 @@ function _runse_with_config!(net::Net, measurements::Vector{Measurement}, cfg::S
       # row-restricted path (see the FD notes). A solve whose first
       # assembly fell back keeps the detector, and with it the per-column
       # fallback, on every iteration, as before.
-      H, h, fdColored = _measurement_jacobian_fd(activeMeas, net, x, slackIdx, nbus, Ybus; eps = jacEps, withVaOffset = withVaOffset, shuntMap = shuntMap, tapMap = tapMap, coloring = fdColoring, check_pattern = !fdPatternHeld)
+      H, h, fdColored = _measurement_jacobian_fd(activeMeas, net, x, slackIdx, nbus, Ybus; eps = fdEps, withVaOffset = withVaOffset, shuntMap = shuntMap, tapMap = tapMap, coloring = fdColoring, check_pattern = !fdPatternHeld)
       ite == 1 && (fdPatternHeld = fdColored)
       lastJacobian = H
       r = z - h
@@ -6710,7 +6758,7 @@ function _runse_with_config!(net::Net, measurements::Vector{Measurement}, cfg::S
         G = _se_gain_matrix(Hs, ws, symmetricGain)
         g = Hs' * (ws .* r[nonImagRows])
         wantLin && (wUsed = zeros(length(wSolve)); wUsed[nonImagRows] .= ws)
-      elseif !isempty(iaRows) && !isempty(_ia_gated!(_state_to_voltage(x, slackIdx, nbus)))
+      elseif !isempty(iaRows) && !isempty(_ia_gated!(_state_to_voltage(x, slackIdx, nbus); track = true, ite = ite))
         useRows = [i for i in eachindex(activeMeas) if !(i in iaGatedNow)]
         Hs = H[useRows, :]
         ws = wSolve[useRows]
@@ -6790,6 +6838,7 @@ function _runse_with_config!(net::Net, measurements::Vector{Measurement}, cfg::S
       # so a weakly determined regulator cannot run off its curves in a
       # single step. The whole step is scaled by one factor, so voltage and
       # tap states keep moving along one consistent direction.
+      local αTrace = 1.0
       if !isempty(tapStepLimits)
         α = 1.0
         for (col, lim) in tapStepLimits
@@ -6799,6 +6848,7 @@ function _runse_with_config!(net::Net, measurements::Vector{Measurement}, cfg::S
           f < α && (α = f)
         end
         α < 1.0 && (Δx .*= α)
+        αTrace = α
       end
       x .+= Δx
       # the residual linearized at the new state (r - H dx): with H and the
@@ -6809,9 +6859,50 @@ function _runse_with_config!(net::Net, measurements::Vector{Measurement}, cfg::S
       # a tap step counts with its step size (du, or the step angle), so tol
       # keeps its pu meaning for the step states
       lastStep = maximum(abs(Δx[k]) * stepScale[k] for k in eachindex(Δx); init = 0.0)
+      # one line per iteration, only under a debug logger (the arguments are
+      # evaluated only then): J at the start of the step (original weights,
+      # gated Ia rows out), the step and the state that sets it, the tap
+      # step factor, the gated Ia rows and the ones that came and went
+      @debug "SE iteration" ite J = _se_trace_j(w, r, iaRows, iaGatedNow, conIdx) lastStep step_state = _se_trace_step_state(Δx, stepScale) nbus alpha = αTrace ia_gated = (isempty(iaRows) ? 0 : length(iaGatedNow)) ia_change = _se_trace_gated_change!(tracePrevGated, iaRows, iaGatedNow, activeMeas) row_change = _se_trace_row_change!(tracePrevR, r, w, activeMeas)
       if lastStep < tol
         converged = true
+        seStopReason = :converged
         break
+      end
+      # Stall: the best J of the last _SE_STALL_N iterations is
+      # not better than the best J before them while the step stays above
+      # tol. Measured on a 1550-bus case: a period-2 cycle in one state of
+      # a few times jac_eps, J alternating between two values, driven by a
+      # row whose function bends on the scale of the finite-difference step
+      # (the angle of a weak current on a branch with a voltage drop of
+      # 4e-4 pu). A finer step (jac_eps / 100) lets all four runs converge
+      # in 4 iterations; it is taken once, and a stall after it ends the
+      # solve as not converged with reason :stalled. The second cause found,
+      # an Ia row entering and leaving the gate on alternate iterations, is
+      # broken by the gate cycle guard in _ia_gated! (hysteresis, freeze).
+      # While the staged robust weights still change (before their freeze),
+      # J on the original weights may rise between iterations by design;
+      # the stall test starts with constant weights.
+      robustAdapting = robustOn && robustMode !== :replacement && ite >= robustStart && robustFrozenW === nothing
+      if robustAdapting
+        empty!(jHist)
+        empty!(sHist)
+      else
+        push!(jHist, _se_trace_j(w, r, iaRows, iaGatedNow, conIdx))
+        push!(sHist, lastStep)
+      end
+      if _se_stalled(jHist, sHist)
+        if !fdRefined
+          fdRefined = true
+          fdEps = jacEps / 100
+          @info "state estimation: iteration stalled at iteration $(ite) (J $(round(jHist[end]; sigdigits = 10)), step $(lastStep)); finite-difference step refined to $(fdEps)"
+          empty!(jHist)
+          empty!(sHist)
+        else
+          seStopReason = :stalled
+          @warn "state estimation: iteration stalled at iteration $(ite) also with the finer finite-difference step $(fdEps); stopped as not converged (:stalled, step $(lastStep), tol $(tol))"
+          break
+        end
       end
     end
   end
@@ -7845,7 +7936,77 @@ function _runse_with_config!(net::Net, measurements::Vector{Measurement}, cfg::S
   # layout (angles without the slack, magnitudes, then the extra states),
   # rows follow `meas`; `buses` maps a working-net bus to the caller's bus
   wantLin && (linearization[] = (cap = linCap[], x = copy(x), slackIdx = slackIdx, nbus = nbus, withVaOffset = withVaOffset, vaRefDeg = vaRefDeg, buses = prep.buses, meas = activeMeas, orig = activeOrig, converged = converged))
-  return SEResult(VestModel, converged, iteDone, norm(r), r, jval, ν, _j_within_3sigma_band(jval, ν), withVaOffset ? rad2deg(x[end]) : nothing, shuntEstimates, robustRows, nothing, tapEstimates, tapFixation, nothing, activeObjective, linkCircEst, conditioning, ziMultipliers, flatstart ? :flat : :stored, nothing, nothing, nothing, copy(activeOrig), sort!(unusedRows; by = u -> u.index))
+  return SEResult(VestModel, converged, iteDone, norm(r), r, jval, ν, _j_within_3sigma_band(jval, ν), withVaOffset ? rad2deg(x[end]) : nothing, shuntEstimates, robustRows, nothing, tapEstimates, tapFixation, nothing, activeObjective, linkCircEst, conditioning, ziMultipliers, flatstart ? :flat : :stored, nothing, nothing, nothing, copy(activeOrig), sort!(unusedRows; by = u -> u.index), converged ? :converged : seStopReason)
+end
+
+# hysteresis of the Ia gate inside one solve (gate cycle guard):
+# a gated row returns when its predicted current exceeds this factor times
+# its threshold
+const IA_GATE_HYSTERESIS = 1.2
+
+## stall test of the solve loop, three conditions:
+## 1. the best J of the last _SE_STALL_N iterations improves on the best J
+##    before them by less than _SE_STALL_EPS relative. Not "J changes by
+##    less than eps": the measured stall is a period-2 cycle in which J
+##    alternates between two values (relative difference 7e-6 to 7e-5), so
+##    only the best J stands still;
+## 2. the step does not shrink: the smallest step of the last _SE_STALL_N
+##    iterations is at least half the smallest one before. A slowly but
+##    linearly converging solve also has a flat J, its step keeps falling;
+## 3. the step is small (below _SE_STALL_STEP_MAX): a cycle of a converged
+##    state around its fixed point. A solve that still wanders with large
+##    steps is not stalled; it runs to max_iter as before, and the tap
+##    fallback acts on it as on any non-converged run.
+const _SE_STALL_N = 5
+const _SE_STALL_EPS = 1e-9
+const _SE_STALL_STEP_MAX = 1e-3
+function _se_stalled(jHist::Vector{Float64}, sHist::Vector{Float64})::Bool
+  n = _SE_STALL_N
+  length(jHist) < 2n && return false
+  before = minimum(@view jHist[1:end-n])
+  recent = minimum(@view jHist[end-n+1:end])
+  recent >= before * (1 - _SE_STALL_EPS) || return false
+  sRecent = minimum(@view sHist[end-n+1:end])
+  return sRecent >= 0.5 * minimum(@view sHist[1:end-n]) && maximum(@view sHist[end-n+1:end]) < _SE_STALL_STEP_MAX
+end
+
+## iteration trace: J at the start of a step without the gated
+## Ia rows and the constraint rows
+function _se_trace_j(w::Vector{Float64}, r::Vector{Float64}, iaRows::Vector{Int}, gated::Set{Int}, conIdx::Vector{Int})::Float64
+  out = isempty(iaRows) ? Set{Int}() : gated
+  return sum(w[i] * r[i]^2 for i in eachindex(r) if !(i in out) && !(i in conIdx); init = 0.0)
+end
+
+## the state that sets the step criterion and its size
+function _se_trace_step_state(Δx::Vector{Float64}, stepScale::Vector{Float64})
+  isempty(Δx) && return (index = 0, step = 0.0)
+  k = argmax([abs(Δx[i]) * stepScale[i] for i in eachindex(Δx)])
+  return (index = k, step = Δx[k] * stepScale[k])
+end
+
+## the row whose weighted square residual changed most since the last traced
+## iteration; `prev` is updated in place
+function _se_trace_row_change!(prev::Vector{Float64}, r::Vector{Float64}, w::Vector{Float64}, meas::Vector{Measurement})
+  out = nothing
+  if length(prev) == length(r)
+    d = [abs(w[i] * (r[i]^2 - prev[i]^2)) for i in eachindex(r)]
+    k = argmax(d)
+    out = (id = meas[k].id, typ = meas[k].typ, value = meas[k].value, r_before = prev[k], r_now = r[k], dJ = d[k])
+  end
+  resize!(prev, length(r))
+  prev .= r
+  return out
+end
+
+## the Ia rows that came and went since the last traced iteration; `prev`
+## is updated in place
+function _se_trace_gated_change!(prev::Set{Int}, iaRows::Vector{Int}, gated::Set{Int}, meas::Vector{Measurement})
+  now = isempty(iaRows) ? Set{Int}() : gated
+  added = [meas[i].id for i in sort!(collect(setdiff(now, prev)))]
+  dropped = [meas[i].id for i in sort!(collect(setdiff(prev, now)))]
+  empty!(prev)
+  union!(prev, now)
+  return (added = added, dropped = dropped)
 end
 
 ## the active measurements of the caller that left in `_se_prepare`, with

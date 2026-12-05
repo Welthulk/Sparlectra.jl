@@ -581,6 +581,7 @@ function start_powerflow_run(request::AbstractDict; case_directory::Union{Nothin
     se_opts = try
       (max_iter = _se_optional_int(request, "se_max_iter"),
        tol = _se_optional_float(request, "se_tol"),
+       jac_eps = _se_optional_float(request, "se_jac_eps"),
        flatstart = _se_optional_bool(request, "se_flatstart"),
        robust = _se_optional_bool(request, "se_robust"),
        max_eliminations = _se_optional_int(request, "se_max_eliminations"),

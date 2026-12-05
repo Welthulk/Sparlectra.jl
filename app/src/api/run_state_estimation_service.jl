@@ -1439,6 +1439,7 @@ function _run_state_estimation_service(
   # then case configuration, then general configuration.
   max_iter::Union{Nothing,Int} = nothing,
   tol::Union{Nothing,Float64} = nothing,
+  jac_eps::Union{Nothing,Float64} = nothing,
   flatstart::Union{Nothing,Bool} = nothing,
   robust::Union{Nothing,Bool} = nothing,
   max_eliminations::Union{Nothing,Int} = nothing,
@@ -1469,7 +1470,7 @@ function _run_state_estimation_service(
   # the callback and the overrides arrive in a different type from every call
   # site; behind `_SeRunOptions` the 700-line body below has one
   # specialization (the same arrangement as `_run_sparlectra_api`)
-  options = _SeRunOptions(max_iter, tol, flatstart, robust, max_eliminations, report_correlation, k_eliminate, robust_mode, robust_k1,
+  options = _SeRunOptions(max_iter, tol, jac_eps, flatstart, robust, max_eliminations, report_correlation, k_eliminate, robust_mode, robust_k1,
     robust_k2, k_suppress, suppression_sigma, phase_callback, config_overrides, tap_staged_start, timestamp)
   return _run_state_estimation_service_body(String(case_path), String(config_file), String(output_dir), run_id, String(measurement_file),
     update_shunts, case_format, options)
@@ -1481,6 +1482,7 @@ end
 struct _SeRunOptions
   max_iter::Union{Nothing,Int}
   tol::Union{Nothing,Float64}
+  jac_eps::Union{Nothing,Float64}
   flatstart::Union{Nothing,Bool}
   robust::Union{Nothing,Bool}
   max_eliminations::Union{Nothing,Int}
@@ -1509,6 +1511,7 @@ function _run_state_estimation_service_body(
 )::SparlectraApiResult
   max_iter = options.max_iter
   tol = options.tol
+  jac_eps = options.jac_eps
   flatstart = options.flatstart
   robust = options.robust
   max_eliminations = options.max_eliminations
@@ -1565,6 +1568,7 @@ function _run_state_estimation_service_body(
   se_cfg = config.state_estimation
   max_iter = something(max_iter, se_cfg.max_iter)
   tol = something(tol, se_cfg.tol)
+  jac_eps = something(jac_eps, se_cfg.jac_eps)
   flatstart = something(flatstart, se_cfg.flatstart)
   robust = something(robust, se_cfg.robust)
   k_eliminate = something(k_eliminate, se_cfg.k_eliminate)
@@ -1598,6 +1602,7 @@ function _run_state_estimation_service_body(
     robust_k2 = se_cfg.robust_k2
   end
   max_eliminations >= 0 || return _api_failure("invalid_request", "se_max_eliminations must be >= 0 (got $(max_eliminations)).", run_id = run_id, casefile = case_path, config_file = config_file, output_dir = String(output_dir), logfile = logfile, result_file = result_file, metadata = base_metadata)
+  (isfinite(jac_eps) && jac_eps > 0.0) || return _api_failure("invalid_request", "se_jac_eps must be finite and positive (got $(jac_eps)).", run_id = run_id, casefile = case_path, config_file = config_file, output_dir = String(output_dir), logfile = logfile, result_file = result_file, metadata = base_metadata)
   (k_suppress > 0.0 && suppression_sigma > 0.0) || return _api_failure("invalid_request", "se_k_suppress and se_suppression_sigma must be positive.", run_id = run_id, casefile = case_path, config_file = config_file, output_dir = String(output_dir), logfile = logfile, result_file = result_file, metadata = base_metadata)
 
 
@@ -1855,7 +1860,7 @@ function _run_state_estimation_service_body(
   # the configuration of THIS run (#381): the resolved configuration of the
   # case with the caller's overrides folded in, installed for every
   # estimator call below; the registry is untouched afterwards
-  run_cfg = _sparlectra_config_with(config; state_estimation = _se_config_with(config.state_estimation; max_iter = max_iter, tol = tol, flatstart = flatstart, robust = robust, k_eliminate = k_eliminate, robust_mode = robust_mode, robust_k1 = robust_k1, robust_k2 = robust_k2, k_suppress = k_suppress, suppression_sigma = suppression_sigma, max_eliminations = max_eliminations, report_residual_correlation = report_correlation, update_shunts = update_shunts, update_net = true,
+  run_cfg = _sparlectra_config_with(config; state_estimation = _se_config_with(config.state_estimation; max_iter = max_iter, tol = tol, jac_eps = jac_eps, flatstart = flatstart, robust = robust, k_eliminate = k_eliminate, robust_mode = robust_mode, robust_k1 = robust_k1, robust_k2 = robust_k2, k_suppress = k_suppress, suppression_sigma = suppression_sigma, max_eliminations = max_eliminations, report_residual_correlation = report_correlation, update_shunts = update_shunts, update_net = true,
     observability = on_unobs === :scheduled ? _struct_with(obs_cfg; on_unobservable = :observable_islands) : nothing))
   se_phase("topology_precheck")
   topo_pre = with_sparlectra_config(() -> validate_topology(net), run_cfg)
@@ -2422,6 +2427,7 @@ function _run_state_estimation_service_body(
       # configuration said 4.0, and nothing in the result showed it)
       "se_max_iter" => max_iter,
       "se_tol" => tol,
+      "se_jac_eps" => jac_eps,
       "se_k_eliminate" => k_eliminate,
       "se_robust_k1" => robust_k1,
       "se_robust_k2" => robust_k2,
@@ -2451,6 +2457,7 @@ function _run_state_estimation_service_body(
       "se_tap_j_rise_exceeds_quantile" => res.tapFixation === nothing ? false : res.tapFixation.j_rise_exceeds_quantile,
       "se_tap_sequential_fixation" => res.tapFixation === nothing ? false : res.tapFixation.sequential,
       "se_tap_sequential_rounds" => res.tapFixation === nothing ? 0 : res.tapFixation.sequential_rounds,
+      "se_stop_reason" => String(res.stopReason),
       "se_topology_station_findings" => diag.topology_findings === nothing ? nothing : [Dict{String,Any}("location" => tf.location, "evidence" => tf.evidence, "notes" => [String(n) for n in tf.notes]) for tf in diag.topology_findings],
       # rows for the result page table, one per regulator: the columns of
       # se_tap_estimates.csv plus role

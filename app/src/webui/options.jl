@@ -220,6 +220,10 @@ const WEBUI_OPTION_SPECS = WebUIOptionSpec[
   # like flatstart, so it rides in config_overrides
   WebUIOptionSpec("state_estimation.start_mode.rotate_behind_pst", "se_rotate_behind_pst", Bool, :checkbox, false, (), :expert, :case, true),
   WebUIOptionSpec(nothing, "se_tol", Float64, :number, 1.0e-6, (), :basic, :case, true),
+  # the finite-difference step of the SE Jacobian, a request key like se_tol
+  # (state_estimation.jac_eps); it is also the floor of tol, so a tighter tol
+  # needs a smaller step
+  WebUIOptionSpec(nothing, "se_jac_eps", Float64, :number, 1.0e-6, (), :basic, :case, true),
   WebUIOptionSpec(nothing, "se_max_iter", Int, :number, 50, (), :basic, :case, true),
   WebUIOptionSpec("state_estimation.robust_mode", "se_robust_mode", String, :select, "off", ("off", "staged", "replacement"), :basic, :case, true),
   WebUIOptionSpec("state_estimation.k_eliminate", "se_k_eliminate", Float64, :number, 3.0, (), :basic, :case, true),

@@ -2198,6 +2198,7 @@ function powerflow_webui_request(form::AbstractDict; default_output_root::Abstra
     "se_timestamp" => (v = strip(String(something(_webui_form_value(form, "se_timestamp", ""), ""))); isempty(v) ? nothing : v),
     "se_max_iter" => _webui_parse_form_value(_webui_form_value(form, "se_max_iter", "30"), Int, "se_max_iter"),
     "se_tol" => _webui_parse_form_value(_webui_form_value(form, "se_tol", "1e-8"), Float64, "se_tol"),
+    "se_jac_eps" => _webui_parse_form_value(_webui_form_value(form, "se_jac_eps", "1e-6"), Float64, "se_jac_eps"),
     "se_flatstart" => _webui_parse_form_value(_webui_form_value(form, "se_flatstart", "true"), Bool, "se_flatstart"),
     "se_robust" => _webui_parse_form_value(_webui_form_value(form, "se_robust", "false"), Bool, "se_robust"),
     "se_robust_mode" => strip(String(something(_webui_form_value(form, "se_robust_mode", "off"), "off"))),

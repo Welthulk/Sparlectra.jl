@@ -475,6 +475,10 @@ state_estimation:
   imag_activation_iteration: 2
   # Activity floor for PMU current ANGLES without a paired magnitude, in ampere.
   ia_current_floor_A: 10.0
+  # Ia gate cycle guard: inside one solve a gated angle row returns only above
+  # 1.2 times its threshold, and from this iteration on the gate set is kept.
+  # 0 switches both off.
+  ia_gate_freeze_iteration: 8
   # Write estimated shunt susceptances (on by default: a released shunt is
   # released to be corrected, and the power flow from the estimate needs the
   # corrected value) / fixed tap positions (off: an estimation never
