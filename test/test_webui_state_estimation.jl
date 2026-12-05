@@ -1002,6 +1002,9 @@ function run_webui_state_estimation_tests()
       # the SE flat start behind phase shifters is a configuration key as well
       rreq = SparlectraApp.powerflow_webui_request(Dict{String,Any}("casefile" => case_path, "se_mode" => "true", "se_rotate_behind_pst" => "true"))
       @test rreq["config_overrides"]["state_estimation.start_mode.rotate_behind_pst"] === true
+      # the finite-difference step, a request key like se_tol (the floor of tol)
+      jreq = SparlectraApp.powerflow_webui_request(Dict{String,Any}("casefile" => case_path, "se_mode" => "true", "se_jac_eps" => "1e-8"))
+      @test jreq["se_jac_eps"] == 1e-8
       # the run's zero-injection sigma reaches the rows the service adds
       # (the process default stays 1e-3): the set without its ZI rows, run
       # with the key at 0.01, gets them back at 0.01 in measurements.csv

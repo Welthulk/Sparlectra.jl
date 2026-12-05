@@ -1055,6 +1055,7 @@ function test_configuration_form_defaults()
     @test SparlectraApp._webui_option_default("se_zero_injection_sigma_mva") == se.zero_injection_sigma_mva
     @test SparlectraApp._webui_option_default("se_rotate_behind_pst") == se.start_mode.rotate_behind_pst
     @test SparlectraApp._webui_option_default("se_max_iter") == se.max_iter
+    @test SparlectraApp._webui_option_default("se_jac_eps") == se.jac_eps
     # the system frequency select starts at the configuration default
     @test SparlectraApp._webui_option_default("model_nominal_frequency_hz") == Sparlectra.ModelConfig().nominal_frequency_hz == 50.0
   end)() end

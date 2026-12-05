@@ -1,3 +1,10 @@
+# Version 1.3.5 - 2026-12-05
+
+State estimation no longer stalls in a two-step cycle.
+
+- **No stall at the end of the state estimation.** Two cases where the iteration swung between two states until the iteration limit now converge: a measurement that bends on the scale of the finite-difference step, and a current angle whose current sits at its activity threshold. A run that still stalls stops early as not converged, with `SEResult.stopReason = :stalled`. See [State Estimation](state_estimation.md).
+- **Finite-difference step in the Web UI.** `jac_eps` can be set next to `tol`; it is the lower bound of `tol`.
+
 # Version 1.3.4 - 2026-12-05
 
 State estimation on large grids with many tap changers.

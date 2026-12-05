@@ -3635,6 +3635,48 @@ function test_state_estimation_tap_rounds()::Bool
   return true
 end
 
+function test_state_estimation_ia_gate_cycle()::Bool
+  # Stall of the WLS iteration. sp_case118 with PMU current
+  # angles (sigma 0.05 degree) and a closed-form pseudo noise (no RNG
+  # stream, so the set is the same on every Julia version): the predicted
+  # current at the to end of branch 53 sits at its Ia gate threshold, the
+  # row enters and leaves the gate on alternate iterations and the solve
+  # cycled with period 2 until max_iter (1.3.4: not converged after 50
+  # iterations). The gate cycle guard (hysteresis 1.2 x threshold, gate set
+  # kept from iteration 8) breaks the cycle and the solve converges. With the
+  # guard off (ia_gate_freeze_iteration = 0) the same set is the
+  # detection case: the stall test ends the solve with :stalled well before
+  # max_iter (the finer finite-difference step does not help here).
+  @testset "State estimation Ia gate cycle and stall stop" begin (function ()
+    S = Sparlectra
+    f = joinpath(dirname(@__DIR__), "data", "mpower", "sp_case118.m")
+    cfg = S.resolve_config(S.DEFAULT_SPARLECTRA_CONFIG_PATH, f).config
+    mg = redirect_stdout(() -> S.import_case(f, cfg; run_kind = :state_estimation), devnull)
+    net = mg.net
+    empty!(net.measurements)
+    _, erg = redirect_stdout(() -> runpf!(net; config = S._copy_powerflow_with(mg.config.powerflow; tol = 1e-10, max_iter = 40)), devnull)
+    @test erg == 0
+    base = generateMeasurementsFromPF(net; noise = false, includeImag = true, includeIa = true, includeVa = true)
+    u(k) = (x = sin(12.9898 * k + 78.233 * 3) * 43758.5453; 3.4 * (x - floor(x)) - 1.7)
+    ms = map(enumerate(base)) do (k, m)
+      s = m.typ == S.IaMeas ? 0.05 : m.sigma
+      Measurement(typ = m.typ, value = m.value + s * u(k), sigma = s, active = true, busIdx = m.busIdx, branchIdx = m.branchIdx, direction = m.direction, id = m.id)
+    end
+    solve(freeze) = Logging.with_logger(Test.TestLogger(min_level = Logging.Debug)) do
+      res = with_state_estimation_config(() -> runse!(deepcopy(net), ms); max_iter = 50, update_net = false, ia_gate_freeze_iteration = freeze, tap_estimation = S.TapEstimationConfig(enabled = false))
+      res, Logging.current_logger().logs
+    end
+    res, _ = solve(8)
+    @test res.converged && res.stopReason === :converged
+    @test res.iterations < 12
+    resOff, logsOff = solve(0)
+    @test !resOff.converged && resOff.stopReason === :stalled
+    @test resOff.iterations < 30
+    @test any(l -> l.level == Logging.Warn && occursin(":stalled", string(l.message)), logsOff)
+  end)() end
+  return true
+end
+
 function test_state_estimation_tap_islands()::Bool
   # Island aggregation of tap estimates. Two
   # disconnected copies of the meshed tap topology, one released trafo per
@@ -6030,6 +6072,7 @@ end
       ("Tap estimation T2 line", test_tap_estimation_t2_line),
       ("Tap estimation MicroGrid BE", test_tap_estimation_microgrid_be),
       ("Tap fixation in rounds", test_state_estimation_tap_rounds),
+      ("Ia gate cycle and stall stop", test_state_estimation_ia_gate_cycle),
       ("Tap estimation across islands", test_state_estimation_tap_islands),
       ("Tap completion (write-back, PMU, machine trafo)", test_state_estimation_tap_completion),
       ("DTF case through the SE service", test_state_estimation_dtf_service),

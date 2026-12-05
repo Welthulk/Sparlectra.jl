@@ -1133,6 +1133,10 @@ Base.@kwdef struct StateEstimationConfig
   # ImagMeas at the same end, or 3 * this floor (ampere) when no magnitude
   # measurement is paired (a current angle is meaningless near zero current)
   ia_current_floor_A::Float64 = 10.0
+  # Ia gate cycle guard: inside one solve a gated row returns
+  # only above 1.2 times its threshold, and from this iteration on the gate
+  # set is kept; 0 switches both off
+  ia_gate_freeze_iteration::Int = 8
   # topology validation (all three stages ADVISORY: findings and
   # warnings only, never a status/measurement/model mutation). The k values
   # are sigma multiples of the respective plausibility checks; open
@@ -2906,6 +2910,7 @@ function StateEstimationConfig(raw::AbstractDict)
     criticality_method = _validate_allowed_symbol("state_estimation.criticality_method", _as_symbol_cfg(_raw_get(merged, "criticality_method", :omega)), [:omega, :rank]),
     rank_method = _validate_allowed_symbol("state_estimation.rank_method", _as_symbol_cfg(_raw_get(merged, "rank_method", :decomposition)), (:decomposition, :pivots)),
     ia_current_floor_A = Float64(_validate_positive("state_estimation.ia_current_floor_A", _as_float_cfg(_raw_get(merged, "ia_current_floor_A", 10.0)))),
+    ia_gate_freeze_iteration = Int(_validate_nonnegative("state_estimation.ia_gate_freeze_iteration", _as_int_cfg(_raw_get(merged, "ia_gate_freeze_iteration", 8)))),
     topology_precheck = _as_bool_cfg(_raw_get(merged, "topology_precheck", true)),
     topology_open_flow_k = Float64(_validate_positive("state_estimation.topology_open_flow_k", _as_float_cfg(_raw_get(merged, "topology_open_flow_k", 4.0)))),
     topology_dead_flow_k = Float64(_validate_positive("state_estimation.topology_dead_flow_k", _as_float_cfg(_raw_get(merged, "topology_dead_flow_k", 4.0)))),
