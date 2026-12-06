@@ -252,7 +252,10 @@ error on a link row gets a normalized residual and `wii` and is eliminated
 by the sequential bad-data loop like any other row. Before its elimination
 the error pulls the state in proportion to the weights. After the estimate
 `calcLinkFlowsSE!` gives the link flows: the balance split at the estimated
-state plus the estimated circulations. See
+state plus the estimated circulations. The balances come from the state:
+a coupler section or line end without units carries what its branches
+take, a bus with an injection measurement its measured value, and only
+the rest is split by the scheduled loads of the model. See
 [State Estimation Extensions](state_estimation_extensions.md) for the
 method.
 

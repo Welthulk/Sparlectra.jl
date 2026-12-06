@@ -8490,6 +8490,9 @@ function runse!(net::Net, measurements::Vector{Measurement})
     w = _evaluate_weak_observability(net, checked)
     res = _se_result_with(res; weakObservability = _weak_at_estimate(w))
   end
+  # the injection measurements of this run, for the link flows of
+  # calcLinkFlowsSE! on the state it wrote (only with update_net)
+  _se_register_injection_measurements!(net, cfg.update_net && res.converged ? checked : nothing)
   return res
 end
 
@@ -9723,6 +9726,42 @@ function _se_link_circulation_flows(onet::Net, wnet::Net, c)::Union{Nothing,Dict
 end
 
 @inline _se_start_state(net) = get(_SE_START_STATES, net, nothing)
+
+## The active bus injection measurements of the last runse! on `net` (bus
+## => MW, bus => MVar), kept with its registered state: calcLinkFlowsSE!
+## gives a measured bus of a link component its measured injection
+## (1.4.1). `nothing` (a run without update_net, or not converged) clears
+## them, so an old run's values never meet a new state.
+function _se_register_injection_measurements!(net, measurements)
+  st = _se_start_state(net)
+  st === nothing && return nothing
+  if measurements === nothing
+    _SE_START_STATES[net] = merge(st, (inj_p = nothing, inj_q = nothing))
+    return nothing
+  end
+  pm = Dict{Int,Float64}()
+  qm = Dict{Int,Float64}()
+  for m in measurements
+    (m.active && m.busIdx !== nothing && m.branchIdx === nothing && m.linkIdx === nothing) || continue
+    m.typ == PinjMeas && (pm[m.busIdx] = m.value)
+    m.typ == QinjMeas && (qm[m.busIdx] = m.value)
+  end
+  _SE_START_STATES[net] = merge(st, (inj_p = pm, inj_q = qm))
+  return nothing
+end
+
+## The injection measurements of the last runse! while `net` still holds
+## exactly the state that run wrote (the rule of the circulations above);
+## `nothing` otherwise.
+function _se_link_injections_current(net)
+  st = _se_start_state(net)
+  (st === nothing || !haskey(st, :inj_p) || st.inj_p === nothing) && return nothing
+  length(st.node_vm) == length(net.nodeVec) || return nothing
+  for (i, n) in enumerate(net.nodeVec)
+    (isequal(n._vm_pu, st.node_vm[i]) && isequal(n._va_deg, st.node_va[i])) || return nothing
+  end
+  return (p = st.inj_p, q = st.inj_q)
+end
 
 const _SE_STATE_CSV_VERSION = "sparlectra-se-state v2"
 # the first version (five columns, every bus estimated); readSEStateCSV!

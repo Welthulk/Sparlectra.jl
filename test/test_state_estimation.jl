@@ -1693,6 +1693,46 @@ function test_state_estimation_link_contraction()::Bool
         @test abs(intoM) < bound
       end
     end
+
+    # --- 6) loads off the model (1.4.1): the estimate runs on the model
+    # with its scheduled loads, the measurements come from the same net at
+    # 1.3 times the loads (an online case). A busbar coupler A - B whose
+    # section B carries no units and a feeder breaker F - D whose line end
+    # F carries none: the flow over each follows from the estimated state
+    # alone and equals the flow of the measured operating point
+    # (calcLinkFlowsKCL! there). Until 1.4.0 the scheduled loads entered
+    # the balance and the mismatch was spread uniformly, the coupler then
+    # carried a mean of model and state.
+    function _off_model_net(f)
+      n = Net(name = "se_link_off_model", baseMVA = 100.0)
+      for b in ("S", "A", "B", "C", "F", "D")
+        addBus!(net = n, busName = b, vn_kV = 110.0)
+      end
+      addPIModelACLine!(net = n, fromBus = "S", toBus = "A", r_pu = 0.01, x_pu = 0.1, b_pu = 0.0, status = 1)
+      addPIModelACLine!(net = n, fromBus = "B", toBus = "C", r_pu = 0.02, x_pu = 0.15, b_pu = 0.0, status = 1)
+      addPIModelACLine!(net = n, fromBus = "A", toBus = "F", r_pu = 0.02, x_pu = 0.12, b_pu = 0.0, status = 1)
+      addProsumer!(net = n, busName = "S", type = "EXTERNALNETWORKINJECTION", vm_pu = 1.02, va_deg = 0.0, referencePri = "S")
+      addProsumer!(net = n, busName = "A", type = "ENERGYCONSUMER", p = 20.0 * f, q = 6.0 * f)
+      addProsumer!(net = n, busName = "C", type = "ENERGYCONSUMER", p = 10.0 * f, q = 3.0 * f)
+      addProsumer!(net = n, busName = "D", type = "ENERGYCONSUMER", p = 5.0 * f, q = 2.0 * f)
+      addLink!(net = n, fromBus = "A", toBus = "B", status = 1)
+      addLink!(net = n, fromBus = "F", toBus = "D", status = 1)
+      runpf!(n, 40, 1e-10, 0; method = :rectangular)
+      return n
+    end
+    netT = _off_model_net(1.3)
+    calcNetLosses!(netT)
+    calcLinkFlowsKCL!(netT)
+    fT = [complex(l.pFlow_MW, l.qFlow_MVar) for l in netT.linkVec]
+    measT = generateMeasurementsFromPF(netT; noise = false, stddev = measurementStdDevs(vm = 2e-3, pinj = 0.1, qinj = 0.1, pflow = 0.1, qflow = 0.1))
+    netM = _off_model_net(1.0)
+    resM = with_state_estimation_config(max_iter = 30, tol = 1e-10, update_net = true) do
+      runse!(netM, measT)
+    end
+    @test resM.converged
+    rowsM = calcLinkFlowsSE!(netM)
+    @test all(abs(complex(rowsM[j].pFlow_MW, rowsM[j].qFlow_MVar) - fT[j]) < 1e-6 for j in 1:2)
+    @test all(r.source == :state for r in rowsM)
   end)() end
 
   return true

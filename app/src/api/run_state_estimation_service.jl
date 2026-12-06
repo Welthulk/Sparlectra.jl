@@ -2155,7 +2155,10 @@ function _run_state_estimation_service_body(
       fmtL(v) = isnan(v) ? "" : _format_csv_number(round(v; sigdigits = 8), se_csv_format)
       for r in link_rows
         l = net.linkVec[r.linkIdx]
-        r.source === :kcl || (n_link_measured += 1)
+        # a link flow meter decides the flow (estimated) or splits a ring
+        # (measured_ls); :state, :measured and :allocated come from the
+        # node balance (1.4.1) and are no link measurement
+        r.source in (:estimated, :measured_ls) && (n_link_measured += 1)
         println(io, join((r.linkIdx, cfL(r.name), cfL(get(nbyL, l.fromBus, string(l.fromBus))), cfL(get(nbyL, l.toBus, string(l.toBus))), fmtL(r.pFlow_MW), fmtL(r.qFlow_MVar), r.source, fmtL(r.p_meas_residual), fmtL(r.q_meas_residual)), se_csv_delim))
       end
     end
