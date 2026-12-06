@@ -33,7 +33,8 @@ Bus links (impedance-less couplers, `addLink!`) are not part of the Ybus, so
 SE runs on the contracted net, like the power flow: every closed-link
 cluster is fused onto its representative bus, open links remain real
 separations. Link flow measurements on closed links are WLS rows; on an open
-link they are excluded with a warning.
+link they stay as measurements of the value 0 (no state dependence, the
+residual is the measured value; see [Retained switches](@ref cgmes_retained_switches)).
 
 | | |
 |---|---|

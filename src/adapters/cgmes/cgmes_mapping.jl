@@ -201,9 +201,16 @@ struct _MapCtx
   # voltage-regulating source at the SV voltage of its node (the slack when
   # it holds the SV angle reference)
   ei_as_source::Bool
+  # retained switches (importCGMES retain_reported_switches / retain_switches):
+  # mRIDs of the switches that stay bus links, also when open or inside one
+  # topological node; empty keeps the switch rule of before
+  retained::Set{String}
+  # topological nodes split at a retained switch: new node -> the node of the
+  # delivery it came from (SV voltage of the start, report)
+  tn_parent::Dict{String,String}
 end
 _MapCtx(tap_control::Bool = false, ignore_connected::Bool = false; machine_control::Bool = false, vset_min_pu::Float64 = CGMES_VSET_MIN_PU, vset_max_pu::Float64 = CGMES_VSET_MAX_PU, strict_guards::Bool = false, map_energy_source::Bool = false, map_power_electronics::Bool = false, eb_min_z_pu::Float64 = 1e-6, ei_as_source::Bool = false) =
-  _MapCtx(String[], Dict{String,Tuple{Int,Symbol}}(), Set{String}(), tap_control, machine_control, ignore_connected, vset_min_pu, vset_max_pu, Dict{String,Dict{String,String}}(), NamedTuple[], Dict{Tuple{String,String},Int}(), strict_guards, Dict{String,Int}(), Dict{String,Any}(), Dict{String,Tuple{Symbol,Int}}(), Pair{String,Sparlectra.PowerTransformerControl}[], map_energy_source, map_power_electronics, Int[], eb_min_z_pu, Dict{String,Int}(), ei_as_source)
+  _MapCtx(String[], Dict{String,Tuple{Int,Symbol}}(), Set{String}(), tap_control, machine_control, ignore_connected, vset_min_pu, vset_max_pu, Dict{String,Dict{String,String}}(), NamedTuple[], Dict{Tuple{String,String},Int}(), strict_guards, Dict{String,Int}(), Dict{String,Any}(), Dict{String,Tuple{Symbol,Int}}(), Pair{String,Sparlectra.PowerTransformerControl}[], map_energy_source, map_power_electronics, Int[], eb_min_z_pu, Dict{String,Int}(), ei_as_source, Set{String}(), Dict{String,String}())
 
 # SSH `Terminal.connected` through the ctx switch: `ignore_connected = true`
 # treats everything as connected (diagnostic mode for snapshots whose SSH
@@ -1424,17 +1431,28 @@ function _mapSwitches!(net, store, topo, created, svmap, ctx::_MapCtx)
       t1 = busOfEquipment(topo, sw, 1)
       t2 = busOfEquipment(topo, sw, 2)
       (t1 === nothing || t2 === nothing) && continue
-      t1.tn == t2.tn && continue
+      if t1.tn == t2.tn
+        sw.mrid in ctx.retained && push!(ctx.messages, "notice: retained $(cls) $(something(str(sw, :name), sw.mrid)) has both ends on topological node $(t1.bus) (no connectivity nodes to split it), not kept as a link")
+        continue
+      end
       name = something(str(sw, :name), sw.mrid)
       # an out-of-service switch cannot conduct, whatever its open flag says
       isopen = something(boolval(sw, :open), boolval(sw, :normalOpen), false) || !_inService(ctx, sw)
-      if isopen || !(_conn(ctx, t1.connected) && _conn(ctx, t2.connected))
+      conducts = !isopen && _conn(ctx, t1.connected) && _conn(ctx, t2.connected)
+      retained = sw.mrid in ctx.retained
+      if !conducts && !retained
         push!(ctx.messages, "notice: open $(cls) $(name) between $(t1.bus) and $(t2.bus), buses stay separate")
         continue
       end
       b1 = _ensureBus!(net, created, topo, svmap, t1.tn)
       b2 = _ensureBus!(net, created, topo, svmap, t2.tn)
-      lidx = Sparlectra.addLink!(net = net, fromBus = b1, toBus = b2, status = 1)
+      # a retained switch stays a link also when open (status 0), so a later
+      # cycle can close it with setSwitchStatus!
+      lidx = Sparlectra.addLink!(net = net, fromBus = b1, toBus = b2, status = conducts ? 1 : 0)
+      if retained
+        net.linkVec[lidx].cName = name
+        net.linkVec[lidx].cID = cgmesCanonicalMrid(sw.mrid)
+      end
       ctx.element_by_mrid[sw.mrid] = (:link, lidx)
       # identity capture: the link re-exports as a closed Breaker with the
       # original switch mRID
@@ -1446,7 +1464,7 @@ function _mapSwitches!(net, store, topo, created, svmap, ctx::_MapCtx)
         length(ts) >= 1 && (net.cgmes_ids[cgmesKeyTerminal(lnkKey, 1)] = cgmesCanonicalMrid(ts[1].mrid))
         length(ts) >= 2 && (net.cgmes_ids[cgmesKeyTerminal(lnkKey, 2)] = cgmesCanonicalMrid(ts[2].mrid))
       end
-      push!(ctx.messages, "notice: closed $(cls) $(name), bus link $(b1) = $(b2)")
+      push!(ctx.messages, retained ? "notice: retained $(cls) $(name), bus link $(b1) = $(b2), $(conducts ? "closed" : "open")" : "notice: closed $(cls) $(name), bus link $(b1) = $(b2)")
     end
   end
 end
@@ -4814,6 +4832,8 @@ function importCGMES(;
   equivalent_injection_as_source::Bool = false,
   area_source::Symbol = :model_authority,
   name::Union{Nothing,String} = nothing,
+  retain_reported_switches::Bool = false,
+  retain_switches::AbstractVector{<:AbstractString} = String[],
 )::CGMESImportResult
   area_source in Sparlectra.CGMES_AREA_SOURCE_VALUES || throw(ArgumentError("importCGMES: area_source must be one of $(join(Sparlectra.CGMES_AREA_SOURCE_VALUES, ", ")), got :$(area_source)"))
   vset_min_pu <= vset_max_pu || throw(ArgumentError("importCGMES: vset_min_pu ($(vset_min_pu)) must not exceed vset_max_pu ($(vset_max_pu))"))
@@ -4872,6 +4892,15 @@ function importCGMES(;
     end
   end
 
+  # retained switches: the reported ones (a Discrete of type SwitchPosition
+  # in the operation profile) and the listed ones stay bus links; a
+  # topological node that holds one is split at its connectivity nodes
+  union!(ctx.retained, _retainedSwitchSet(store, retain_reported_switches, retain_switches, ctx))
+  if !isempty(ctx.retained)
+    # the split writes into the store: a caller's store is copied first
+    path isa CGMESStore && store === path && (store = deepcopy(path))
+    _nodeBreakerProcessorApplies(store) || _splitTopologicalNodesAtRetainedSwitches!(store, ctx)
+  end
   # node-breaker deliveries without a TP profile (#314): derive the bus
   # partition from connectivity nodes and switch states BEFORE the
   # bus-branch topology is built; TP-carrying deliveries skip this
@@ -4893,6 +4922,10 @@ function importCGMES(;
 
   topo = buildTopology(store; infer_base_voltages = infer_base_voltages, messages = ctx.messages)
   svmap = _svVoltageByTN(store)
+  # the parts of a split node start at the SV voltage of the node
+  for (tn, parent) in ctx.tn_parent
+    haskey(svmap, parent) && (svmap[tn] = svmap[parent])
+  end
   netname = something(name, "cgmes_import")
   net = Sparlectra.Net(name = netname, baseMVA = baseMVA, bus_shunt_model = Sparlectra.normalize_bus_shunt_model(bus_shunt_model))
   created = Set{String}()

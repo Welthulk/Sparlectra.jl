@@ -1659,6 +1659,65 @@ function run_cgmes_importer_tests()
       @test_throws ArgumentError importCGMES(path = _cgmes_synth3w_dir(), name = "vset_bad", vset_min_pu = 1.2, vset_max_pu = 0.8)
     end)() end
 
+    # Retained switches (online switching): SmallGrid, node-breaker with TP,
+    # 369 breakers and 738 disconnectors on 1225 connectivity nodes. Every
+    # breaker retained: the topological nodes split at them (118 -> 487
+    # buses), 369 links, and the power flow equals the plain import at both
+    # ends of every line. Without the TP and SV profile the topology
+    # processor builds the nodes from the switch states, so a re-import
+    # with the SSH open flag of one coupler is an independent truth for
+    # setSwitchStatus!: BREAKER1 opened both ways agrees to 1e-8 pu at every
+    # line end, and closing it again restores the closed result. Opening
+    # BREAKER67 cuts a part off: the contracted net of the power flow has
+    # two AC islands.
+    @testset "SmallGrid: retained switches, setSwitchStatus! against re-import" begin (function ()
+      CI = Sparlectra.CGMESImporter
+      files = sort!(filter(f -> endswith(f, ".zip"), readdir(joinpath(@__DIR__, "fixtures", "cgmes_smallgrid"); join = true)))
+      pfcfg = Sparlectra._copy_powerflow_with(Sparlectra.powerflow_config(); tol = 1e-12, max_iter = 40)
+      solve!(r) = redirect_stdout(() -> runpf!(r.net; config = pfcfg), devnull)[2]
+      function lineV(r)
+        V = buildVoltageVector(r.net)
+        Dict(m => (V[r.net.branchVec[k].fromBus], V[r.net.branchVec[k].toBus]) for (m, (kind, k)) in r.element_by_mrid if kind === :branch && r.net.branchVec[k].status == 1)
+      end
+      maxdiff(a, b) = (@test keys(a) == keys(b); maximum(max(abs(a[k][1] - b[k][1]), abs(a[k][2] - b[k][2])) for k in keys(a)))
+      ncomp(net) = length(Sparlectra._active_ac_island_components(Sparlectra._merged_pf_net(net)[1]))
+      # with TP: split nodes, same power flow
+      tp = redirect_stdout(() -> CI.loadCGMES(files), devnull)
+      brk = [b.mrid for b in objectsOf(tp, :Breaker)]
+      r0 = redirect_stdout(() -> importCGMES(path = tp), devnull)
+      r1 = redirect_stdout(() -> importCGMES(path = tp, retain_switches = brk), devnull)
+      @test (length(r0.net.nodeVec), length(r0.net.linkVec)) == (118, 0)
+      @test (length(r1.net.nodeVec), length(r1.net.linkVec)) == (487, 369)
+      @test length(listSwitches(r1.net)) == 369 && !any(s -> s.open, listSwitches(r1.net))
+      @test solve!(r0) == 0 && solve!(r1) == 0
+      @test maxdiff(lineV(r0), lineV(r1)) < 1e-8
+      # island: one opening cuts a part off
+      s67 = only(s for s in listSwitches(r1.net) if s.name == "BREAKER67")
+      @test ncomp(r1.net) == 1
+      @test setSwitchStatus!(r1.net, s67.mrid; open = true)
+      @test ncomp(r1.net) == 2
+      # without TP and SV: re-import with the SSH flag as the truth
+      nb = redirect_stdout(() -> CI.loadCGMES(files; profile_filter = setdiff(CI.IMPORT_PROFILE_TAGS, Set([:TP, :SV]))), devnull)
+      ra = redirect_stdout(() -> importCGMES(path = nb, retain_switches = brk), devnull)
+      @test solve!(ra) == 0
+      vClosed = lineV(ra)
+      s1 = only(s for s in listSwitches(ra.net) if s.name == "BREAKER1")
+      @test setSwitchStatus!(ra.net, s1.mrid; open = true)
+      @test !setSwitchStatus!(ra.net, s1.mrid; open = true)
+      @test ra.net.switch_changes == 1
+      @test solve!(ra) == 0
+      nbOpen = deepcopy(nb)
+      nbOpen.objects[only(m for m in brk if CI.cgmesCanonicalMrid(m) == s1.mrid)].attrs[:open] = "true"
+      rt = redirect_stdout(() -> importCGMES(path = nbOpen), devnull)
+      @test solve!(rt) == 0
+      @test length(rt.net.nodeVec) == 119
+      @test maxdiff(lineV(rt), lineV(ra)) < 1e-8
+      @test setSwitchStatus!(ra.net, s1.mrid; open = false)
+      @test solve!(ra) == 0
+      @test maxdiff(vClosed, lineV(ra)) < 1e-8
+      @test_throws ArgumentError setSwitchStatus!(ra.net, "no-such-switch"; open = true)
+    end)() end
+
     # ENTSO-E SmallGrid (118 buses, boundary set, node-breaker with TP).
     # The importer names elements after its own bus indices, not after
     # IdentifiedObject.name, so the identity check is topological: the

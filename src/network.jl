@@ -204,6 +204,10 @@ mutable struct Net
   # `sparlectra.areas`. Empty when the source names no area (MATPOWER, an
   # SCF file with numbers only); the numbers alone stay valid then.
   area_names::Dict{Int,String}
+  # switch actions that changed a link status through setSwitchStatus!
+  # (online switching): a caller that caches topology-dependent data
+  # compares it with the count it saw; 0 on a new network
+  switch_changes::Int
 
   #! format: off
   function Net(; name::String, baseMVA::Float64, vmin_pu::Float64 = 0.9, vmax_pu::Float64 = 1.1, cooldown_iters::Int = DEFAULT_QLIMIT_CONFIG.cooldown_iters, q_hyst_pu::Float64 = DEFAULT_QLIMIT_CONFIG.hysteresis_pu, reenable_v_hyst_pu::Float64 = DEFAULT_QLIMIT_CONFIG.reenable_v_hyst_pu, final_q_accept_pu::Float64 = 2 * q_hyst_pu, flatstart::Bool = false, bus_shunt_model = :admittance, nominal_frequency_hz::Real = model_config().nominal_frequency_hz)
@@ -262,7 +266,8 @@ mutable struct Net
         false,                                     # _frequency_used
         nothing,                                   # _se_link_rows
         Dict{Int,Float64}(),                       # _sv_vm_pu
-        Dict{Int,String}())                        # area_names
+        Dict{Int,String}(),                        # area_names
+        0)                                         # switch_changes
   end
   #! format: on
   function Base.show(io::IO, net::Net)
@@ -1011,6 +1016,54 @@ Sets an existing link status (0/1).
 function setNetLinkStatus!(; net::Net, linkNr::Int, status::Int)
   @assert 1 <= linkNr <= length(net.linkVec) "linkNr out of range"
   setLinkStatus!(net.linkVec[linkNr], status)
+end
+
+# the link of a switch mRID: retained switches of a CGMES import carry the
+# canonical mRID as cID (importCGMES retain_reported_switches/retain_switches)
+function _switch_link_index(net::Net, mrid::AbstractString)::Union{Nothing,Int}
+  key = lowercase(replace(String(mrid), r"^(urn:uuid:|_)" => ""))
+  for (k, l) in enumerate(net.linkVec)
+    lowercase(replace(l.cID, r"^(urn:uuid:|_)" => "")) == key && return k
+  end
+  return nothing
+end
+
+"""
+    setSwitchStatus!(net, mrid; open::Bool) -> Bool
+
+Open or close the switch with CGMES mRID `mrid`: the bus link it became
+(a switch retained by `importCGMES(...; retain_reported_switches = true)` or
+`retain_switches = [...]`) gets status 0 (open) or 1 (closed). Returns
+whether the status changed; a change counts in `net.switch_changes`, an
+unchanged status leaves the network untouched. The next power flow or state
+estimation builds its topology (link groups, islands, Ybus, the assignment
+of measurements to buses, observability) from the new status. Throws an
+`ArgumentError` when no link of the network carries the mRID.
+"""
+function setSwitchStatus!(net::Net, mrid::AbstractString; open::Bool)::Bool
+  k = _switch_link_index(net, mrid)
+  k === nothing && throw(ArgumentError("setSwitchStatus!: no switch with mRID $(mrid) in the network (only switches retained at the import are links)"))
+  st = open ? 0 : 1
+  net.linkVec[k].status == st && return false
+  setLinkStatus!(net.linkVec[k], st)
+  net.switch_changes += 1
+  return true
+end
+
+"""
+    listSwitches(net) -> Vector{NamedTuple}
+
+The switches of the network that are bus links with a CGMES mRID (retained
+at the import), one `(mrid, name, link, fromBus, toBus, open)` per link, in
+link order. `open` is the current status.
+"""
+function listSwitches(net::Net)::Vector{NamedTuple}
+  out = NamedTuple[]
+  for (k, l) in enumerate(net.linkVec)
+    l.cID == string(l.linkIdx) && continue
+    push!(out, (mrid = l.cID, name = l.cName, link = k, fromBus = Int(l.fromBus), toBus = Int(l.toBus), open = l.status != 1))
+  end
+  return out
 end
 
 """

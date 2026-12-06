@@ -202,7 +202,7 @@ function applyNodeBreakerTopologyProcessor!(store::CGMESStore, ctx)::Bool
         n_open += 1
         continue
       end
-      if something(boolval(sw, :retained), false)
+      if something(boolval(sw, :retained), false) || (hasproperty(ctx, :retained) && sw.mrid in ctx.retained)
         # a retained closed switch stays a bus coupler: its nodes remain
         # separate derived buses, the link mapping picks the switch up
         n_retained += 1
@@ -314,4 +314,195 @@ function applyNodeBreakerTopologyProcessor!(store::CGMESStore, ctx)::Bool
 
   push!(ctx.messages, "topology processor: derived $(n_synth) topological node(s) from $(length(parent)) connectivity node(s) across $(n_closed) closed switch merge(s) (TP profile absent); $(n_retained) retained closed switch(es) kept as bus couplers, $(n_open) open switch(es) split the graph, $(n_adopted) boundary group(s) adopted their TP_BD node")
   return true
+end
+
+# --- retained switches (online switching) ------------------------------------
+
+# measurementType of a Discrete that reports a switch position (IEC 61970-301)
+const _SWITCH_POSITION_TYPES = ("SwitchPosition",)
+
+# The mRID of a switch named by the caller: as given, or without a leading
+# underscore or urn:uuid: prefix (the forms a delivery and a point list use).
+function _storeSwitchMrid(store::CGMESStore, mrid::AbstractString)::Union{Nothing,String}
+  for m in (String(mrid), replace(String(mrid), r"^(urn:uuid:|_)" => ""), "_" * replace(String(mrid), r"^urn:uuid:" => ""))
+    o = get(store.objects, m, nothing)
+    o !== nothing && o.class in _SWITCH_CLASSES && return m
+  end
+  return nothing
+end
+
+"""
+    _retainedSwitchSet(store, reported, listed, ctx) -> Set{String}
+
+The switches that stay bus links: with `reported`, every switch a `Discrete`
+of type `SwitchPosition` reports (through `Measurement.PowerSystemResource`
+or its terminal), plus the mRIDs of `listed`. A listed mRID that names no
+switch of the delivery is named in the import messages.
+"""
+function _retainedSwitchSet(store::CGMESStore, reported::Bool, listed::AbstractVector{<:AbstractString}, ctx)::Set{String}
+  out = Set{String}()
+  if reported
+    n = 0
+    for d in objectsOf(store, :Discrete)
+      something(str(d, :measurementType), "") in _SWITCH_POSITION_TYPES || continue
+      psr = get(d.refs, :PowerSystemResource, nothing)
+      if psr === nothing
+        t = ref(store, d, :Terminal)
+        psr = t === nothing ? nothing : get(t.refs, :ConductingEquipment, nothing)
+      end
+      psr === nothing && continue
+      o = get(store.objects, psr, nothing)
+      (o !== nothing && o.class in _SWITCH_CLASSES) || continue
+      push!(out, psr)
+      n += 1
+    end
+    push!(ctx.messages, "retained switches: $(length(out)) reported by a Discrete of type SwitchPosition ($(n) Discrete object(s))")
+  end
+  for m in listed
+    k = _storeSwitchMrid(store, m)
+    if k === nothing
+      push!(ctx.messages, "warning: retained switch $(m) names no switch of the delivery")
+    else
+      push!(out, k)
+    end
+  end
+  return out
+end
+
+"""
+    _splitTopologicalNodesAtRetainedSwitches!(store, ctx) -> Int
+
+A retained switch whose two terminals lie on ONE topological node of the TP
+profile splits that node: its connectivity nodes are grouped across the
+other closed switches inside the node (union-find), the group of the
+smallest connectivity-node mRID keeps the node, every other group gets a
+new `TopologicalNode` (base voltage and container of the node) and its
+terminals are wired onto it. `ctx.tn_parent` maps every new node to the
+node it came from. A node whose retained switch is bridged by another
+closed path stays whole (named in the messages), as does a switch without
+connectivity nodes. Returns the number of new nodes.
+"""
+function _splitTopologicalNodesAtRetainedSwitches!(store::CGMESStore, ctx)::Int
+  eq_terminals = Dict{String,Vector{CIMObject}}()
+  for t in objectsOf(store, :Terminal)
+    eq = get(t.refs, :ConductingEquipment, nothing)
+    eq === nothing && continue
+    push!(get!(Vector{CIMObject}, eq_terminals, eq), t)
+  end
+  for ts in values(eq_terminals)
+    sort!(ts; by = t -> something(Int(num(t, :sequenceNumber, 0.0)), 0))
+  end
+  cnOf(t) = get(t.refs, :ConnectivityNode, nothing)
+  # a terminal names its node itself or through its connectivity node (a
+  # node-breaker delivery with TP: switch terminals carry only the CN)
+  function tnOf(t)
+    tn = get(t.refs, :TopologicalNode, nothing)
+    tn === nothing || return tn
+    cn = cnOf(t)
+    cn === nothing && return nothing
+    o = get(store.objects, cn, nothing)
+    return o === nothing ? nothing : get(o.refs, :TopologicalNode, nothing)
+  end
+  # nodes to split: a retained switch with both terminals on one node
+  targets = Set{String}()
+  for m in ctx.retained
+    ts = get(eq_terminals, m, nothing)
+    (ts === nothing || length(ts) < 2) && continue
+    tn = tnOf(ts[1])
+    (tn === nothing || tn != tnOf(ts[2]) || tn in store.boundary) && continue
+    if cnOf(ts[1]) === nothing || cnOf(ts[2]) === nothing
+      push!(ctx.messages, "notice: retained switch $(m) lies inside topological node $(tn) without connectivity nodes; the node is not split")
+      continue
+    end
+    push!(targets, tn)
+  end
+  # every terminal of a retained switch names its node from here on, so the
+  # switch mapping sees both ends (a split below rewires them again)
+  for m in ctx.retained, t in get(eq_terminals, m, CIMObject[])
+    haskey(t.refs, :TopologicalNode) && continue
+    tn = tnOf(t)
+    tn === nothing || (t.refs[:TopologicalNode] = tn)
+  end
+  isempty(targets) && return 0
+  # connectivity nodes of those nodes (from the nodes themselves and from the
+  # terminals, a delivery may carry either reference)
+  cn_tn = Dict{String,String}()
+  for cn in objectsOf(store, :ConnectivityNode)
+    tn = get(cn.refs, :TopologicalNode, nothing)
+    tn !== nothing && tn in targets && (cn_tn[cn.mrid] = tn)
+  end
+  for t in objectsOf(store, :Terminal)
+    cn, tn = cnOf(t), tnOf(t)
+    (cn !== nothing && tn !== nothing && tn in targets) && (cn_tn[cn] = tn)
+  end
+  parent = Dict{String,String}(cn => cn for cn in keys(cn_tn))
+  function findroot(x::String)::String
+    r = x
+    while parent[r] != r
+      r = parent[r]
+    end
+    while parent[x] != r
+      parent[x], x = r, parent[x]
+    end
+    return r
+  end
+  for cls in _SWITCH_CLASSES, sw in objectsOf(store, cls)
+    sw.mrid in ctx.retained && continue
+    ts = get(eq_terminals, sw.mrid, nothing)
+    (ts === nothing || length(ts) < 2) && continue
+    c1, c2 = cnOf(ts[1]), cnOf(ts[2])
+    (c1 !== nothing && c2 !== nothing && haskey(parent, c1) && haskey(parent, c2)) || continue
+    _switchIsOpen(ctx, sw) && continue
+    r1, r2 = findroot(c1), findroot(c2)
+    r1 == r2 || (parent[max(r1, r2)] = min(r1, r2))
+  end
+  # groups per node; the group of the smallest connectivity node keeps it
+  groups = Dict{String,Dict{String,Vector{String}}}()
+  for cn in keys(cn_tn)
+    push!(get!(Vector{String}, get!(Dict{String,Vector{String}}, groups, cn_tn[cn]), findroot(cn)), cn)
+  end
+  new_tn_of_cn = Dict{String,String}()
+  n_new = 0
+  for tn in sort!(collect(targets))
+    gs = sort!([sort!(g) for g in values(groups[tn])]; by = first)
+    if length(gs) == 1
+      push!(ctx.messages, "notice: topological node $(tn) holds a retained switch but its connectivity nodes stay connected over other closed switches; the node is not split")
+      continue
+    end
+    orig = store.objects[tn]
+    for (k, g) in enumerate(gs)
+      k == 1 && continue
+      new = string(tn, "_part", k)
+      while haskey(store.objects, new)
+        new = string(new, "x")
+      end
+      attrs = Dict{Symbol,String}(:name => string(something(str(orig, :name), tn), "_", k))
+      refs = Dict{Symbol,String}(r => v for (r, v) in orig.refs if r in (:BaseVoltage, :ConnectivityNodeContainer))
+      store.objects[new] = CIMObject(new, :TopologicalNode, attrs, refs, "retained-switch split")
+      push!(get!(Vector{String}, store.byclass, :TopologicalNode), new)
+      ctx.tn_parent[new] = tn
+      for cn in g
+        new_tn_of_cn[cn] = new
+      end
+      n_new += 1
+    end
+    push!(ctx.messages, "topology: node $(tn) split into $(length(gs)) node(s) at retained switch(es)")
+  end
+  # every terminal on a connectivity node of a split node names its part
+  # (the kept part included: switch terminals may have carried no node)
+  split_done = Set(values(ctx.tn_parent))
+  for t in objectsOf(store, :Terminal)
+    cn = cnOf(t)
+    (cn === nothing || !haskey(cn_tn, cn)) && continue
+    if haskey(new_tn_of_cn, cn)
+      t.refs[:TopologicalNode] = new_tn_of_cn[cn]
+    elseif cn_tn[cn] in split_done
+      t.refs[:TopologicalNode] = cn_tn[cn]
+    end
+  end
+  for (cn, new) in new_tn_of_cn
+    o = get(store.objects, cn, nothing)
+    o === nothing || (o.refs[:TopologicalNode] = new)
+  end
+  return n_new
 end

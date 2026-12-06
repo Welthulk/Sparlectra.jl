@@ -3677,6 +3677,92 @@ function test_state_estimation_ia_gate_cycle()::Bool
   return true
 end
 
+function test_state_estimation_tap_tests_own_step()::Bool
+  # The tap determinability tests run on their own finite-difference step,
+  # not on jac_eps. sp_case14 with its case measurements and the staged
+  # start of the service (one solve with the taps frozen, then released
+  # from that state): at jac_eps 1e-8 the rounding error of the central
+  # difference (about eps(Float64) / 1e-8) lay above the rank tolerance, the
+  # phase regulator Moorau_110_20/phase passed the rank test, was estimated
+  # with steps capped at the step limit and ended at step -216, outside its
+  # band of -24 to 24; tol 1e-8 was never reached. With the fixed step the
+  # same regulators are frozen at jac_eps 1e-6 and 1e-8, and both converge
+  # to the same J.
+  @testset "Tap tests on their own finite-difference step" begin (function ()
+    S = Sparlectra
+    f = joinpath(dirname(@__DIR__), "data", "scf", "sp_case14.scf.json")
+    cfg = S.resolve_config(S.DEFAULT_SPARLECTRA_CONFIG_PATH, f).config
+    mg = redirect_stdout(() -> S.import_case(f, cfg; run_kind = :state_estimation), devnull)
+    ms = Measurement[m for m in mg.net.measurements]
+    released = [(k, S._tap_release_mode(br)) for (k, br) in enumerate(mg.net.branchVec) if br.has_ratio_tap]
+    @test !isempty(released)
+    function staged(je)
+      net = deepcopy(mg.net)
+      Logging.with_logger(Logging.NullLogger()) do
+        S.with_sparlectra_config(mg.config) do
+          for (k, _) in released
+            setTapEstimation!(net; trafo = k, enabled = false)
+          end
+          pre = with_state_estimation_config(() -> runse!(net, ms); tol = je, jac_eps = je, max_iter = 50, update_net = true)
+          for (k, mode) in released
+            setTapEstimation!(net; trafo = k, mode = mode)
+          end
+          res = with_state_estimation_config(() -> runse!(net, ms); tol = je, jac_eps = je, max_iter = 50, update_net = false, flatstart = false, tap_estimation = S.TapEstimationConfig(fallback = false))
+          pre, res
+        end
+      end
+    end
+    pre6, r6 = staged(1e-6)
+    pre8, r8 = staged(1e-8)
+    @test pre6.converged && pre8.converged
+    @test r6.converged && r8.converged
+    frozen(r) = sort([(t.branch, t.changer, t.status, t.reason) for t in r.tapEstimates])
+    @test frozen(r6) == frozen(r8)
+    @test isapprox(r6.objectiveJ, r8.objectiveJ; rtol = 1e-6)
+  end)() end
+  return true
+end
+
+function test_state_estimation_open_switch()::Bool
+  # A measurement at an open switch is a measurement of the value 0 and
+  # stays in the set. SmallGrid (node-breaker with TP) with every breaker
+  # retained, BREAKER1 opened with setSwitchStatus!, noise-free measurements
+  # from the power flow of that state plus a P row on the open link: with
+  # value 0 the estimate fits exactly (J 0); with 25 MW the row keeps its
+  # residual of 25 MW (J 2500 at sigma 0.5), the state is the same and the
+  # degrees of freedom do not change (the row has no state dependence).
+  @testset "State estimation with an open switch" begin (function ()
+    CI = Sparlectra.CGMESImporter
+    files = sort!(filter(f -> endswith(f, ".zip"), readdir(joinpath(@__DIR__, "fixtures", "cgmes_smallgrid"); join = true)))
+    tp = redirect_stdout(() -> CI.loadCGMES(files), devnull)
+    brk = [b.mrid for b in CI.objectsOf(tp, :Breaker)]
+    net = redirect_stdout(() -> importCGMES(path = tp, retain_switches = brk), devnull).net
+    s1 = only(s for s in listSwitches(net) if s.name == "BREAKER1")
+    @test setSwitchStatus!(net, s1.mrid; open = true)
+    _, erg = redirect_stdout(() -> runpf!(net; config = Sparlectra._copy_powerflow_with(Sparlectra.powerflow_config(); tol = 1e-10, max_iter = 40)), devnull)
+    @test erg == 0
+    ms = generateMeasurementsFromPF(net; noise = false)
+    run(val) = begin
+      m2 = vcat(ms, [Measurement(typ = Sparlectra.PflowMeas, value = val, sigma = 0.5, linkIdx = s1.link, direction = :from, id = "P_open_link")])
+      res = Logging.with_logger(Logging.NullLogger()) do
+        with_state_estimation_config(() -> runse!(deepcopy(net), m2); update_net = false, tap_estimation = Sparlectra.TapEstimationConfig(enabled = false))
+      end
+      res, findfirst(==(length(m2)), res.residualIndex)
+    end
+    r0, k0 = run(0.0)
+    r25, k25 = run(25.0)
+    @test r0.converged && r25.converged
+    @test k0 !== nothing && k25 !== nothing
+    @test r0.objectiveJ < 1e-8 && abs(r0.residuals[k0]) < 1e-12
+    @test isapprox(r25.residuals[k25], 25.0; atol = 1e-9) && isapprox(r25.objectiveJ, 2500.0; rtol = 1e-9)
+    @test r0.dof == r25.dof
+    @test maximum(abs.(r0.voltages .- r25.voltages)) < 1e-9
+    # the voltages follow the buses of the net (487), not the contracted net
+    @test length(r0.voltages) == length(net.nodeVec)
+  end)() end
+  return true
+end
+
 function test_state_estimation_tap_islands()::Bool
   # Island aggregation of tap estimates. Two
   # disconnected copies of the meshed tap topology, one released trafo per
@@ -6073,6 +6159,8 @@ end
       ("Tap estimation MicroGrid BE", test_tap_estimation_microgrid_be),
       ("Tap fixation in rounds", test_state_estimation_tap_rounds),
       ("Ia gate cycle and stall stop", test_state_estimation_ia_gate_cycle),
+      ("Tap tests on their own finite-difference step", test_state_estimation_tap_tests_own_step),
+      ("State estimation with an open switch", test_state_estimation_open_switch),
       ("Tap estimation across islands", test_state_estimation_tap_islands),
       ("Tap completion (write-back, PMU, machine trafo)", test_state_estimation_tap_completion),
       ("DTF case through the SE service", test_state_estimation_dtf_service),
