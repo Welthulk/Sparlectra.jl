@@ -293,6 +293,9 @@ silently sorted). `lowStep`/`highStep` default to the table range,
 `neutralStep` must be a step of the table, and the formula parameters
 (`voltage_step_increment`, `winding_connection_angle_deg`, `x_min`, `x_max`)
 must be `nothing`. A table overrides the formula path whenever present.
+A table on a three-winding leg (`create3WTWindings!` with `phase_taps`)
+works the same way; no real delivery with such a table has been checked
+yet.
 
 Both kinds attach to a winding: `PowerTransformerWinding` has a
 `taps::Union{Nothing,PowerTransformerTaps}` slot and a parallel
