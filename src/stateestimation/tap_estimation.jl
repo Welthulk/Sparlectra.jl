@@ -860,6 +860,13 @@ const _TAP_FD_NOISE_ULPS = 10.0
 # the former column rule under another name. The bound does not
 # depend on the weights.
 const _TAP_RANK_TOL = 1.0e-8
+# finite-difference step of the tap determinability tests (noise test, rank
+# test on the central difference, weak hint, also the recheck at the
+# estimate). Fixed, independent of state_estimation.jac_eps: the rank test
+# was measured with this step (central truncation about 1e-12, rounding
+# about 2e-10, both below _TAP_RANK_TOL); a smaller jac_eps raises the
+# rounding above the tolerance, a larger one the truncation.
+const _TAP_TEST_FD_EPS = 1.0e-6
 # Work budget of the rank test at the start point (`_tap_rank_freezes!`),
 # in units of m*k^2 for m rows and k candidate columns. `_tap_rank_kept`
 # keeps one dense m-vector per kept column (Gram-Schmidt, m*k^2) and takes

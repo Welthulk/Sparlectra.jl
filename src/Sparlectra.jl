@@ -383,6 +383,8 @@ export
   updateShuntPowers!,
   addLink!,
   setNetLinkStatus!,
+  setSwitchStatus!,                       # Open or close a retained switch by its mRID (online switching).
+  listSwitches,                           # Retained switches with mRID and status.
   getNetLinks,
   calcLinkFlowsKCL!,                      # Compute bus-link flows from KCL.
   calcLinkFlowsSE!,                       # W2 link-flow allocation with link measurements (SE phase 3).

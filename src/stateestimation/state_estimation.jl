@@ -45,6 +45,9 @@ Result container for the first classical WLS state-estimation run.
 `voltages` are the estimated bus voltages in the angle reference of the
 model: the slack keeps its stored angle (for example the SV angle of a CGMES
 import), although the estimate itself runs with the slack at 0.
+They are indexed like the buses of the net given to `runse!`: a bus of a
+closed-link cluster carries the voltage of the cluster, a bus without any
+branch that the estimate leaves out keeps its stored voltage.
 
 `vaRefOffsetDeg` is the estimated common PMU reference-angle offset α in
 degrees, the angle of the PMU time base against the model angle reference
@@ -963,6 +966,13 @@ function _se_link_table(net::Net, meas::Vector{Measurement}, linkMeas::Vector{In
       @warn "SE: measurement $(meas[k].id) excluded (its link sits on an isolated bus)"
       continue
     end
+    if l.status != 1
+      # open link: a row of the constant 0 (no branch, injection, shunt or
+      # circulation term)
+      push!(rows, _SELinkRow(meas[k].typ, meas[k].direction === :to ? -1.0 : 1.0, busmap[rep], 0.0 + 0.0im, Tuple{Int,Int,Float64}[], Tuple{Branch,Float64,Float64}[], Tuple{Int,Float64}[], Tuple{Int,Float64}[], l.linkIdx))
+      rowOf[q] = length(rows)
+      continue
+    end
     push!(get!(byRep, rep, Int[]), q)
   end
   shuntsAt = Dict{Int,Vector{Int}}()   # original bus -> working shunt positions
@@ -1090,20 +1100,23 @@ function _se_prepare(net::Net, measurements::Vector{Measurement})
   # link rows already point into its table
   nested = net._se_link_rows isa _SELinkTable
 
-  # link rows on open links leave here; on a closed link a row stays (it
-  # becomes a WLS row below)
+  # link rows on a missing link leave here. A row on a closed link becomes a
+  # WLS row below; a row on an OPEN link stays as a measurement of the value
+  # 0 (an open switch carries no flow): a row without state dependence whose
+  # residual is the measured value, so a flow over a switch reported open
+  # shows in J and in the residual ranking
   keep = Int[]
   openIds = String[]
   for k in eachindex(activeMeas)
     m = activeMeas[k]
-    if m.linkIdx !== nothing && !nested && !(1 <= m.linkIdx <= length(net.linkVec) && net.linkVec[m.linkIdx].status == 1)
-      push!(notes, (reason = :open_link, id = m.id, detail = "link $(m.linkIdx) is open or missing"))
+    if m.linkIdx !== nothing && !nested && !(1 <= m.linkIdx <= length(net.linkVec))
+      push!(notes, (reason = :open_link, id = m.id, detail = "link $(m.linkIdx) is missing"))
       push!(openIds, m.id)
     else
       push!(keep, k)
     end
   end
-  isempty(openIds) || @warn "SE: $(length(openIds)) measurement(s) excluded: their link is open (an open link carries no flow)" rows = join(first(openIds, 5), ", ") * (length(openIds) > 5 ? ", ..." : "")
+  isempty(openIds) || @warn "SE: $(length(openIds)) measurement(s) excluded: their link does not exist" rows = join(first(openIds, 5), ", ") * (length(openIds) > 5 ? ", ..." : "")
   activeMeas = activeMeas[keep]
   activeIdx = activeIdx[keep]
 
@@ -1113,7 +1126,9 @@ function _se_prepare(net::Net, measurements::Vector{Measurement})
   # the state vector and leave the FD Jacobian rank-deficient (their columns
   # have no measurement); found via CGMES imports, which routinely carry
   # isolated nodes
-  if !has_merges && isempty(net.isoNodes)
+  # a link row (only open links without merges) needs the link table of the
+  # dense path as well
+  if !has_merges && isempty(net.isoNodes) && (nested || !any(m -> m.linkIdx !== nothing, activeMeas))
     n = length(net.nodeVec)
     busmap = Dict{Int,Int}(i => i for i = 1:n)
     return SEWorkingNet(net, activeMeas, activeIdx, reps, collect(1:n), busmap, collect(eachindex(net.shuntVec)), false, notes, collect(eachindex(net.branchVec)))
@@ -5694,16 +5709,11 @@ restore_observability(net::Net; kwargs...) = restore_observability(net, Measurem
 function _se_weak_at_result(net::Net, measurements::Vector{Measurement}, res::SEResult, part; island_subnets::_SEIslandSubnets = _SEIslandSubnets())
   if !hasproperty(part, :observable)
     netc = deepcopy(net)
-    # a multi-island result is in the bus numbering of the net; a
-    # single-island one in the numbering of the contracted working net
-    # (closed links fused, branchless pockets dropped), read back through
-    # the representative of each bus like the write-back does
-    prep = res.islands === nothing ? _se_prepare(net, measurements) : nothing
+    # the result is in the bus numbering of the net
     for (b, nd) in enumerate(netc.nodeVec)
-      s = prep === nothing ? b : get(prep.busmap, prep.reps[b], 0)
-      s == 0 && continue
-      nd._vm_pu = abs(res.voltages[s])
-      nd._va_deg = rad2deg(angle(res.voltages[s]))
+      v = res.voltages[b]
+      nd._vm_pu = abs(v)
+      nd._va_deg = rad2deg(angle(v))
     end
     return _weak_at_estimate(_evaluate_weak_observability(netc, measurements))
   end
@@ -6505,21 +6515,26 @@ function _runse_with_config!(net::Net, measurements::Vector{Measurement}, cfg::S
     rankRows = _tap_rank_rows(net, activeMeas, _state_to_voltage(xg, slackIdx, nbus), shuntMap === nothing ? nothing : _shunt_b_override(xg, shuntMap), _tap_overlay(xg, tapMap, net), cfg.ia_current_floor_A)
     rankMeas = activeMeas[rankRows]
     _tap_guard_causes!(net, tapMap, rankMeas, slackIdx, withVaOffset)
-    Htest, _ = _measurement_jacobian_fd(activeMeas, net, xg, slackIdx, nbus, Ybus; eps = jacEps, withVaOffset = withVaOffset, shuntMap = shuntMap, tapMap = tapMap)
+    # the tap tests run on their own finite-difference step, not on jac_eps:
+    # the central difference of the rank test needs a step whose rounding
+    # error (about eps(Float64) / step relative) stays below _TAP_RANK_TOL;
+    # at jac_eps 1e-8 it is 1e-8 and an unobservable phase regulator passed
+    # the test and was estimated to step -216 (sp_case14, tol 1e-8)
+    Htest, _ = _measurement_jacobian_fd(activeMeas, net, xg, slackIdx, nbus, Ybus; eps = _TAP_TEST_FD_EPS, withVaOffset = withVaOffset, shuntMap = shuntMap, tapMap = tapMap)
     # 1) a tap column zero within the rounding noise of its own forward
     # difference on every row: no measurement sees it
-    _tap_column_freezes!(tapMap, Htest, _measurement_vector(activeMeas), xg, nbus, jacEps)
+    _tap_column_freezes!(tapMap, Htest, _measurement_vector(activeMeas), xg, nbus, _TAP_TEST_FD_EPS)
     # 2) rank test on the central difference: the forward difference has a
     # truncation error of about jac_eps times the curvature (1e-6 and more
     # relative to the column), far above _TAP_RANK_TOL, so on it no exact
     # null vector would show (measured: smallest scaled singular
     # value 1.1e-8 forward, 2.4e-16 central, symmetrical PST on a bridge)
-    Hback, _ = _measurement_jacobian_fd(activeMeas, net, xg, slackIdx, nbus, Ybus; eps = -jacEps, withVaOffset = withVaOffset, shuntMap = shuntMap, tapMap = tapMap)
+    Hback, _ = _measurement_jacobian_fd(activeMeas, net, xg, slackIdx, nbus, Ybus; eps = -_TAP_TEST_FD_EPS, withVaOffset = withVaOffset, shuntMap = shuntMap, tapMap = tapMap)
     _tap_rank_freezes!(tapMap, (0.5 .* (Htest .+ Hback))[rankRows, :], net, rankMeas, slackIdx, withVaOffset)
     _tap_conditional_notes!(tapMap)
     # 3) hint only: a column far below the strongest voltage column of the
     # unweighted H stays estimated and is named
-    for (k, c, factor, b) in _tap_weak_hints!(tapMap, Htest, nbus, jacEps)
+    for (k, c, factor, b) in _tap_weak_hints!(tapMap, Htest, nbus, _TAP_TEST_FD_EPS)
       chname = only(ts for ts in tapMap.trafos if ts.branch == k).set.changers[c].name
       @info "runse!: tap regulator $(getCompName(net.branchVec[k].comp))$(isempty(chname) ? "" : "/" * chname): $(_tap_weak_text(factor)) (Vm column of bus $(getCompName(net.nodeVec[b].comp))), kept released"
     end
@@ -7280,8 +7295,8 @@ end
     if !isempty(rcand)
       Yr = copy(Ybus)
       isempty(movedIdx) || _tap_unstamp!(Yr, net, TapStateMap(rmap.trafos[(nfin + 1):end], rmap.col0, 0, rmap.impedance))
-      Hf, _ = _measurement_jacobian_fd(activeMeas, net, xr, slackIdx, nbus, Yr; eps = jacEps, withVaOffset = withVaOffset, shuntMap = shuntMap, tapMap = rmap)
-      Hb, _ = _measurement_jacobian_fd(activeMeas, net, xr, slackIdx, nbus, Yr; eps = -jacEps, withVaOffset = withVaOffset, shuntMap = shuntMap, tapMap = rmap)
+      Hf, _ = _measurement_jacobian_fd(activeMeas, net, xr, slackIdx, nbus, Yr; eps = _TAP_TEST_FD_EPS, withVaOffset = withVaOffset, shuntMap = shuntMap, tapMap = rmap)
+      Hb, _ = _measurement_jacobian_fd(activeMeas, net, xr, slackIdx, nbus, Yr; eps = -_TAP_TEST_FD_EPS, withVaOffset = withVaOffset, shuntMap = shuntMap, tapMap = rmap)
       rankRowsR = _tap_rank_rows(net, activeMeas, _state_to_voltage(xr, slackIdx, nbus), shuntMap === nothing ? nothing : _shunt_b_override(xr, shuntMap), _tap_overlay(xr, rmap, net), cfg.ia_current_floor_A)
       # structural causes and angle anchors at this state: the guard of the
       # start test, in the same order (guard, noise test), on the copies of
@@ -7293,7 +7308,7 @@ end
       end
       _tap_guard_causes!(net, rmap, activeMeas[rankRowsR], slackIdx, withVaOffset)
       # the noise test writes into the copies of rmap only
-      _tap_column_freezes!(rmap, Hf, z, xr, nbus, jacEps)
+      _tap_column_freezes!(rmap, Hf, z, xr, nbus, _TAP_TEST_FD_EPS)
       unanch = Set{Tuple{Int,Int}}((ts.branch, c) for ts in rmap.trafos for c in eachindex(ts.cols) if ts.tree_phase[c])
       live = [k for k in rcand if rmap.trafos[k.j].frozen[k.c] === :none]
       noCause = k -> rmap.trafos[k.j].cause[k.c] === :none
@@ -7936,7 +7951,13 @@ end
   # layout (angles without the slack, magnitudes, then the extra states),
   # rows follow `meas`; `buses` maps a working-net bus to the caller's bus
   wantLin && (linearization[] = (cap = linCap[], x = copy(x), slackIdx = slackIdx, nbus = nbus, withVaOffset = withVaOffset, vaRefDeg = vaRefDeg, buses = prep.buses, meas = activeMeas, orig = activeOrig, converged = converged))
-  return SEResult(VestModel, converged, iteDone, norm(r), r, jval, ν, _j_within_3sigma_band(jval, ν), withVaOffset ? rad2deg(x[end]) : nothing, shuntEstimates, robustRows, nothing, tapEstimates, tapFixation, nothing, activeObjective, linkCircEst, conditioning, ziMultipliers, flatstart ? :flat : :stored, nothing, nothing, nothing, copy(activeOrig), sort!(unusedRows; by = u -> u.index), converged ? :converged : seStopReason)
+  # the voltages in the bus numbering of the caller's net: a bus of a
+  # closed-link cluster takes the voltage of its representative, a bus the
+  # working net dropped (branchless pocket) its stored voltage, as an
+  # unestimated island of the island-wise path; without merges the working
+  # net is the caller's net
+  Vout = prep.snet === onet ? VestModel : (V0 = buildVoltageVector(onet); ComplexF64[(s = get(prep.busmap, prep.reps[b], 0); s == 0 ? V0[b] : VestModel[s]) for b in eachindex(onet.nodeVec)])
+  return SEResult(Vout, converged, iteDone, norm(r), r, jval, ν, _j_within_3sigma_band(jval, ν), withVaOffset ? rad2deg(x[end]) : nothing, shuntEstimates, robustRows, nothing, tapEstimates, tapFixation, nothing, activeObjective, linkCircEst, conditioning, ziMultipliers, flatstart ? :flat : :stored, nothing, nothing, nothing, copy(activeOrig), sort!(unusedRows; by = u -> u.index), converged ? :converged : seStopReason)
 end
 
 # hysteresis of the Ia gate inside one solve (gate cycle guard):

@@ -1,3 +1,9 @@
+# Version 1.4.0 - 2026-12-06
+
+- **New: retained switches in the CGMES import.** `importCGMES(...; retain_reported_switches = true)` keeps switches reported in the Operation profile as bus links. `setSwitchStatus!(net, mrid; open)` changes a position, the next power flow or state estimation uses the new topology. `listSwitches(net)` lists them. A measurement on an open switch is kept as zero flow. Without the option the import is unchanged.
+- **Fixed: tap observability check no longer depends on `jac_eps`.** With `jac_eps = 1e-8` an unobservable phase shifter passed the check, ran far outside its tap range and the estimation did not converge.
+- **Changed: `SEResult.voltages` has one value per bus**, also when closed bus links are merged for the solve. Before, it followed the merged numbering (SmallGrid with retained switches: 119 instead of 487 values).
+
 # Version 1.3.5 - 2026-12-05
 
 State estimation no longer stalls in a two-step cycle.

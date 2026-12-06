@@ -191,6 +191,45 @@ of load sit one bus apart; dead network fragments may be partitioned
 differently than the sender's TP and show up as extra isolated,
 de-energized buses.
 
+## [Retained switches for online switching](@id cgmes_retained_switches)
+
+An online estimation receives switch positions every cycle. The importer
+can keep the switches that may change as bus links, so a later cycle opens
+or closes them without a new import.
+
+- **Option.** `importCGMES(...; retain_reported_switches = true)` keeps
+  every switch a `Discrete` of type `SwitchPosition` reports (through
+  `Measurement.PowerSystemResource` or its terminal; the operation profile
+  must be among the files), `retain_switches = [mrid, ...]` the listed
+  ones. Both together are allowed. Without them the import is unchanged:
+  a closed switch between two topological nodes becomes a link, an open
+  one or one inside a node is left out.
+- **Retained switch.** Between two topological nodes it becomes a link
+  with status 1 when it conducts and 0 when it is open, out of service or
+  disconnected at a terminal. Inside one topological node the node is
+  split at its connectivity nodes (grouped across the other closed
+  switches of the node); each part becomes a bus that starts at the SV
+  voltage of the node. A node without connectivity nodes, or one whose
+  parts stay connected over another closed switch, is not split (import
+  message). In a node-breaker delivery without TP the topology processor
+  keeps retained switches as bus couplers.
+- **Switching.** `setSwitchStatus!(net, mrid; open = true)` sets the
+  status of the link of that switch and returns whether it changed;
+  `net.switch_changes` counts the changes. `listSwitches(net)` lists the
+  retained switches with mRID, name, link and position. The next power
+  flow or state estimation builds its link groups, islands, Ybus,
+  measurement assignment and observability from the new status.
+- **Measurements at an open switch.** A flow measurement on an open link
+  stays in the set as a measurement of the value 0: its residual is the
+  measured value, so a flow over a switch reported open shows in J and in
+  the residual ranking.
+
+On SmallGrid with all 369 breakers retained the nodes split from 118 to
+487 buses and the power flow equals the plain import at every line end;
+opening a coupler with `setSwitchStatus!` agrees with a re-import of the
+delivery with that switch open in SSH to 1e-8 pu. See
+`examples/cgmes/cgmes_retained_switches.jl`.
+
 ## [Configuration (`cgmes_import`)](@id cgmes-import-config)
 
 The keys that steer a CGMES import: where the delivery is, the system base, whether unresolved boundary references fail the import, and the per-element handling described below. The Web UI carries the ones a delivery is usually adjusted with.
