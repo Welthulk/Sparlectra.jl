@@ -218,14 +218,22 @@ allocation of `calcLinkFlowsKCL!`, minimum-norm on a ring).
 
 After `runse!` with `state_estimation.update_net = true` on this net, and
 as long as the node voltages are still exactly those that run wrote, the
-flows are that KCL split on the estimated state plus the ring circulations
-the estimator estimated. Link flow measurements are rows of the WLS there
-(see State Estimation, link measurements): a measured tree link has its
-flow from the balance of the estimated state, a measured ring adds the
-estimated circulation, and a link measurement the bad-data elimination
-removed does not enter. `source` is `:estimated` for a link with an active
-flow measurement or an estimated circulation, `:kcl` otherwise. A released
-shunt enters with the susceptance the net holds: the estimate with
+balances come from the estimated state: what leaves the buses of a link
+component over their branches and shunts is the estimated injection of the
+merged bus. Each bus gets its share of it: zero for a bus without units,
+the measured value for a bus with an active injection measurement of that
+run, the rest split over the other buses by the magnitude of their model
+injection. The balances then add up exactly, and the flows are their KCL
+split plus the ring circulations the estimator estimated. Link flow
+measurements are rows of the WLS there (see State Estimation, link
+measurements): a measured ring adds the estimated circulation, and a link
+measurement the bad-data elimination removed does not enter. `source` is
+`:estimated` for a link with an active flow measurement or an estimated
+circulation; otherwise `:state` when the buses on one side of the link
+carry no units (the flow follows from the state alone), `:measured` when
+they carry only measured injections, `:allocated` when a model injection
+splits the rest (also for a link in a ring). A released shunt enters with
+the susceptance the net holds: the estimate with
 `state_estimation.update_shunts = true`, the model value otherwise.
 
 Without such a run, or once the state has changed since (a `runpf!` after
@@ -255,7 +263,8 @@ function calcLinkFlowsSE!(net::Net; tol::Float64 = 1e-6)
   # the circulations of the last runse! with update_net on this net, only
   # while the net still holds the state of that estimate
   circ = _se_link_circulation_current(net)
-  return _link_flow_allocation!(net; tol = tol, pMeas = pMeas, qMeas = qMeas, circulation = circ)
+  inj = circ === nothing ? nothing : _se_link_injections_current(net)
+  return _link_flow_allocation!(net; tol = tol, pMeas = pMeas, qMeas = qMeas, circulation = circ, injections = inj)
 end
 
 # Shared allocation core. Without measurement rows this is EXACTLY the
@@ -264,7 +273,7 @@ end
 # With `circulation` (linkIdx => (P, Q), from a state estimation) the
 # measurements do not split: the flows are the KCL split plus these
 # circulations, the measurements only give the residuals.
-function _link_flow_allocation!(net::Net; tol::Float64 = 1e-6, pMeas = nothing, qMeas = nothing, circulation::Union{Nothing,AbstractDict} = nothing)
+function _link_flow_allocation!(net::Net; tol::Float64 = 1e-6, pMeas = nothing, qMeas = nothing, circulation::Union{Nothing,AbstractDict} = nothing, injections = nothing)
   isempty(net.linkVec) && return nothing
 
   active = [l for l in net.linkVec if l.status == 1]
@@ -356,6 +365,15 @@ function _link_flow_allocation!(net::Net; tol::Float64 = 1e-6, pMeas = nothing, 
   visited = falses(nbus)
   flowsP = zeros(Float64, m)
   flowsQ = zeros(Float64, m)
+  # after a state estimation (1.4.1): which buses carry units, and the
+  # source of each link flow (:state, :measured, :allocated)
+  has_units = falses(nbus)
+  if injections !== nothing
+    for ps in net.prosumpsVec
+      has_units[getPosumerBusIndex(ps)] = true
+    end
+  end
+  linkSource = Dict{Int,Symbol}()
 
   for b0 in 1:nbus
     if visited[b0] || isempty(bus_to_links[b0])
@@ -388,15 +406,26 @@ function _link_flow_allocation!(net::Net; tol::Float64 = 1e-6, pMeas = nothing, 
     bbQ = copy(bQ[comp_buses])
 
     # 6) Enforce component solvability condition sum(b)=0.
-    #    If a small mismatch exists (numerics/modeling residual), distribute it
+    #    After a state estimation the balances come from the estimated state
+    #    (`_se_state_balance`, they add up to zero by construction). Without
+    #    one a small mismatch (numerics/modeling residual) is distributed
     #    uniformly across component buses.
-    sumP = sum(bbP)
-    sumQ = sum(bbQ)
-    if abs(sumP) > tol
-      bbP .-= sumP / length(bbP)
-    end
-    if abs(sumQ) > tol
-      bbQ .-= sumQ / length(bbQ)
+    if injections !== nothing
+      bbP = _se_state_balance(comp_buses, P_inj, P_shunt, P_branch_out, injections.p, has_units)
+      bbQ = _se_state_balance(comp_buses, Q_inj, Q_shunt, Q_branch_out, injections.q, has_units)
+      cls = Dict(b => (!has_units[b] ? :state : (haskey(injections.p, b) ? :measured : :allocated)) for b in comp_buses)
+      for gj in comp_links
+        linkSource[gj] = _link_side_source(active, comp_links, gj, cls)
+      end
+    else
+      sumP = sum(bbP)
+      sumQ = sum(bbQ)
+      if abs(sumP) > tol
+        bbP .-= sumP / length(bbP)
+      end
+      if abs(sumQ) > tol
+        bbQ .-= sumQ / length(bbQ)
+      end
     end
 
     # 7) Least-squares solve. `pinv` also handles singular meshed components
@@ -450,7 +479,7 @@ function _link_flow_allocation!(net::Net; tol::Float64 = 1e-6, pMeas = nothing, 
 
     # report row: allocation source and, where measured, the residual f - z
     measured = haskey(pByCol, j) || haskey(qByCol, j)
-    source = circulation === nothing ? (measured ? :measured_ls : :kcl) : ((measured || cpq !== nothing) ? :estimated : :kcl)
+    source = circulation === nothing ? (measured ? :measured_ls : :kcl) : ((measured || cpq !== nothing) ? :estimated : get(linkSource, j, :kcl))
     push!(
       rows,
       (
@@ -465,6 +494,78 @@ function _link_flow_allocation!(net::Net; tol::Float64 = 1e-6, pMeas = nothing, 
     )
   end
   return rows
+end
+
+# The balances of one link component after a state estimation (1.4.1).
+# What leaves bus i over its branches and shunts (`out + shunt`, from the
+# estimated state) adds up to the estimated injection of the merged bus.
+# Its share per bus: 0 for a bus without units, the measured value for a
+# bus with an injection measurement, the rest split over the other buses
+# by the magnitude of their model injection (equally when that is zero);
+# without such buses the rest goes equally to the measured ones. Before,
+# the model injections (scheduled loads) entered directly and a mismatch
+# to the state was spread uniformly: online, with loads off the model, a
+# feeder breaker then carried a mean of model load and state (2 MW off on
+# sp_case118). Returns the balances b = injection - out - shunt, sum 0.
+function _se_state_balance(buses::Vector{Int}, spec::Vector{Float64}, shunt::Vector{Float64}, out::Vector{Float64}, meas::AbstractDict, has_units::AbstractVector{Bool})
+  draw = [shunt[b] + out[b] for b in buses]
+  inj = zeros(Float64, length(buses))
+  unknown = Int[]
+  measured = Int[]
+  for (k, b) in enumerate(buses)
+    if !has_units[b]
+      continue
+    elseif haskey(meas, b)
+      inj[k] = meas[b]
+      push!(measured, k)
+    else
+      push!(unknown, k)
+    end
+  end
+  rest = sum(draw) - sum(inj)
+  if !isempty(unknown)
+    w = [abs(spec[buses[k]]) for k in unknown]
+    W = sum(w)
+    for (t, k) in enumerate(unknown)
+      inj[k] += W > 1e-12 ? rest * w[t] / W : rest / length(unknown)
+    end
+  elseif !isempty(measured)
+    inj[measured] .+= rest / length(measured)
+  else
+    # only buses without units: the rest is the rounding of the state
+    inj .+= rest / length(inj)
+  end
+  return inj .- draw
+end
+
+# Source of the flow over link `gj` of a component: the buses on each side
+# of it (the link removed); a side of buses without units gives the flow
+# from the state alone (:state), a side of such and measured buses
+# (:measured); otherwise, and for a link in a ring, :allocated.
+function _link_side_source(active, comp_links::Vector{Int}, gj::Int, cls::AbstractDict)
+  l = active[gj]
+  side = Set([l.fromBus])
+  q = [l.fromBus]
+  while !isempty(q)
+    b = popfirst!(q)
+    for oj in comp_links
+      oj == gj && continue
+      o = active[oj]
+      nb = o.fromBus == b ? o.toBus : (o.toBus == b ? o.fromBus : 0)
+      (nb == 0 || nb in side) && continue
+      push!(side, nb)
+      push!(q, nb)
+    end
+  end
+  l.toBus in side && return :allocated
+  other = setdiff(keys(cls), side)
+  best = :allocated
+  for s in (side, other)
+    c = [cls[b] for b in s]
+    all(==(:state), c) && return :state
+    all(x -> x in (:state, :measured), c) && (best = :measured)
+  end
+  return best
 end
 
 # Cut for the singular values in `_link_measured_cycles`. N has orthonormal

@@ -1,3 +1,7 @@
+# Version 1.4.1 - 2026-12-06
+
+- **Fixed:** `calcLinkFlowsSE!` takes the balances at couplers and breakers from the estimated state instead of the scheduled loads.
+
 # Version 1.4.0 - 2026-12-06
 
 - **New: retained switches in the CGMES import.** `importCGMES(...; retain_reported_switches = true)` keeps switches reported in the Operation profile as bus links. `setSwitchStatus!(net, mrid; open)` changes a position, the next power flow or state estimation uses the new topology. `listSwitches(net)` lists them. A measurement on an open switch is kept as zero flow. Without the option the import is unchanged.
