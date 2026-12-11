@@ -20,7 +20,9 @@
 #          transformers incl. phase shift and ratio-tap
 #          machinery, machines, SVC, loads, shunts, bus links), SSH/SV
 #          content, ZIP packaging and tool
-#          provenance on nets built in memory, and the export-import-export
+#          provenance on nets built in memory, the state profiles of an
+#          imported net (SSH, SV, TP, DL against the delivered EQ, bus-branch
+#          and node-breaker), and the export-import-export
 #          identity of the checked-in deliveries under data/cgmes_demo
 #          (object-wise, with the fields the importer does not carry named).
 
@@ -301,10 +303,13 @@ function run_cgmes_export_tests()
     renamed.branchVec[1].comp.cName = "Corridor_north"
     again = mktempdir()
     writeCGMESFiles(renamed; path = again, created = _EXPORT_STAMP)
-    for profile in ("TP", "SV")
+    for profile in ("TP", "SSH", "SV")
       @test read(joinpath(plain, "exportnet_$(profile).xml"), String) == read(joinpath(again, "exportnet_$(profile).xml"), String)
     end
-    @test count("<cim:ACDCTerminal.connected>false", read(joinpath(again, "exportnet_TP.xml"), String)) == 1
+    # connected is an SSH property: in the TP it would win over the SSH of a
+    # later state on a reload (the reader keeps the first value)
+    @test count("<cim:ACDCTerminal.connected>false", read(joinpath(again, "exportnet_SSH.xml"), String)) == 1
+    @test !occursin("ACDCTerminal.connected", read(joinpath(again, "exportnet_TP.xml"), String))
     @test count("<cim:SvPowerFlow ", read(joinpath(again, "exportnet_SV.xml"), String)) == 2 * length(renamed.linesAC)
     broken = _export_test_net()
     push!(broken.linesAC, broken.linesAC[1])
@@ -378,6 +383,117 @@ function run_cgmes_export_tests()
     # read back, the written step counts as transferred
     @test !any(m -> occursin("step not transferred", m), importCGMES(path = dirname(files2[1]), name = "rt_assumed").messages)
     @test_logs (:warn, "CGMES export: " * assumed_note) match_mode = :any writeCGMESFiles(exported; path = mktempdir(), created = _EXPORT_STAMP)
+  end)() end
+
+  @testset "state profiles of an imported net load with the delivered EQ" begin (function ()
+    # the delivery: the round-trip net as writeCGMESFiles writes it, once
+    # bus-branch (EQ + TP) and once node-breaker: the TopologicalNodes of
+    # the TP become ConnectivityNodes of a second EQ file and the import
+    # derives the nodes itself (no TP, as in a control-system export)
+    exported = _roundtrip_net()
+    @test _solve!(exported)[2] == 0
+    dir = mktempdir()
+    eq, tp, ssh, sv = writeCGMESFiles(exported; path = dir, created = _EXPORT_STAMP, notices = String[])
+    brk = "_" * exported.cgmes_ids["LNK|HV1|HV1B|1"]
+    t = read(tp, String)
+    t = replace(t, "http://entsoe.eu/CIM/Topology/4/1" => "http://entsoe.eu/CIM/EquipmentCore/3/1")
+    t = replace(t, r"\n    <cim:TopologicalNode.BaseVoltage [^\n]*" => "")
+    t = replace(t, "TopologicalNode.ConnectivityNodeContainer" => "ConnectivityNode.ConnectivityNodeContainer")
+    t = replace(t, "cim:TopologicalNode" => "cim:ConnectivityNode")
+    t = replace(t, "Terminal.TopologicalNode" => "Terminal.ConnectivityNode")
+    cn = joinpath(dir, "rt_CN.xml")
+    write(cn, t)
+    changers(b) = (s = Sparlectra._effective_tap_changers(b); s === nothing ? Sparlectra.SETapChanger[] : s.changers)
+    CI = Sparlectra.CGMESImporter
+    for (variant, files) in (("bus-branch", [eq, tp, ssh, sv]), ("node-breaker", [eq, cn, ssh]))
+      r = importCGMES(path = files, retain_switches = [brk])
+      net = r.net
+      # the running state: the retained breaker opens, the ratio tap changer
+      # moves one step up (ratio from the changer set, as a caller moves it),
+      # the load grows by 7 MW
+      @test setSwitchStatus!(net, brk; open = true)
+      k = findfirst(b -> !isempty(changers(b)), net.branchVec)
+      br = net.branchVec[k]
+      set = Sparlectra._effective_tap_changers(br)
+      s = Sparlectra._tap_s_from_branch(set, br)
+      s[1] += 1.0
+      br.tap_ratio, br.phase_shift_deg = Sparlectra._tap_set_ratio_shift(set, s)
+      tcm = set.changers[1].mrid
+      @test round(set.changers[1].neutral + s[1]) == 3.0
+      lm, (_, li) = only((m, e) for (m, e) in r.element_by_mrid if e[1] === :load)
+      net.prosumpsVec[li].pVal += 7.0
+      # one of the two lines HV1-HV2 goes out of service (the other keeps
+      # HV1B fed over HV2); its terminals leave with connected = false
+      hv = Set((net.busDict["HV1"], net.busDict["HV2"]))
+      om, oi = first((m, e[2]) for (m, e) in sort!(collect(r.element_by_mrid); by = first) if e[1] === :branch && Set((net.branchVec[e[2]].fromBus, net.branchVec[e[2]].toBus)) == hv)
+      net.branchVec[oi].status = 0
+      @test _solve!(net)[2] == 0
+
+      # diagrams: the lines of one station, and an overview of the nodes
+      # with one mRID that is not in the delivery
+      tn_of = Dict(b => tn for (tn, b) in r.topo.bus_name)
+      buses = [tn_of[b] => [(10.0 * i, 20.0)] for (b, i) in sort!(collect(net.busDict); by = last)]
+      lines = [m => [(1.0, 2.0), (3.0, 4.0)] for (m, (kind, _)) in sort!(collect(r.element_by_mrid); by = first) if kind === :branch]
+      notes = String[]
+      out = writeCGMESStateProfiles(r; path = mktempdir(), name = "state", created = _EXPORT_STAMP, diagrams = ["Station HV" => lines, "overview" => vcat(buses, ["_no-such-object" => [(0.0, 0.0)]])], notices = notes)
+      @test notes == ["diagram overview: object _no-such-object is no object of the delivery, left out"]
+      # a TP only where the import derived the nodes
+      @test (out.tp === nothing) == (variant == "bus-branch")
+
+      # EQ (+TP) of the delivery with the new SSH and SV: switch, tap and
+      # load come back
+      files2 = variant == "bus-branch" ? [eq, tp, out.ssh, out.sv] : [eq, cn, out.tp, out.ssh, out.sv]
+      r2 = importCGMES(path = files2, retain_switches = [brk])
+      @test r2.net.linkVec[r2.element_by_mrid[brk][2]].status == 0
+      @test only(ch.step for b in r2.net.branchVec for ch in changers(b) if ch.mrid == tcm) == 3.0
+      @test r2.net.prosumpsVec[r2.element_by_mrid[lm][2]].pVal == 27.0
+      @test r2.net.branchVec[r2.element_by_mrid[om][2]].status == 0
+
+      # SV: every reference is an object of the delivery, the voltages are
+      # the state of the net, the tap position is the moved one
+      svs = CI.loadCGMES([out.sv]; profile_filter = Set([:SV]))
+      @test all(haskey(r2.store.objects, ref) for o in values(svs.objects) for ref in values(o.refs))
+      svv = CI.objectsOf(svs, :SvVoltage)
+      @test length(svv) == length(net.nodeVec)
+      for o in svv
+        nd = net.nodeVec[net.busDict[r.topo.bus_name[o.refs[:TopologicalNode]]]]
+        @test isapprox(CI.num(o, :v), nd._vm_pu * nd.comp.cVN; atol = 1e-9)
+        @test isapprox(CI.num(o, :angle), nd._va_deg; atol = 1e-9)
+      end
+      @test [o.attrs[:position] for o in CI.objectsOf(svs, :SvTapStep) if o.refs[:TapChanger] == tcm] == ["3"]
+      # the re-imported model reproduces the SV flows and starts at the solution
+      @test compareWithSV(r2).flows.max_dp < 1e-6
+      its, erg = _solve!(r2.net)
+      @test erg == 0
+      @test its <= 2
+      _compare_solved(net, r2.net; atol = 1e-8)
+
+      # DL: the diagrams in order, every object refers to an object of the delivery
+      dls = CI.loadCGMES([out.dl]; profile_filter = Set([:DL]))
+      @test [CI.str(d, :name) for d in CI.objectsOf(dls, :Diagram)] == ["Station HV", "overview"]
+      objs = CI.objectsOf(dls, :DiagramObject)
+      @test length(objs) == length(lines) + length(buses)
+      @test all(haskey(r2.store.objects, o.refs[:IdentifiedObject]) for o in objs)
+      @test CI.countOf(dls, :DiagramObjectPoint) == 2 * length(lines) + length(buses)
+    end
+
+    # a delivery whose rdf:IDs have no leading underscore (valid NCNames):
+    # the SV writer addresses objects as _<mRID> and cannot reach them, which
+    # one notice says instead of an SV without state; the DL refers to the
+    # objects by their bare mRIDs
+    nu = mktempdir()
+    for f in (eq, tp, ssh, sv)
+      write(joinpath(nu, basename(f)), replace(read(f, String), "rdf:ID=\"_" => "rdf:ID=\"x", "rdf:about=\"#_" => "rdf:about=\"#x", "rdf:resource=\"#_" => "rdf:resource=\"#x"))
+    end
+    rx = importCGMES(path = nu)
+    tns = sort!(collect(keys(rx.topo.bus_name)))
+    @test all(startswith(tn, "x") for tn in tns)
+    notes = String[]
+    outx = writeCGMESStateProfiles(rx; path = mktempdir(), name = "nu", created = _EXPORT_STAMP, diagrams = ["d" => [tn => [(0.0, 0.0)] for tn in tns]], notices = notes)
+    @test length(notes) == 1
+    @test occursin("without leading underscore", only(notes))
+    dlx = CI.loadCGMES([outx.dl]; profile_filter = Set([:DL]))
+    @test sort!([o.refs[:IdentifiedObject] for o in CI.objectsOf(dlx, :DiagramObject)]) == tns
   end)() end
 
   @testset "SSH and SV profiles carry the operating point" begin (function ()

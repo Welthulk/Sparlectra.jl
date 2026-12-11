@@ -512,7 +512,7 @@ function run_scf_tests()
     # SCF since 1.2: one row per measurement with the table semantics; the shunt
     # bay is a row of its own with the value, current sensors carry ampere
     fdoc = Sparlectra.scf_json_parse(read(fa, String))
-    @test fdoc["sparlectra"]["format_version"] == Sparlectra.SCF_FORMAT_VERSION == "1.3"
+    @test fdoc["sparlectra"]["format_version"] == Sparlectra.SCF_FORMAT_VERSION == "1.4"
     rows = fdoc["sparlectra"]["measurements"]["rows"]
     @test !haskey(fdoc["sparlectra"]["measurements"], "shunt_bay_rows")
     @test length(rows) == length(full.measurements)
@@ -1109,7 +1109,7 @@ function run_scf_tests()
     local id(ps) = ps.comp.cID
     local f = exportSCF(net; file = joinpath(d, "dyn.scf.json"))
     local doc = Sparlectra.scf_json_parse(read(f, String))
-    @test doc["sparlectra"]["format_version"] == "1.3"
+    @test doc["sparlectra"]["format_version"] == "1.4"
     local blocks = Dict(e["external_id"] => e["dynamics"] for e in values(doc["sparlectra"]["extra"]) if e isa AbstractDict && haskey(e, "dynamics"))
     @test sort(collect(keys(blocks))) == sort([id(gens[1]), id(gens[2])])
     @test sort(collect(keys(blocks[id(gens[1])]))) == sort(String.(collect(fieldnames(DynamicData))))

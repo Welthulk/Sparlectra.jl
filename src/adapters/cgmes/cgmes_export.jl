@@ -17,8 +17,10 @@
 #          and SSH profiles covering buses, AC lines (incl. optional
 #          zero-sequence attributes), two-winding transformers (fixed
 #          effective ratio via end ratedU, phase shift as a single-step
-#          linear phase tap changer), loads, machines, injections, and
-#          shunts, plus the SSH operating point.
+#          linear phase tap changer), loads, machines, injections,
+#          shunts and bus links (Breakers), plus the SSH operating point
+#          and the SV state. The state of an imported net against its
+#          delivered EQ is written by cgmes_state_export.jl.
 #
 # Object identity: every exported object resolves its mRID through
 # `_cgmesId(net, key)` with a structural key (see cgmes_keys.jl). For nets
@@ -27,9 +29,8 @@
 # uuid5 ids are minted from the key string. Renaming a component therefore
 # never changes its exported mRID. Only structural changes do.
 #
-# Not produced (announced per unit via notices where applicable): static VAr
-# compensators, bus links, tap-changer/controller machinery beyond the
-# flattened ratio and shift, SV state, ZIP container.
+# Not produced (announced per unit via notices where applicable):
+# tap-changer/controller machinery beyond the flattened ratio and shift.
 #
 # Accuracy note: class/attribute names follow CGMES 2.4.15 (cim16). Validate
 # against the ENTSO-E test models before production use; individual profiles
@@ -1381,11 +1382,14 @@ function writeEQFile(net::Sparlectra.Net, ctx::CGMESContext, path::AbstractStrin
       println(io, "  </cim:Terminal>")
     end
 
-    # Bus links: closed Breakers between the two topological nodes.
+    # Bus links: Breakers between the two topological nodes. EQ carries the
+    # normal position, the present one (Switch.open) is SSH: written here,
+    # the store kept the EQ value under :open and an SSH with another
+    # position could not override it
     for rec in ctx.linkRecs
       println(io, "  <cim:Breaker rdf:ID=\"_$(rec.id)\">")
       println(io, "    <cim:IdentifiedObject.name>$(xmlEscape(rec.name))</cim:IdentifiedObject.name>")
-      println(io, "    <cim:Switch.open>$(rec.open)</cim:Switch.open>")
+      println(io, "    <cim:Switch.normalOpen>$(rec.open)</cim:Switch.normalOpen>")
       println(io, "  </cim:Breaker>")
       for (seq, termId) in enumerate(rec.terminalIds)
         println(io, "  <cim:Terminal rdf:ID=\"_$(termId)\">")
@@ -1443,79 +1447,19 @@ function writeTPFile(net::Sparlectra.Net, ctx::CGMESContext, path::AbstractStrin
       println(io, "  </cim:TopologicalNode>")
     end
 
-    # Terminal -> TopologicalNode association. connected is written PER
-    # TERMINAL from the branch flags (r0.9.10): a one-sided open branch
-    # exports one connected=false terminal, exactly what the importer maps
-    # back onto from_status/to_status. The helper covers legacy nets whose
-    # aggregate was forced to 0 without touching the flags.
-    terminal_connected = function (br, seq)
-      st = Sparlectra._branch_terminal_state(br)
-      return seq == 1 ? (st == :closed || st == :open_to) : (st == :closed || st == :open_from)
-    end
-    for (i, line) in enumerate(net.linesAC)
-      fromIdx = line.comp.cFrom_bus
-      toIdx = line.comp.cTo_bus
-      busIdxs = (fromIdx, toIdx)
-      for (seq, termId) in enumerate(ctx.lineTerminalIds[i])
-        busIdx = busIdxs[seq]
-        if isnothing(busIdx) || !haskey(ctx.topoNodeIds, busIdx)
-          @warn "CGMES-TP: line $(line.comp.cName) terminal $(seq) has no valid bus index, skipped"
-          continue
-        end
-        connected = terminal_connected(net.branchVec[ctx.lineBranchIdx[i]], seq)
-        println(io, "  <cim:Terminal rdf:about=\"#_$(termId)\">")
-        println(io, "    <cim:Terminal.TopologicalNode rdf:resource=\"#_$(ctx.topoNodeIds[busIdx])\"/>")
-        println(io, "    <cim:ACDCTerminal.connected>$(connected)</cim:ACDCTerminal.connected>")
-        println(io, "  </cim:Terminal>")
+    # Terminal -> TopologicalNode association. ACDCTerminal.connected is an
+    # SSH property (CGMES 2.4.15) and goes to writeSSHFile: the reader keeps
+    # the first value of a property under its short key, so a flag in the TP
+    # would win over the SSH of a later state (writeCGMESStateProfiles)
+    for t in _exportTerminals(net, ctx)
+      if t.busIdx === nothing || !haskey(ctx.topoNodeIds, t.busIdx)
+        # only line terminals can miss their bus; the others are filtered
+        t.warn && @warn "CGMES-TP: $(t.label) has no valid bus index, skipped"
+        continue
       end
-    end
-
-    # Transformer terminals: per-terminal flags as well; an out-of-service
-    # unit exports as disconnected on both ends, which is how the importer
-    # reads branch status back.
-    for rec in ctx.trafoRecs
-      br = net.branchVec[rec.branchIdx]
-      for (e, busIdx) in ((1, rec.fromIdx), (2, rec.toIdx))
-        haskey(ctx.topoNodeIds, busIdx) || continue
-        println(io, "  <cim:Terminal rdf:about=\"#_$(rec.terminalIds[e])\">")
-        println(io, "    <cim:Terminal.TopologicalNode rdf:resource=\"#_$(ctx.topoNodeIds[busIdx])\"/>")
-        println(io, "    <cim:ACDCTerminal.connected>$(terminal_connected(br, e))</cim:ACDCTerminal.connected>")
-        println(io, "  </cim:Terminal>")
-      end
-    end
-    for rec in ctx.trafo3Recs
-      for endrec in rec.ends
-        haskey(ctx.topoNodeIds, endrec.busIdx) || continue
-        println(io, "  <cim:Terminal rdf:about=\"#_$(endrec.terminalId)\">")
-        println(io, "    <cim:Terminal.TopologicalNode rdf:resource=\"#_$(ctx.topoNodeIds[endrec.busIdx])\"/>")
-        println(io, "    <cim:ACDCTerminal.connected>$(endrec.connected)</cim:ACDCTerminal.connected>")
-        println(io, "  </cim:Terminal>")
-      end
-    end
-
-    # Single-terminal equipment (prosumers and shunts).
-    for rec in ctx.prosumerRecs
-      haskey(ctx.topoNodeIds, rec.busIdx) || continue
-      println(io, "  <cim:Terminal rdf:about=\"#_$(rec.terminalId)\">")
-      println(io, "    <cim:Terminal.TopologicalNode rdf:resource=\"#_$(ctx.topoNodeIds[rec.busIdx])\"/>")
-      println(io, "    <cim:ACDCTerminal.connected>true</cim:ACDCTerminal.connected>")
+      println(io, "  <cim:Terminal rdf:about=\"#_$(t.id)\">")
+      println(io, "    <cim:Terminal.TopologicalNode rdf:resource=\"#_$(ctx.topoNodeIds[t.busIdx])\"/>")
       println(io, "  </cim:Terminal>")
-    end
-    for rec in ctx.shuntRecs
-      haskey(ctx.topoNodeIds, rec.busIdx) || continue
-      println(io, "  <cim:Terminal rdf:about=\"#_$(rec.terminalId)\">")
-      println(io, "    <cim:Terminal.TopologicalNode rdf:resource=\"#_$(ctx.topoNodeIds[rec.busIdx])\"/>")
-      println(io, "    <cim:ACDCTerminal.connected>true</cim:ACDCTerminal.connected>")
-      println(io, "  </cim:Terminal>")
-    end
-    for rec in ctx.linkRecs
-      for (seq, busIdx) in ((1, rec.fromIdx), (2, rec.toIdx))
-        haskey(ctx.topoNodeIds, busIdx) || continue
-        println(io, "  <cim:Terminal rdf:about=\"#_$(rec.terminalIds[seq])\">")
-        println(io, "    <cim:Terminal.TopologicalNode rdf:resource=\"#_$(ctx.topoNodeIds[busIdx])\"/>")
-        println(io, "    <cim:ACDCTerminal.connected>true</cim:ACDCTerminal.connected>")
-        println(io, "  </cim:Terminal>")
-      end
     end
 
     println(io, "</rdf:RDF>")
@@ -1523,14 +1467,73 @@ function writeTPFile(net::Sparlectra.Net, ctx::CGMESContext, path::AbstractStrin
   return path
 end
 
+# Every terminal the TP places on a topological node, in file order, with its
+# bus and its connected flag. connected is PER TERMINAL from the branch flags
+# (r0.9.10): a one-sided open branch exports one connected=false terminal,
+# exactly what the importer maps back onto from_status/to_status;
+# _branch_terminal_state covers legacy nets whose aggregate was forced to 0
+# without touching the flags. An out-of-service transformer exports as
+# disconnected on both ends, which is how the importer reads branch status
+# back. Single-terminal equipment and bus links are always connected (an
+# out-of-service unit or shunt has its own SSH value). `warn` marks the line
+# terminals, the only ones whose missing bus the TP writer reports.
+function _exportTerminals(net::Sparlectra.Net, ctx::CGMESContext)
+  terms = NamedTuple{(:id, :busIdx, :connected, :label, :warn),Tuple{String,Union{Nothing,Int},Bool,String,Bool}}[]
+  terminal_connected = function (br, seq)
+    st = Sparlectra._branch_terminal_state(br)
+    return seq == 1 ? (st == :closed || st == :open_to) : (st == :closed || st == :open_from)
+  end
+  for (i, line) in enumerate(net.linesAC)
+    br = net.branchVec[ctx.lineBranchIdx[i]]
+    busIdxs = (line.comp.cFrom_bus, line.comp.cTo_bus)
+    for (seq, termId) in enumerate(ctx.lineTerminalIds[i])
+      bi = busIdxs[seq]
+      push!(terms, (id = termId, busIdx = bi === nothing ? nothing : Int(bi), connected = terminal_connected(br, seq), label = "line $(line.comp.cName) terminal $(seq)", warn = true))
+    end
+  end
+  for rec in ctx.trafoRecs
+    br = net.branchVec[rec.branchIdx]
+    for (e, busIdx) in ((1, rec.fromIdx), (2, rec.toIdx))
+      haskey(ctx.topoNodeIds, busIdx) || continue
+      push!(terms, (id = rec.terminalIds[e], busIdx = busIdx, connected = terminal_connected(br, e), label = "", warn = false))
+    end
+  end
+  for rec in ctx.trafo3Recs, endrec in rec.ends
+    haskey(ctx.topoNodeIds, endrec.busIdx) || continue
+    push!(terms, (id = endrec.terminalId, busIdx = endrec.busIdx, connected = endrec.connected, label = "", warn = false))
+  end
+  for rec in ctx.prosumerRecs
+    haskey(ctx.topoNodeIds, rec.busIdx) || continue
+    push!(terms, (id = rec.terminalId, busIdx = rec.busIdx, connected = true, label = "", warn = false))
+  end
+  for rec in ctx.shuntRecs
+    haskey(ctx.topoNodeIds, rec.busIdx) || continue
+    push!(terms, (id = rec.terminalId, busIdx = rec.busIdx, connected = true, label = "", warn = false))
+  end
+  for rec in ctx.linkRecs, (seq, busIdx) in ((1, rec.fromIdx), (2, rec.toIdx))
+    haskey(ctx.topoNodeIds, busIdx) || continue
+    push!(terms, (id = rec.terminalIds[seq], busIdx = busIdx, connected = true, label = "", warn = false))
+  end
+  return terms
+end
+
 # ---------------------------------------------------------------------------
 # SSH profile
 # ---------------------------------------------------------------------------
 
-function writeSSHFile(ctx::CGMESContext, path::AbstractString, created::Dates.DateTime)
+function writeSSHFile(net::Sparlectra.Net, ctx::CGMESContext, path::AbstractString, created::Dates.DateTime)
   open(path, "w") do io
     writeXmlHeader(io, created)
     writeFullModel(io, ctx.sshModelId, SSH_PROFILES, [ctx.eqModelId], created)
+
+    # the connected flag of every terminal on a node of the TP (see
+    # _exportTerminals and the note in writeTPFile)
+    for t in _exportTerminals(net, ctx)
+      (t.busIdx === nothing || !haskey(ctx.topoNodeIds, t.busIdx)) && continue
+      println(io, "  <cim:Terminal rdf:about=\"#_$(t.id)\">")
+      println(io, "    <cim:ACDCTerminal.connected>$(t.connected)</cim:ACDCTerminal.connected>")
+      println(io, "  </cim:Terminal>")
+    end
 
     for rec in ctx.prosumerRecs
       if rec.kind === :ec
@@ -1581,6 +1584,12 @@ function writeSSHFile(ctx::CGMESContext, path::AbstractString, created::Dates.Da
       println(io, "  <cim:LinearShuntCompensator rdf:about=\"#_$(rec.id)\">")
       println(io, "    <cim:ShuntCompensator.sections>$(rec.sections)</cim:ShuntCompensator.sections>")
       println(io, "  </cim:LinearShuntCompensator>")
+    end
+
+    for rec in ctx.linkRecs
+      println(io, "  <cim:Breaker rdf:about=\"#_$(rec.id)\">")
+      println(io, "    <cim:Switch.open>$(rec.open)</cim:Switch.open>")
+      println(io, "  </cim:Breaker>")
     end
 
     for rec in ctx.trafoRecs
@@ -1687,22 +1696,31 @@ CGMES import: the delivery's own SV values). SvPowerFlow rows follow the
 same conventions `compareWithSV` reads back (loads and units in load
 convention, branch-terminal flows from the branch model at the current
 voltages), so a re-import validates cleanly against this profile.
+
+The state export of an imported net (`writeCGMESStateProfiles`) passes its
+own header ids (`model_id`, `dependent_on`), a filter `keep(id)` that drops
+every SvVoltage and SvPowerFlow row whose TopologicalNode or Terminal is
+not an object of the delivery, and `extra(io)`, which writes further SV
+objects (SvTapStep, SvShuntCompensatorSections) before the document closes.
 """
-function writeSVFile(net::Sparlectra.Net, ctx::CGMESContext, path::AbstractString, created::Dates.DateTime)
+function writeSVFile(net::Sparlectra.Net, ctx::CGMESContext, path::AbstractString, created::Dates.DateTime; model_id::AbstractString = ctx.svModelId, dependent_on::Vector{String} = [ctx.tpModelId, ctx.sshModelId], @nospecialize(keep = nothing), @nospecialize(extra = nothing))
   iso = Set(net.isoNodes)
   # a bus that a closed switch joins to a bus with a branch is solved with
   # it although marked isolated: it carries the voltage of its switch group
   # and keeps the rows of its loads, shunts and units (_svBusState)
   V, S, fed = _svBusState(net)
   dead = Set(b for b in iso if !haskey(fed, b))
+  kept(id) = keep === nothing || keep(id)
   open(path, "w") do io
     writeXmlHeader(io, created)
-    writeFullModel(io, ctx.svModelId, SV_PROFILES, [ctx.tpModelId, ctx.sshModelId], created)
+    writeFullModel(io, model_id, SV_PROFILES, dependent_on, created)
+    # every flow row goes through the filter of the caller
+    svpf(termId, p, q) = kept(termId) ? _writeSvPowerFlow(io, termId, p, q) : nothing
 
     for node in net.nodeVec
       node.busIdx in ctx.starAuxBuses && continue
       tnId = get(ctx.topoNodeIds, node.busIdx, nothing)
-      tnId === nothing && continue
+      (tnId === nothing || !kept(tnId)) && continue
       state = net.nodeVec[get(fed, node.busIdx, node.busIdx)]
       vm = something(state._vm_pu, 1.0)
       va = something(state._va_deg, 0.0)
@@ -1732,15 +1750,15 @@ function writeSVFile(net::Sparlectra.Net, ctx::CGMESContext, path::AbstractStrin
       br = net.branchVec[k]
       (br.status == 0 || br.fromBus in iso || br.toBus in iso) && continue
       Sfrom, Sto = branch_flows(br, ctx.lineSymmetricArm[i])
-      _writeSvPowerFlow(io, ctx.lineTerminalIds[i][1], real(Sfrom), imag(Sfrom))
-      _writeSvPowerFlow(io, ctx.lineTerminalIds[i][2], real(Sto), imag(Sto))
+      svpf(ctx.lineTerminalIds[i][1], real(Sfrom), imag(Sfrom))
+      svpf(ctx.lineTerminalIds[i][2], real(Sto), imag(Sto))
     end
     for rec in ctx.trafoRecs
       br = net.branchVec[rec.branchIdx]
       (br.status == 0 || br.fromBus in iso || br.toBus in iso) && continue
       Sfrom, Sto = branch_flows(br, rec.arm)
-      _writeSvPowerFlow(io, rec.terminalIds[1], real(Sfrom), imag(Sfrom))
-      _writeSvPowerFlow(io, rec.terminalIds[2], real(Sto), imag(Sto))
+      svpf(rec.terminalIds[1], real(Sfrom), imag(Sfrom))
+      svpf(rec.terminalIds[2], real(Sto), imag(Sto))
     end
     # 3W ends: each exported terminal sits on a leg's side bus, its flow is
     # the leg's flow at that side (the star bus is internal)
@@ -1750,7 +1768,7 @@ function writeSVFile(net::Sparlectra.Net, ctx::CGMESContext, path::AbstractStrin
         (br.status == 0 || br.fromBus in iso || br.toBus in iso) && continue
         Sfrom, Sto = branch_flows(br)
         Sside = endrec.side === :from ? Sfrom : Sto
-        _writeSvPowerFlow(io, endrec.terminalId, real(Sside), imag(Sside))
+        svpf(endrec.terminalId, real(Sside), imag(Sside))
       end
     end
 
@@ -1758,12 +1776,12 @@ function writeSVFile(net::Sparlectra.Net, ctx::CGMESContext, path::AbstractStrin
     for rec in ctx.prosumerRecs
       (rec.kind === :ec || rec.kind === :asm) || continue
       rec.busIdx in dead && continue
-      _writeSvPowerFlow(io, rec.terminalId, rec.p_ssh, rec.q_ssh)
+      svpf(rec.terminalId, rec.p_ssh, rec.q_ssh)
     end
     for rec in ctx.shuntRecs
       rec.busIdx in dead && continue
       vm2 = abs2(V[rec.busIdx])
-      _writeSvPowerFlow(io, rec.terminalId, rec.gPerSection * rec.sections * rec.vn^2 * vm2, -rec.bPerSection * rec.sections * rec.vn^2 * vm2)
+      svpf(rec.terminalId, rec.gPerSection * rec.sections * rec.vn^2 * vm2, -rec.bPerSection * rec.sections * rec.vn^2 * vm2)
     end
 
     # units: the total of a closed-link cluster is what the model demands at
@@ -1799,10 +1817,11 @@ function writeSVFile(net::Sparlectra.Net, ctx::CGMESContext, path::AbstractStrin
           total = -sum(S[b] + load_sum[b] for b in cluster_members[rep])
           pf += total - scheduled[rep]
         end
-        _writeSvPowerFlow(io, rec.terminalId, real(pf), imag(pf))
+        svpf(rec.terminalId, real(pf), imag(pf))
       end
     end
 
+    extra === nothing || extra(io)
     println(io, "</rdf:RDF>")
   end
   return path
@@ -1883,7 +1902,7 @@ function writeCGMESFiles(net::Sparlectra.Net; path::AbstractString = pwd(), sc_l
   # a CGMES import stored) are the source
   writeEQFile(net, ctx, eqPath, created; sc_line_data = sc_line_data, sc_source = sc_source === nothing ? net.sc_sources : sc_source)
   writeTPFile(net, ctx, tpPath, created)
-  writeSSHFile(ctx, sshPath, created)
+  writeSSHFile(net, ctx, sshPath, created)
   writeSVFile(net, ctx, svPath, created)
   files = [eqPath, tpPath, sshPath, svPath]
 

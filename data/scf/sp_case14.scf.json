@@ -1296,7 +1296,7 @@
         "node_type": "PQ"
       }
     },
-    "format_version": "1.3",
+    "format_version": "1.4",
     "measurements": {
       "provenance": {
         "noise": true,
@@ -2178,7 +2178,7 @@
     },
     "meta": {
       "case_name": "sp_case14",
-      "created_by": "Sparlectra 1.4.1",
+      "created_by": "Sparlectra 1.5.0",
       "f_nom": 50.0,
       "intended_calculations": ["power_flow", "state_estimation", "short_circuit", "contingency", "scenarios"],
       "notes": "Self-built Sparlectra demo network; the bus count in the name does not make it the IEEE case of that size, and no data was taken from MATPOWER, DTF or any other source.",

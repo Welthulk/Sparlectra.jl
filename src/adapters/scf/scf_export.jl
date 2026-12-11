@@ -37,7 +37,38 @@
 # revision, so it never reads pu values as SI. 1.3 also carries the optional
 # key `estimation` in sparlectra.tap_changer_models entries (the tap changer
 # sets of the state estimation, 0.60.0).
-const SCF_FORMAT_VERSION = "1.3"
+const SCF_FORMAT_VERSION = "1.4"
+
+"""What `exportSCF(...; layout)` does with `net.layout`: `:embedded` writes the
+`sparlectra.layout` block (default), `:none` leaves it out."""
+const SCF_LAYOUT_MODES = [:embedded, :none]
+
+# the sparlectra.layout block (SCF 1.4): the diagrams of net.layout with the
+# ids of this file. An item whose element has no id here (a shunt the file
+# does not write, for example) keeps its drawing as a wire.
+function _scf_layout_block(net::Net, ids)::Dict{String,Any}
+  L = net.layout
+  idmap = Dict(:node => ids.node, :branch => ids.branch, :switch => ids.link, :unit => ids.prosumer, :shunt => ids.shunt, :transformer3w => ids.node)
+  diagrams = Any[]
+  for d in L.diagrams
+    items = Any[]
+    for it in d.items
+      row = Dict{String,Any}("kind" => string(it.kind), "points" => [[x, y] for (x, y) in it.points])
+      it.rotation == 0.0 || (row["rotation"] = it.rotation)
+      id = it.index == 0 ? nothing : get(get(idmap, it.kind, Dict{Int,Int}()), it.index, nothing)
+      legs = [get(ids.branch, b, nothing) for b in it.legs]
+      if it.index != 0 && (id === nothing || any(isnothing, legs))
+        row["kind"] = "wire"
+      else
+        id === nothing || (row["id"] = id)
+        isempty(legs) || (row["legs"] = legs)
+      end
+      push!(items, row)
+    end
+    push!(diagrams, Dict{String,Any}("name" => d.name, "items" => items))
+  end
+  return Dict{String,Any}("layout_version" => 1, "orientation" => L.y_down ? "y_down" : "y_up", "diagrams" => diagrams)
+end
 
 # Configuration groups a case file may NOT carry: they describe the machine
 # and the session, not the network. Logging and result-table shape, benchmark
@@ -1476,8 +1507,10 @@ function net_to_scf(
   strict_pgm::Bool = false,
   created_at::AbstractString = "",
   units::Symbol = :si,
+  layout::Symbol = :embedded,
 )::Dict{String,Any}
   units in (:si, :pu) || throw(ArgumentError("SCF export: units must be :si or :pu, got :$(units)."))
+  layout in SCF_LAYOUT_MODES || throw(ArgumentError("SCF export: layout must be one of $(join(string.(":", SCF_LAYOUT_MODES), ", ")), got :$(layout)."))
   # the pu values live in the sparlectra block, which a strict PGM file drops
   (units === :pu && strict_pgm) && throw(ArgumentError("SCF export: units = :pu needs the sparlectra block, which strict_pgm = true leaves out."))
   # f_nom divides every line susceptance (c1 = b/(2*pi*f)): 0 gives NaN or
@@ -1568,6 +1601,8 @@ function net_to_scf(
   # the names of the bus areas (a CGMES import names its operator models);
   # the numbers are written per node in extra.<node>.area
   isempty(net.area_names) || (spar["areas"] = Dict{String,Any}(string(k) => v for (k, v) in net.area_names))
+  # the single-line diagram layout (SCF 1.4), unless layout = :none
+  (layout === :embedded && net.layout !== nothing) && (spar["layout"] = _scf_layout_block(net, ids))
   if !isempty(meas_rows)
     block = Dict{String,Any}("rows" => meas_rows)
     # where the values came from, and above all WHETHER THEY CARRY NOISE: a

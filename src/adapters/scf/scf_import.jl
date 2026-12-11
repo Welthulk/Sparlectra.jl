@@ -24,7 +24,7 @@
 # Rev. 1 component subset; anything else in `data` is rejected by name
 const _SCF_KNOWN_DATA_COMPONENTS = ("node", "line", "generic_branch", "link", "source", "sym_load", "sym_gen", "shunt", "voltage_regulator", "sym_voltage_sensor", "sym_power_sensor", "sym_current_sensor", "fault")
 const _SCF_KNOWN_ROOT_KEYS = ("version", "type", "is_batch", "attributes", "data", "sparlectra")
-const _SCF_KNOWN_SPARLECTRA_KEYS = ("format_version", "meta", "roles", "components", "extra", "measurements", "start_state", "contingencies", "short_circuit", "config", "transformer_types", "branch_shunt_split", "tap_changer_models", "scenarios", "areas")
+const _SCF_KNOWN_SPARLECTRA_KEYS = ("format_version", "meta", "roles", "components", "extra", "measurements", "start_state", "contingencies", "short_circuit", "config", "transformer_types", "branch_shunt_split", "tap_changer_models", "scenarios", "areas", "layout")
 # what `sparlectra.measurements` may carry besides the rows; shunt_bay_rows
 # are the bus-referenced shunt-bay readings PGM has no sensor for (revision
 # 1.0 only; in 1.2 they are rows of `rows`)
@@ -180,7 +180,7 @@ end
 
 # Revisions the reader accepts: the current one and the older ones whose only
 # difference it knows how to undo.
-const _SCF_READABLE_REVISIONS = ("1.0", "1.1", "1.2", SCF_FORMAT_VERSION)
+const _SCF_READABLE_REVISIONS = ("1.0", "1.1", "1.2", "1.3", SCF_FORMAT_VERSION)
 
 # Divisor from a file's sym_current_sensor numbers to ampere. Revisions 1.0
 # and 1.1 wrote the current as if the estimator held kA (value * 1000) while
@@ -409,6 +409,45 @@ function _scf_case_names(extra::AbstractDict, ids::AbstractDict)
     end
   end
   return out
+end
+
+# the sparlectra.layout block (SCF 1.4) onto the net: ids of the file to the
+# element indices (`maps`: node, branch, link, unit, shunt). An item whose id
+# the file does not know is skipped and named in one warning; a block with an
+# unknown layout_version is refused.
+function _scf_read_layout(block::AbstractDict, maps)::Union{Nothing,NetLayout}
+  v = _scf_get(block, "layout_version", nothing)
+  v == 1 || throw(ArgumentError("SCF: sparlectra.layout has layout_version $(repr(v)), this reader knows 1."))
+  ydown = _scf_get(block, "orientation", "y_down") != "y_up"
+  bykind = Dict("node" => maps.node, "branch" => maps.branch, "switch" => maps.link, "unit" => maps.unit, "shunt" => maps.shunt, "transformer3w" => maps.node)
+  diagrams = NetDiagram[]
+  unknown = String[]
+  for d in _scf_get(block, "diagrams", Any[])
+    items = LayoutItem[]
+    for it in _scf_get(d, "items", Any[])
+      kind = String(_scf_get(it, "kind", "wire"))
+      Symbol(kind) in LAYOUT_ITEM_KINDS || (push!(unknown, string("kind ", kind)); continue)
+      pts = [(Float64(p[1]), Float64(p[2])) for p in _scf_get(it, "points", Any[])]
+      rot = Float64(_scf_get(it, "rotation", 0.0))
+      id = _scf_get(it, "id", nothing)
+      idx = 0
+      if id !== nothing
+        idx = get(get(bykind, kind, Dict{Int,Int}()), Int(id), 0)
+        idx == 0 && (push!(unknown, string(kind, " ", id)); continue)
+      end
+      legs = Int[]
+      for l in _scf_get(it, "legs", Any[])
+        b = get(maps.branch, Int(l), 0)
+        b == 0 && (push!(unknown, string("leg ", l)); break)
+        push!(legs, b)
+      end
+      length(legs) == length(_scf_get(it, "legs", Any[])) || continue
+      push!(items, LayoutItem(Symbol(kind), idx, legs, pts, rot))
+    end
+    push!(diagrams, NetDiagram(String(_scf_get(d, "name", "")), items))
+  end
+  isempty(unknown) || @warn "SCF: sparlectra.layout names $(length(unknown)) element(s) the file does not have; those items are skipped" first = first(unknown)
+  return isempty(diagrams) ? nothing : NetLayout(diagrams, ydown, unknown)
 end
 
 """
@@ -701,9 +740,11 @@ function _scf_net_from_case(case::SCFCase; f_nom_default::Float64 = model_config
       note === nothing || push!(net.tapModelNotices, note)
     end
   end
+  link_index_by_id = Dict{Int,Int}()
   for row in sort(data.link; by = r -> r.id)
     addLink!(net = net, fromBus = bus_by_id[row.from_node], toBus = bus_by_id[row.to_node], status = something(row.from_status, 1))
     _scf_restore_comp_identity!(net.linkVec[end], _scf_get(extra, string(row.id), Dict{String,Any}()))
+    link_index_by_id[row.id] = length(net.linkVec)
   end
 
   # --- tap-changer nameplates (shared application path) -----------------
@@ -946,6 +987,7 @@ function _scf_net_from_case(case::SCFCase; f_nom_default::Float64 = model_config
   # the prosumer vector order is part of the identity as well (the generated
   # component ids embed the position), so the recorded element index decides
   appliance_rows = Any[]
+  prosumer_index_by_id = Dict{Int,Int}()
   for (kind, rows) in (("source", data.source), ("sym_gen", data.sym_gen), ("sym_load", data.sym_load))
     for row in rows
       ae = _scf_get(extra, string(row.id), Dict{String,Any}())
@@ -1077,6 +1119,7 @@ function _scf_net_from_case(case::SCFCase; f_nom_default::Float64 = model_config
       # from the bus type and the voltage setpoint); restore them on the
       # created prosumer so the round trip keeps the nameplate
       ps = net.prosumpsVec[end]
+      prosumer_index_by_id[id] = length(net.prosumpsVec)
       _scf_restore_comp_identity!(ps.comp, e)
       haskey(e, "rated_s_mva") && (ps.ratedS = scf_number_or_sentinel(e["rated_s_mva"], "extra.rated_s_mva"))
       haskey(e, "rated_u_kv") && (ps.ratedU = scf_number_or_sentinel(e["rated_u_kv"], "extra.rated_u_kv"))
@@ -1411,6 +1454,12 @@ function _scf_net_from_case(case::SCFCase; f_nom_default::Float64 = model_config
   # label each
   for rec in comps.for001_contingency
     haskey(rec, "label") && push!(net.for001Contingencies, String(rec["label"]))
+  end
+
+  # --- single-line diagram layout (sparlectra.layout, SCF 1.4) ------------
+  if !isempty(spar.layout)
+    node_index_by_id = Dict(id => net.busDict[name] for (id, name) in bus_by_id)
+    net.layout = _scf_read_layout(spar.layout, (node = node_index_by_id, branch = branch_index_by_id, link = link_index_by_id, unit = prosumer_index_by_id, shunt = shunt_index_by_id))
   end
 
   # --- stage 3: the model plausibility the solver already owns ------------

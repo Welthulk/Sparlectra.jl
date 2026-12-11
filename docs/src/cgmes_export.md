@@ -9,8 +9,8 @@ with four profiles:
   `GeneratingUnit` and, for voltage-regulating units, `RegulatingControl`,
   external network injections, `EquivalentInjection`s for converter
   units, asynchronous machines, static VAr
-  compensators, `LinearShuntCompensator`s and bus links (closed
-  `Breaker`s), each with terminals and topology associations; a branch
+  compensators, `LinearShuntCompensator`s and bus links (`Breaker`s with the
+  normal position `normalOpen`), each with terminals and topology associations; a branch
   the importer built from an `EquivalentBranch` goes out as
   `EquivalentBranch` again (in one `EquivalentNetwork`), as long as it
   carries no charging and no ratio and its shunt arms fit the phase stamp
@@ -28,8 +28,9 @@ with four profiles:
   [reference priority](slack_vs_source.md#Reference-priority), 1 for a slack
   unit that states none; a re-import takes the strongest priority as its
   slack, so a non-slack unit with a priority as strong as the slack's is
-  named in the notices), voltage-regulation targets, tap steps and shunt
-  sections.
+  named in the notices), voltage-regulation targets, tap steps, shunt
+  sections, the position `open` of the bus links and the `connected`
+  flag of every terminal (the TP carries only the terminal's node).
 - **SV**: `SvVoltage` per bus and `SvPowerFlow` per terminal: after a
   solve the solution, so a re-import can start from it
   (`cgmes_import.start_values: sv`) and validate against it; right after
@@ -135,6 +136,67 @@ mRID; renaming a bus does, because its `TopologicalNode` key and the line
 keys built from it change. Two keys resolving to the same mRID (a
 hand-edited `net.cgmes_ids`) abort the export with an error naming both
 keys before any file is written.
+
+## [State of an imported net](@id cgmes_state_export)
+
+[`writeCGMESStateProfiles`](@ref) writes the state of a net imported with
+`importCGMES` as SSH and SV profiles that load together with the EQ of the
+delivery (and its TP, see below). `writeCGMESFiles` writes a new delivery
+from the net; this function writes no EQ and addresses every object by its
+mRID in the delivery (`r.store`), including the objects the net has no
+element for: switches the import merged into a bus, terminals of skipped
+equipment, regulating controls, generating units.
+
+```julia
+r = importCGMES(path = files, retain_reported_switches = true)
+# ... switching, tap changes, new loads, a state estimation on r.net ...
+out = writeCGMESStateProfiles(r; path = "out", name = "case_state",
+                              diagrams = ["overview" => ["_<TN mRID>" => [(10.0, 20.0)]]])
+# out.ssh, out.sv, out.tp (nothing when the delivered TP holds),
+# out.dl (nothing without diagrams)
+```
+
+| Profile | Content |
+|---|---|
+| SSH | every SSH object of the delivery (terminals, switches, loads, machines, network and equivalent injections, static VAr compensators, shunt compensators, energy sources, tap changers, regulating controls, generating units, control areas). Where the net has the element (`r.element_by_mrid`) the value of the net: `Switch.open` from the link of a retained switch, `p` and `q` of loads and units in load convention, `TapChanger.step` read back from ratio and shift of the transformer branch, `sections` 0 for a shunt out of service, `connected = false` on the terminals of a branch out of service. Every other value as delivered. |
+| SV | `SvVoltage` per topological node and `SvPowerFlow` per terminal from the voltage state on the net (the rows `writeCGMESFiles` writes, restricted to objects of the delivery), `SvTapStep` per tap changer and `SvShuntCompensatorSections` per shunt compensator with the values of the SSH file |
+| TP | only when the import derived its own nodes: the delivery has no TP (node-breaker EQ) or a node was split at a retained switch. It holds every topological node of the import with the node of every connectivity node and terminal, and replaces the delivered TP (`tp = :always` or `:never` force the choice) |
+| DL | with `diagrams`, see below |
+
+The net written is `r.net` or a copy with the same elements (keyword
+`net`); set the estimated voltages on it before the call. SSH and DL
+depend on the delivered EQ models, the TP on EQ, the SV on the TP
+(delivered or written, plus the boundary TP) and the new SSH. Model ids
+are uuid5 over the EQ ids, the profile and `created`. Not written: the DC
+part of the SSH (converters, DC lines), counted in one notice; a CGMES 3.0
+delivery is refused. Loading EQ (+ TP) with the new SSH and SV gives back
+the switch positions, tap steps, loads, branches out of service and the
+solution of the net. A delivered TP that carries `ACDCTerminal.connected`
+(an SSH property that earlier versions of `writeCGMESFiles` wrote there)
+keeps its value on such a load, because the reader keeps the first value
+of a property; write the state with `tp = :always` and load the written
+TP instead of the delivered one.
+
+### [Diagram layout](@id cgmes_dl_export)
+
+[`writeCGMESDiagramLayout`](@ref) writes coordinates the caller computes
+(an automatic layout, for example) as DL profile. Input: an ordered list
+of `diagram name => objects`, `objects` a list of `mRID => points`, the
+points `(x, y)` pairs in diagram units. Per diagram one `Diagram` with
+`IdentifiedObject.name` and orientation `negative` (x to the right, y
+down, as on a screen), per object one `DiagramObject` with
+`DiagramObject.Diagram` and `DiagramObject.IdentifiedObject`, per point
+one `DiagramObjectPoint` with `sequenceNumber` (from 1), `xPosition` and
+`yPosition`. One point places a symbol (node, unit, switch), several
+points draw a polyline (line, connection). The mRID is that of the
+`IdentifiedObject` shown: a `TopologicalNode` or `BusbarSection` for a
+bus, the `ACLineSegment`, `PowerTransformer`, switch, load or unit. In
+`writeCGMESStateProfiles` an mRID that is not an object of the delivery
+is left out with a notice. A diagram per substation and one overview is
+the intended use; the names are free.
+
+Example: `examples/cgmes/cgmes_state_export.jl` (sp_casePST with a moved
+tap and a larger load, one diagram, and the re-import).
 
 ## [Export from the Web UI](@id cgmes-export-webui)
 

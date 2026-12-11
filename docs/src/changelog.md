@@ -1,3 +1,13 @@
+# Version 1.5.0 - 2026-12-11
+
+Line diagrams from the CGMES diagram layout, the state of an imported net written back as CGMES profiles.
+
+- **Line diagram.** The CGMES import reads the DL profile into `net.layout`, `exportSCF` writes it into the SCF file, and `netDiagramSVG` draws it. In the Web UI the **Line diagram** button opens it in its own window, after a run with the values on click. See [Diagram layout](@ref cgmes_layout).
+- **State of an imported net as CGMES profiles.** `writeCGMESStateProfiles` writes SSH and SV, and TP and DL when needed, against the mRIDs of the delivered EQ: switch positions, tap steps, loads and the solved state of `r.net` go back into the delivery. See [State of an imported net](@ref cgmes_state_export).
+- **Changed: `Terminal.connected` is written in the SSH.** The CGMES export writes the flag in the SSH, where CGMES 2.4.15 has it, no longer in the TP, and `Switch.normalOpen` in the EQ. A branch out of service and an opened switch survive a re-import with a new SSH.
+- **State estimation without a Slack bus.** A net without a bus typed Slack is estimated with a reference bus chosen per island.
+- **Fixed: replacement mode of the state estimation.** The two rows of a fully correlated pair are no longer suppressed together, and a round that does not converge falls back to the estimate before it. `SEResult.replacementReport` names both.
+
 # Version 1.4.1 - 2026-12-06
 
 - **Fixed:** `calcLinkFlowsSE!` takes the balances at couplers and breakers from the estimated state instead of the scheduled loads.

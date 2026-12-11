@@ -5065,6 +5065,11 @@ function importCGMES(;
       ctx.element_by_mrid[mrid] = (:tap_controller, tap_pos[c])
     end
   end
+  # the single-line diagram layout (1.5.0): the DL profile of the delivery,
+  # read on its own so it never enters the import set (its references to
+  # dynamics blocks would count as unresolved there)
+  dl = path isa CGMESStore ? path : loadCGMES(path; profile_filter = Set([:DL]))
+  net.layout = _cgmesLayout(dl, store, topo, ctx.element_by_mrid, net, ctx.messages)
   return CGMESImportResult(net, store, topo, sc, slack_bus, ctx.messages, ctx.branch_side, ctx.skipped, no_sv_buses, ctx.element_by_mrid, sv_tap_step_fits, dynamics)
 end
 

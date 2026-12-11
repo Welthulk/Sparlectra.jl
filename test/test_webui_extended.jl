@@ -3294,6 +3294,39 @@ end
 # rows C and D are flagged and Ik''max there is a lower bound; the run ends
 # with a warning because two of four sources carry no data.
 function _webui_short_circuit_status_tests()
+  # The line diagram page (1.5.0): sp_case5 with a hand-written layout of
+  # two buses and the line between them. The page draws one clickable element
+  # per item; with the result CSVs of a run (semicolon and decimal comma as a
+  # German locale writes them) the click texts carry kV with two and MW with
+  # three decimals; a case without a layout gets a page that says so.
+  @testset "line diagram page" begin (function ()
+    mktempdir() do dir
+      src = joinpath(dirname(@__DIR__), "data", "scf", "sp_case5.scf.json")
+      doc = Sparlectra.scf_json_parse(read(src, String))
+      doc["sparlectra"]["layout"] = Dict{String,Any}("layout_version" => 1, "orientation" => "y_down", "diagrams" => Any[Dict{String,Any}("name" => "hand", "items" => Any[
+        Dict{String,Any}("kind" => "node", "id" => 1, "points" => Any[Any[0.0, 0.0], Any[0.0, 10.0]]),
+        Dict{String,Any}("kind" => "node", "id" => 2, "points" => Any[Any[100.0, 0.0], Any[100.0, 10.0]]),
+        Dict{String,Any}("kind" => "branch", "id" => 6, "points" => Any[Any[0.0, 5.0], Any[100.0, 5.0]]),
+      ])])
+      f = joinpath(dir, "c5_layout.scf.json")
+      write(f, Sparlectra.scf_json_string(doc))
+      page = SparlectraApp.route_sparlectra_webui("GET", "/powerflow/line-diagram?casefile=$(SparlectraApp._webui_urlencode(f))"; output_root = joinpath(dir, "out"))
+      body = String(copy(page.body))
+      @test page.status == 200
+      @test count("data-kind=", body) == 3
+      none = SparlectraApp.route_sparlectra_webui("GET", "/powerflow/line-diagram?casefile=$(SparlectraApp._webui_urlencode(src))"; output_root = joinpath(dir, "out"))
+      @test none.status == 404 && occursin("has no diagram layout", String(copy(none.body)))
+      net = redirect_stdout(() -> Sparlectra.importSCF(f), devnull)
+      items = net.layout.diagrams[1].items
+      b1, k = items[1].index, items[3].index
+      run = mkpath(joinpath(dir, "run"))
+      write(joinpath(run, "bus_voltages_complex.csv"), "bus;bus_name;vm_pu;va_deg;v_kV\n$(b1);A;1,02;-0,6519;112,2\n")
+      write(joinpath(run, "branch_flows.csv"), "branch;branch_index;from_bus_name;to_bus_name;p_from_MW;q_from_MVar;p_to_MW;q_to_MVar\nL;$(k);A;B;4,35176;3,5;-4,3212;-3,4778\n")
+      v = SparlectraApp._webui_diagram_values(net, run)
+      @test v["node:$(b1)"] == "U = 112.20 kV (1.0200 pu), angle -0.652 deg"
+      @test v["branch:$(k)"] == "A: P = 4.352 MW, Q = 3.500 Mvar; B: P = -4.321 MW, Q = -3.478 Mvar"
+    end
+  end)() end
   @testset "short-circuit status levels on a placeholder machine" begin (function ()
     mktempdir() do dir
       root = joinpath(dir, "out")
