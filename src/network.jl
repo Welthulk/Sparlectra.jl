@@ -55,6 +55,7 @@ constructors.
 - `matpowerDclineMetadata::Vector{NamedTuple}`: Optional imported MATPOWER DC-line terminal-injection metadata.
 - `cgmes_ids::Dict{String,String}`: CGMES mRIDs keyed by structural identity (e.g. `"TN|<bus>"`, `"ACL|<busA>|<busB>|<k>"`); filled by the CGMES importer and reused by the CGMES exporter so exported ids stay stable.
 - `equivalent_branch_metadata::Dict{Int,NamedTuple}`: The delivered values of every branch built from a CGMES `EquivalentBranch`, keyed by branch index: `r`, `x`, `r21`, `x21` in ohm on the base `vn_kV` of terminal 1, and `stamped` for the phase stamp of an asymmetric one. The power flow never reads it; it marks the branch as an equivalent branch in the results and lets the CGMES export write the delivered values.
+- `layout::Union{Nothing,NetLayout}`: the single-line diagram layout ([`NetLayout`](@ref)) from a CGMES DL profile or the `sparlectra.layout` block of an SCF file; `nothing` without one.
 
 # Constructors
 - `Net(; name::String, baseMVA::Float64, vmin_pu = 0.9, vmax_pu = 1.1, flatstart = false, bus_shunt_model = :admittance, nominal_frequency_hz = model_config().nominal_frequency_hz, ...)`: Creates an empty `Net` with the given name, base MVA and voltage limits; the remaining keywords set the Q-limit parameters. `nominal_frequency_hz` must be positive (`ArgumentError` otherwise).
@@ -208,6 +209,10 @@ mutable struct Net
   # (online switching): a caller that caches topology-dependent data
   # compares it with the count it saw; 0 on a new network
   switch_changes::Int
+  # the single-line diagram layout (1.5.0): the diagrams of a CGMES DL
+  # profile mapped onto the elements, or the `sparlectra.layout` block of an
+  # SCF file; nothing for a net without one
+  layout::Union{Nothing,NetLayout}
 
   #! format: off
   function Net(; name::String, baseMVA::Float64, vmin_pu::Float64 = 0.9, vmax_pu::Float64 = 1.1, cooldown_iters::Int = DEFAULT_QLIMIT_CONFIG.cooldown_iters, q_hyst_pu::Float64 = DEFAULT_QLIMIT_CONFIG.hysteresis_pu, reenable_v_hyst_pu::Float64 = DEFAULT_QLIMIT_CONFIG.reenable_v_hyst_pu, final_q_accept_pu::Float64 = 2 * q_hyst_pu, flatstart::Bool = false, bus_shunt_model = :admittance, nominal_frequency_hz::Real = model_config().nominal_frequency_hz)
@@ -267,7 +272,8 @@ mutable struct Net
         nothing,                                   # _se_link_rows
         Dict{Int,Float64}(),                       # _sv_vm_pu
         Dict{Int,String}(),                        # area_names
-        0)                                         # switch_changes
+        0,                                         # switch_changes
+        nothing)                                   # layout
   end
   #! format: on
   function Base.show(io::IO, net::Net)

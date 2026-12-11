@@ -62,6 +62,7 @@ const SUITE_SPECS = ExampleSpec[
   ExampleSpec(name = "diagnose_self_check", file = "others/exp_diagnose_self_check.jl", project = "app", purpose = "run_fixed_reference_self_check and the narrative diagnose.log report"),
   ExampleSpec(name = "cgmes_export_demo", file = joinpath("cgmes", "cgmes_export_demo.jl"), optional = true, purpose = "CGMES 2.4.15 export (writeCGMESFiles) on a small net"),
   ExampleSpec(name = "cgmes_export_physical", file = joinpath("cgmes", "cgmes_export_physical.jl"), purpose = "CGMES export of a net built from line data in ohm/km and nF/km, with the re-import"),
+  ExampleSpec(name = "cgmes_state_export", file = joinpath("cgmes", "cgmes_state_export.jl"), purpose = "state of an imported CGMES delivery as SSH, SV and DL against the delivered EQ (writeCGMESStateProfiles), with the re-import"),
 ]
 
 const SUITE_NOTES = [

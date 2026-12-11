@@ -174,6 +174,7 @@ include("help_math.jl")  # formulas of the help texts as HTML text
 include("operations.jl")
 include("views.jl")
 include("handlers.jl")
+include("line_diagram.jl")
 include("update.jl")
 include("routes.jl")
 

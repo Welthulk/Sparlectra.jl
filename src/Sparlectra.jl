@@ -385,6 +385,12 @@ export
   setNetLinkStatus!,
   setSwitchStatus!,                       # Open or close a retained switch by its mRID (online switching).
   listSwitches,                           # Retained switches with mRID and status.
+  # single-line diagram (1.5.0): the layout of a CGMES DL profile or an SCF
+  # sparlectra.layout block, and its drawing
+  NetLayout,                              # Diagrams of a network with their drawn objects.
+  NetDiagram,                             # One diagram of a layout.
+  LayoutItem,                             # One drawn object of a diagram.
+  netDiagramSVG,                          # One diagram of net.layout as SVG.
   getNetLinks,
   calcLinkFlowsKCL!,                      # Compute bus-link flows from KCL.
   calcLinkFlowsSE!,                       # W2 link-flow allocation with link measurements (SE phase 3).
@@ -446,6 +452,8 @@ export
   writeCGMESFiles,                        # Export a Net as CGMES EQ+TP+SSH profile files.
   CGMESLineShortCircuit,                  # Optional per-line zero-sequence data for the CGMES export.
   cgmesLineShortCircuitData,              # Harvested zero-sequence line data as writeCGMESFiles input.
+  writeCGMESStateProfiles,                # SSH, SV (and TP, DL) of the state of an imported net against the delivered EQ.
+  writeCGMESDiagramLayout,                # DL profile from diagram coordinates per mRID.
   printShortCircuitCoverage,              # Readable rendering of the coverage rows.
   dynamicsReportLines,                    # DY section of the CGMES import report (cgmes_import.read_dynamics).
   runShortCircuit!,                       # IEC 60909 balanced Ik'' max/min per fault bus (#277).
@@ -831,6 +839,7 @@ include("shortcircuit/native_sc_data.jl")
 # HVDC link record: must precede network.jl for the same reason (typed
 # hvdcLinks field); the pair controller itself loads later.
 include("hvdc_link.jl")
+include("netlayout.jl")
 include("network.jl")
 include("synthetic/synthetic_grids.jl")
 include("controller/tap_control.jl")
@@ -850,6 +859,7 @@ include("busdata.jl")
 include("equicircuit.jl")
 include("limits.jl")
 include("losses.jl")
+include("netlayout_svg.jl")
 include("numerics/condition_number.jl")
 include("results.jl")
 include("adapters/scf/scf.jl")
@@ -943,7 +953,7 @@ include("adapters/matpower/MatpowerIO.jl")
 include("adapters/matpower/createnet_powermat.jl")
 include("adapters/dtf/DTFImporter.jl")
 include("adapters/cgmes/CGMESImporter.jl")
-import .CGMESImporter: summarizeCGMES, createNetFromCGMES, importCGMES, compareWithSV, cgmesMeasurementKeys, generateMeasurementTableFromSV, CGMESSeriesInput, CGMESSeriesClassDiff, CGMESSeriesPair, CGMESSeriesReport, checkCGMESSeries, printCGMESSeriesReport, writeCGMESSeriesReport, CGMESSeriesError, CGMESSnapshotDelta, CGMESSeriesUnion, buildCGMESSeriesUnion, compareSnapshotReproduction, analyzeCGMES, shortCircuitCoverage, printShortCircuitCoverage, writeCGMESFiles, CGMESLineShortCircuit, cgmesLineShortCircuitData, dynamicsReportLines
+import .CGMESImporter: summarizeCGMES, createNetFromCGMES, importCGMES, compareWithSV, cgmesMeasurementKeys, generateMeasurementTableFromSV, CGMESSeriesInput, CGMESSeriesClassDiff, CGMESSeriesPair, CGMESSeriesReport, checkCGMESSeries, printCGMESSeriesReport, writeCGMESSeriesReport, CGMESSeriesError, CGMESSnapshotDelta, CGMESSeriesUnion, buildCGMESSeriesUnion, compareSnapshotReproduction, analyzeCGMES, shortCircuitCoverage, printShortCircuitCoverage, writeCGMESFiles, CGMESLineShortCircuit, cgmesLineShortCircuitData, writeCGMESStateProfiles, writeCGMESDiagramLayout, dynamicsReportLines
 include("adapters/cgmes/glue.jl")
 include("adapters/cgmes/qsts_glue.jl")
 include("adapters/matpower/exportMatPower.jl")

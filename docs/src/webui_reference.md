@@ -254,6 +254,21 @@ files inside the case directory, compared by real path (the state
 directory can sit behind a symlink); anything outside, and a CGMES
 delivery directory, is refused.
 
+### [Line diagram](@id webui_line_diagram)
+
+**Line diagram** opens the single-line diagram of the selected case in its
+own window: a CGMES delivery with a DL profile
+([Diagram layout](@ref cgmes_layout)) or an SCF file with a layout block
+([Diagram layout](@ref scf_layout)). A case with several diagrams gets a
+chooser; the first one is shown. Busbars, lines and transformers are
+coloured by voltage level, switches are squares (hollow when open). A
+click on an element shows its name. The **Line diagram** button on a run
+result page opens the same diagram with the values of that run: the bus
+voltage in kV with two decimals and its angle, P and Q at both ends of a
+branch in MW and Mvar with three decimals, the generation or load of the
+bus at a unit. A case without a layout gets a page that says so; an SCF
+file written by cim2pgm has none.
+
 ### Save case as
 
 **Save case as**, next to the export buttons, saves the current case under

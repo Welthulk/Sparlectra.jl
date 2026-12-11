@@ -1733,6 +1733,165 @@ function test_state_estimation_link_contraction()::Bool
     rowsM = calcLinkFlowsSE!(netM)
     @test all(abs(complex(rowsM[j].pFlow_MW, rowsM[j].qFlow_MVar) - fT[j]) < 1e-6 for j in 1:2)
     @test all(r.source == :state for r in rowsM)
+
+    # --- 7) reference chosen by the estimator: the slack injection sits on
+    # G, which hangs on GT through a closed breaker only. The branch-only
+    # marking of a CGMES import types G Isolated, so the net has no bus
+    # typed Slack any more. The estimator takes the fed member GT of the
+    # group of the marked unit and pins the angle there at its stored
+    # value: on exact data the estimate is the power flow, angles included.
+    # Core GT - A - B (meshed), E1 - E a radial spur off B, load at L.
+    netR = Net(name = "se_reference", baseMVA = 100.0)
+    for b in ("G", "GT", "A", "B", "E1", "E", "L")
+      addBus!(net = netR, busName = b, vn_kV = 110.0)
+    end
+    for (f, t) in (("GT", "A"), ("A", "B"), ("B", "GT"), ("B", "E1"), ("E1", "E"), ("B", "L"))
+      addPIModelACLine!(net = netR, fromBus = f, toBus = t, r_pu = 0.01, x_pu = 0.1, b_pu = 0.0, status = 1)
+    end
+    # the breaker before the units: addLink! takes buses of one type only
+    addLink!(net = netR, fromBus = "G", toBus = "GT", status = 1)
+    addProsumer!(net = netR, busName = "G", type = "EXTERNALNETWORKINJECTION", vm_pu = 1.02, va_deg = 5.0, referencePri = "G")
+    addProsumer!(net = netR, busName = "A", type = "SYNCHRONOUSMACHINE", p = 10.0, q = 0.0, pMax = 100.0, vm_pu = 1.01)
+    addProsumer!(net = netR, busName = "E", type = "SYNCHRONOUSMACHINE", p = 20.0, q = 0.0, pMax = 500.0, vm_pu = 1.0)
+    addProsumer!(net = netR, busName = "L", type = "ENERGYCONSUMER", p = 60.0, q = 15.0)
+    @test last(runpf!(netR, 40, 1e-10, 0; method = :rectangular)) == 0
+    calcNetLosses!(netR)
+    vR = [complex(n._vm_pu, n._va_deg) for n in netR.nodeVec]
+    markIsolatedBuses!(net = netR)
+    bG, bGT, bA = (geNetBusIdx(net = netR, busName = b) for b in ("G", "GT", "A"))
+    @test netR.isoNodes == [bG]
+    @test !any(n -> getNodeType(n) == Sparlectra.Slack, netR.nodeVec)
+    @test Sparlectra._find_slack_idx(netR) == bGT
+    measR = generateMeasurementsFromPF(netR; noise = false, stddev = _lstd())
+    resR = with_state_estimation_config(max_iter = 30, tol = 1e-10, update_net = true) do
+      runse!(netR, measR)
+    end
+    @test resR.converged
+    live = [b for b in eachindex(netR.nodeVec) if b != bG]
+    @test maximum(abs(netR.nodeVec[b]._vm_pu - real(vR[b])) for b in live) < 1e-6
+    @test maximum(abs(netR.nodeVec[b]._va_deg - imag(vR[b])) for b in live) < 1e-6
+    # without the marked unit the core unit at A wins over the larger unit
+    # at E, which sits at the end of the spur (its only neighbour E1 is
+    # outside the meshed core)
+    filter!(ps -> ps.referencePri === nothing, netR.prosumpsVec)
+    @test Sparlectra._se_choose_reference(netR) == bA
+
+    # --- 8) rule 2 on a net that never had a reference (no referencePri,
+    # no bus typed Slack). Core GT - A - B; M hangs on GT through one branch
+    # (a unit behind its block transformer, not at the edge); E at the end
+    # of the spur B - E1 - E (at the edge). Sizes A 100 < M 300 < E 500 MW:
+    # E is the largest but at the edge, M wins over the smaller core unit A.
+    function _ref_net()
+      n = Net(name = "se_reference_core", baseMVA = 100.0)
+      for b in ("GT", "A", "B", "M", "E1", "E")
+        addBus!(net = n, busName = b, vn_kV = 110.0)
+      end
+      for (f, t) in (("GT", "A"), ("A", "B"), ("B", "GT"), ("GT", "M"), ("B", "E1"), ("E1", "E"))
+        addPIModelACLine!(net = n, fromBus = f, toBus = t, r_pu = 0.01, x_pu = 0.1, b_pu = 0.0, status = 1)
+      end
+      return n
+    end
+    netC = _ref_net()
+    for (b, pmax) in (("A", 100.0), ("M", 300.0), ("E", 500.0))
+      addProsumer!(net = netC, busName = b, type = "SYNCHRONOUSMACHINE", p = 10.0, q = 0.0, pMax = pmax)
+    end
+    @test !any(n -> getNodeType(n) == Sparlectra.Slack, netC.nodeVec)
+    @test Sparlectra._find_slack_idx(netC) == geNetBusIdx(net = netC, busName = "M")
+
+    # --- 9) rule 3 tie: two core units of equal priority and size at A and
+    # B. The smaller bus index wins (A), independent of the prosumer order
+    # and of earlier calls.
+    netT2 = _ref_net()
+    for b in ("B", "A")
+      addProsumer!(net = netT2, busName = b, type = "SYNCHRONOUSMACHINE", p = 10.0, q = 0.0, pMax = 200.0)
+    end
+    bAt = geNetBusIdx(net = netT2, busName = "A")
+    @test bAt < geNetBusIdx(net = netT2, busName = "B")
+    @test Sparlectra._se_choose_reference(netT2) == bAt
+    reverse!(netT2.prosumpsVec)
+    @test Sparlectra._se_choose_reference(netT2) == bAt
+    @test Sparlectra._se_choose_reference(netT2) == bAt
+
+    # --- 10) two network islands without a bus typed Slack: in each the
+    # slack unit hangs on the island through a closed breaker only. The
+    # estimate runs island by island; every island gets its own angle
+    # reference (the island subnet pins one of its buses at its stored
+    # angle), so the estimate is the power flow in both islands, angles
+    # included.
+    netI = Net(name = "se_two_islands", baseMVA = 100.0)
+    for b in ("G1", "T1", "A1", "B1", "L1", "G2", "T2", "A2", "B2", "L2")
+      addBus!(net = netI, busName = b, vn_kV = 110.0)
+    end
+    for k in ("1", "2")
+      for (f, t) in (("T", "A"), ("A", "B"), ("B", "T"), ("B", "L"))
+        addPIModelACLine!(net = netI, fromBus = f * k, toBus = t * k, r_pu = 0.01, x_pu = 0.1, b_pu = 0.0, status = 1)
+      end
+      addLink!(net = netI, fromBus = "G" * k, toBus = "T" * k, status = 1)
+    end
+    addProsumer!(net = netI, busName = "G1", type = "EXTERNALNETWORKINJECTION", vm_pu = 1.02, va_deg = 0.0, referencePri = "G1")
+    addProsumer!(net = netI, busName = "G2", type = "SYNCHRONOUSMACHINE", p = 0.0, vm_pu = 1.01, va_deg = 0.0, referencePri = "G2")
+    addProsumer!(net = netI, busName = "L1", type = "ENERGYCONSUMER", p = 40.0, q = 10.0)
+    addProsumer!(net = netI, busName = "L2", type = "ENERGYCONSUMER", p = 25.0, q = 8.0)
+    @test last(runpf!(netI, 40, 1e-10, 0; method = :rectangular, islands_enabled = true)) == 0
+    calcNetLosses!(netI)
+    vI = [complex(n._vm_pu, n._va_deg) for n in netI.nodeVec]
+    markIsolatedBuses!(net = netI)
+    @test !any(n -> getNodeType(n) == Sparlectra.Slack, netI.nodeVec)
+    measI = generateMeasurementsFromPF(netI; noise = false, stddev = _lstd())
+    resI = with_state_estimation_config(max_iter = 30, tol = 1e-10, update_net = true) do
+      runse!(netI, measI)
+    end
+    @test resI.converged
+    @test length(resI.islands) == 2
+    @test all(r -> r.estimated && r.converged, resI.islands)
+    liveI = [b for b in eachindex(netI.nodeVec) if !(b in netI.isoNodes)]
+    @test maximum(abs(netI.nodeVec[b]._vm_pu - real(vI[b])) for b in liveI) < 1e-6
+    @test maximum(abs(netI.nodeVec[b]._va_deg - imag(vI[b])) for b in liveI) < 1e-6
+
+    # --- 10b) the island pin is the reference _se_choose_reference picks on
+    # the island, not the first bus of the island: here every island starts
+    # with its load bus at the edge, the unit sits behind a breaker at the
+    # other end. Each island subnet pins the unit bus, and the estimate is
+    # still the power flow.
+    netJ = Net(name = "se_two_islands_pin", baseMVA = 100.0)
+    for k in ("1", "2"), b in ("L", "B", "A", "T", "G")
+      addBus!(net = netJ, busName = b * k, vn_kV = 110.0)
+    end
+    for k in ("1", "2")
+      for (f, t) in (("T", "A"), ("A", "B"), ("B", "T"), ("B", "L"))
+        addPIModelACLine!(net = netJ, fromBus = f * k, toBus = t * k, r_pu = 0.01, x_pu = 0.1, b_pu = 0.0, status = 1)
+      end
+      addLink!(net = netJ, fromBus = "G" * k, toBus = "T" * k, status = 1)
+    end
+    addProsumer!(net = netJ, busName = "G1", type = "EXTERNALNETWORKINJECTION", vm_pu = 1.02, va_deg = 0.0, referencePri = "G1")
+    addProsumer!(net = netJ, busName = "G2", type = "SYNCHRONOUSMACHINE", p = 0.0, vm_pu = 1.01, va_deg = 0.0, referencePri = "G2")
+    addProsumer!(net = netJ, busName = "L1", type = "ENERGYCONSUMER", p = 40.0, q = 10.0)
+    addProsumer!(net = netJ, busName = "L2", type = "ENERGYCONSUMER", p = 25.0, q = 8.0)
+    @test last(runpf!(netJ, 40, 1e-10, 0; method = :rectangular, islands_enabled = true)) == 0
+    calcNetLosses!(netJ)
+    vJ = [complex(n._vm_pu, n._va_deg) for n in netJ.nodeVec]
+    markIsolatedBuses!(net = netJ)
+    @test !any(n -> getNodeType(n) == Sparlectra.Slack, netJ.nodeVec)
+    measJ = generateMeasurementsFromPF(netJ; noise = false, stddev = _lstd())
+    partJ = Sparlectra._se_island_partition(netJ, measJ)
+    rowsJ = partJ.rows
+    @test length(rowsJ) == 2
+    for row in rowsJ
+      sub = Sparlectra._se_island_subnet(netJ, row)
+      pin = getCompName(sub.inet.nodeVec[last(sub.inet.slackVec)].comp)
+      first_bus = getCompName(sub.inet.nodeVec[1].comp)
+      @test startswith(first_bus, "L")
+      @test startswith(pin, "G")
+    end
+    resJ = with_state_estimation_config(max_iter = 30, tol = 1e-10, update_net = true) do
+      runse!(netJ, measJ)
+    end
+    @test resJ.converged
+    @test length(resJ.islands) == 2
+    @test all(r -> r.estimated && r.converged, resJ.islands)
+    liveJ = [b for b in eachindex(netJ.nodeVec) if !(b in netJ.isoNodes)]
+    @test maximum(abs(netJ.nodeVec[b]._vm_pu - real(vJ[b])) for b in liveJ) < 1e-6
+    @test maximum(abs(netJ.nodeVec[b]._va_deg - imag(vJ[b])) for b in liveJ) < 1e-6
   end)() end
 
   return true
@@ -5197,6 +5356,78 @@ function test_tap_estimation_ladder_noise()::Bool
   return true
 end
 
+## Replacement mode (robust_mode :replacement), two corrections. (1) A fully correlated pair stays weighted: on the 3-bus net
+## (lossless lines) the angle of bus 2 is carried by the two flow rows of
+## line 1 alone, Pflow from and to are one function up to sign, their
+## residuals are fully correlated and their normalized residuals equal. A
+## gross error on one of them cannot be placed; before, both rows were
+## suppressed and the state lost all their information. Now both stay at
+## their sigma, the result names the pair, nothing is suppressed. (2) A
+## suppression round whose re-solve does not converge falls back to the
+## converged estimate before it: the net holds the converged estimate of the
+## contaminated set (update_net), so the first solve from the stored state
+## converges in one iteration and the re-solve with the suppressed rows
+## cannot within max_iter = 1. Before, the run returned that not converged
+## state; now it is converged, equal to the estimate without suppression,
+## with no suppressed row and the round named in the report.
+function test_state_estimation_replacement_pair_and_fallback()::Bool
+  @testset "Replacement mode: correlated pair kept, fallback after a failed round" begin (function ()
+    net = createTest3BusNet()
+    runpf!(net, 40, 1e-10, 0; method = :rectangular)
+    std = measurementStdDevs(vm = 1e-3, pinj = 1e-2, qinj = 1e-2, pflow = 1e-2, qflow = 1e-2)
+    full = generateMeasurementsFromPF(net; includeVm = true, includePinj = true, includeQinj = true, includePflow = true, includeQflow = true, noise = false, stddev = std)
+    shifted(m, k) = Measurement(typ = m.typ, value = m.value + k * m.sigma, sigma = m.sigma, branchIdx = m.branchIdx, direction = m.direction, id = m.id)
+
+    # (1) the pair: voltages, the two flow pairs of lines 1 and 2 and two
+    # reactive injections; 30 sigma on Pflow of line 1 at its from end
+    keep = ["Vm_bus_1", "Vm_bus_2", "Vm_bus_3", "Pflow_branch_1_from", "Pflow_branch_1_to", "Pflow_branch_2_from", "Pflow_branch_2_to", "Qinj_bus_2", "Qinj_bus_3"]
+    meas = [m for m in full if m.id in keep]
+    i = findfirst(m -> m.id == "Pflow_branch_1_from", meas)
+    meas[i] = shifted(meas[i], 30.0)
+    rep = with_state_estimation_config(max_iter = 40, tol = 1e-6) do
+      validate_measurements(net, meas)
+    end
+    rn(id) = only(r for r in rep.measurement_ranking if r.id == id).abs_normalized_residual
+    @test rn("Pflow_branch_1_from") > 4.0 && isapprox(rn("Pflow_branch_1_from"), rn("Pflow_branch_1_to"); rtol = Sparlectra._SE_CRITICAL_PAIR_RN_RTOL)
+    plain = with_state_estimation_config(max_iter = 40, tol = 1e-6, update_net = false, robust_mode = :off, topology_precheck = false) do
+      runse!(net, meas)
+    end
+    res = with_state_estimation_config(max_iter = 40, tol = 1e-6, update_net = false, robust_mode = :replacement, k_suppress = 4.0, topology_precheck = false) do
+      runse!(net, meas)
+    end
+    @test res.converged && res.replacementReport !== nothing
+    p = only(res.replacementReport.keptPairs)
+    @test Set([p.id, p.partner_id]) == Set(["Pflow_branch_1_from", "Pflow_branch_1_to"])
+    @test p.correlation >= Sparlectra._SE_CRITICAL_PAIR_CORR && abs(p.rn) > 4.0
+    @test meas[p.measurement_index].id == p.id && meas[p.partner_index].id == p.partner_id
+    @test isempty(res.robustRows) && res.activeObjective === nothing && isempty(res.replacementReport.fallbacks)
+    # nothing suppressed: the estimate and J of the plain WLS
+    @test maximum(abs.(res.voltages .- plain.voltages)) < 1e-9 && isapprox(res.objectiveJ, plain.objectiveJ; rtol = 1e-9)
+    # the other modes carry no report
+    @test plain.replacementReport === nothing
+
+    # (2) the fallback: the full set, 50 sigma on Qflow of line 1
+    mf = copy(full)
+    j = findfirst(m -> m.id == "Qflow_branch_1_from", mf)
+    mf[j] = shifted(mf[j], 50.0)
+    est = with_state_estimation_config(max_iter = 20, tol = 1e-5, update_net = true, robust_mode = :off, topology_precheck = false) do
+      runse!(net, mf)
+    end
+    @test est.converged
+    fb = with_logger(NullLogger()) do
+      with_state_estimation_config(max_iter = 1, tol = 1e-5, flatstart = false, start_ladder = false, update_net = false, robust_mode = :replacement, k_suppress = 4.0, topology_precheck = false) do
+        runse!(net, mf)
+      end
+    end
+    @test fb.converged && fb.stopReason === :converged
+    f = only(fb.replacementReport.fallbacks)
+    @test f.round == 1 && f.reason === :max_iterations && f.rows >= 1
+    @test isempty(fb.robustRows) && fb.activeObjective === nothing
+    @test maximum(abs.(fb.voltages .- est.voltages)) < 1e-8 && isapprox(fb.objectiveJ, est.objectiveJ; rtol = 1e-8)
+  end)() end
+  return true
+end
+
 function run_state_estimation_tests()
   # Aggregates all state-estimation unit tests to keep coverage explicit and ordered.
 
@@ -6187,6 +6418,7 @@ end
       ("Link contraction", test_state_estimation_link_contraction),
       ("se_view", test_state_estimation_se_view),
       ("Robust R modification", test_state_estimation_robust_r),
+      ("Replacement mode: correlated pair and fallback", test_state_estimation_replacement_pair_and_fallback),
       ("Wilson-Hilferty band test", test_state_estimation_wilson_hilferty),
       ("Diagnostics unification", test_state_estimation_diagnostics_unification),
       ("SE-to-PF chain", test_state_estimation_se_chain),

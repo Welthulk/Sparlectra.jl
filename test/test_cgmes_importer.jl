@@ -1813,9 +1813,11 @@ function run_cgmes_importer_tests()
       @test sort(vcat(by_kind[:branch], by_kind[:transformer])) == collect(eachindex(net.branchVec))
       @test sort(vcat(by_kind[:load], by_kind[:generator], by_kind[:external_grid])) == collect(eachindex(net.prosumpsVec))
       @test sort(by_kind[:shunt]) == collect(eachindex(net.shuntVec))
-      # a loaded store builds the same network as the path and stays as it was
+      # a loaded store builds the same network as the path and stays as it was;
+      # the path import reads the DL profile on its own, a store has it when
+      # it was loaded with :DL
       fingerprint(s) = (Dict(m => (o.class, copy(o.attrs), copy(o.refs)) for (m, o) in s.objects), deepcopy(s.byclass))
-      loaded = loadCGMES(files)
+      loaded = loadCGMES(files; profile_filter = union(Set(CI.IMPORT_PROFILE_TAGS), Set([:DL])))
       before = fingerprint(loaded)
       from_store = importCGMES(path = loaded, name = "smallgrid")
       @test isempty(scf_roundtrip_field_diffs(net, from_store.net))
@@ -3043,6 +3045,130 @@ function run_cgmes_importer_tests()
         @test all(tn -> abs(dva(tn)) < 1e-6, ("_f2_j1", "_f2_j2"))
         @test all(tn -> isapprox(dva(tn), -2.0; atol = 1e-6), ("_f2_j3", "_f2_j4"))
       end)() end
+    end)() end
+
+    # The DL profile becomes net.layout (1.5.0). The truth is the delivery
+    # itself: every DiagramObject of the DL is either an item or a skipped
+    # line, every line drawing of an ACLineSegment is a branch item at the
+    # branch element_by_mrid names, and the SCF file carries the layout
+    # unchanged through write and read.
+    @testset "SmallGrid: diagram layout from DL and through SCF" begin (function ()
+      CI = Sparlectra.CGMESImporter
+      files = sort!(filter(f -> endswith(f, ".zip"), readdir(joinpath(@__DIR__, "fixtures", "cgmes_smallgrid"); join = true)))
+      res = importCGMES(path = files, name = "smallgrid")
+      net, store = res.net, res.store
+      dl = loadCGMES(files; profile_filter = Set([:DL]))
+      L = net.layout
+      @test L !== nothing && L.y_down
+      @test length(L.diagrams) == countOf(dl, :Diagram) == 1
+      items = L.diagrams[1].items
+      @test length(items) + length(L.skipped) == countOf(dl, :DiagramObject)
+      @test isempty(L.skipped)
+      npts = Dict{String,Int}()
+      for p in objectsOf(dl, :DiagramObjectPoint)
+        npts[p.refs[:DiagramObject]] = get(npts, p.refs[:DiagramObject], 0) + 1
+      end
+      isline(o) = (x = get(store.objects, o.refs[:IdentifiedObject], nothing); x !== nothing && x.class === :ACLineSegment)
+      lines = filter(isline, collect(objectsOf(dl, :DiagramObject)))
+      line_branches = sort([last(res.element_by_mrid[o.refs[:IdentifiedObject]]) for o in lines])
+      @test !isempty(line_branches)
+      drawn = sort([it.index for it in items if it.kind === :branch && length(it.points) >= 2])
+      @test drawn == line_branches
+      @test count(it -> it.kind === :node, items) > 0
+      # the SVG carries one clickable element per item with a net element
+      svg = netDiagramSVG(net)
+      @test count("data-kind=", svg) == count(it -> it.index != 0, items)
+      @test_throws ArgumentError netDiagramSVG(net; diagram = 2)
+      mktempdir() do d
+        f = exportSCF(net; file = joinpath(d, "sg.scf.json"))
+        doc = Sparlectra.scf_json_parse(read(f, String))
+        @test doc["sparlectra"]["layout"]["layout_version"] == 1
+        @test doc["sparlectra"]["layout"]["orientation"] == "y_down"
+        back = redirect_stdout(() -> Sparlectra.importSCF(f), devnull)
+        B = back.layout
+        @test B !== nothing && B.y_down && isempty(B.skipped)
+        @test length(B.diagrams[1].items) == length(items)
+        # the same elements by name, at the same points
+        key(n, it) = (it.kind, it.index == 0 ? "" : it.kind in (:node, :transformer3w) ? n.nodeVec[it.index].comp.cName : it.kind === :branch ? n.branchVec[it.index].comp.cName : it.kind === :unit ? n.prosumpsVec[it.index].comp.cName : it.kind === :shunt ? n.shuntVec[it.index].comp.cName : n.linkVec[it.index].cName, it.points, it.rotation)
+        @test sort(map(it -> key(net, it), items); by = repr) == sort(map(it -> key(back, it), B.diagrams[1].items); by = repr)
+        # layout = :none writes no block, and the net read back has none
+        fn = exportSCF(net; file = joinpath(d, "none.scf.json"), layout = :none)
+        @test !haskey(Sparlectra.scf_json_parse(read(fn, String))["sparlectra"], "layout")
+        @test redirect_stdout(() -> Sparlectra.importSCF(fn), devnull).layout === nothing
+        @test_throws ArgumentError exportSCF(net; file = joinpath(d, "x.scf.json"), layout = :sidecar)
+        # an item with an id the file does not have is skipped and named
+        bad = deepcopy(doc)
+        nodes = [it for it in bad["sparlectra"]["layout"]["diagrams"][1]["items"] if it["kind"] == "node"]
+        nodes[1]["id"] = 999999
+        fb = joinpath(d, "bad.scf.json")
+        write(fb, Sparlectra.scf_json_string(bad))
+        nb = @test_logs (:warn, r"sparlectra.layout names 1 element") match_mode = :any redirect_stdout(() -> Sparlectra.importSCF(fb), devnull)
+        @test length(nb.layout.diagrams[1].items) == length(items) - 1
+        @test nb.layout.skipped == ["node 999999"]
+        # a layout version this reader does not know stops the import
+        bad["sparlectra"]["layout"]["layout_version"] = 2
+        write(fb, Sparlectra.scf_json_string(bad))
+        @test_throws ArgumentError redirect_stdout(() -> Sparlectra.importSCF(fb), devnull)
+      end
+      # MicroGrid BE (CGMES cache): complete, its three-winding transformer
+      # one point at the star bus with its three legs, the only skipped
+      # objects the dynamics blocks of "Diagram 0" that have no network element
+      local be_zip = joinpath(CI.cgmesTestSetCacheDir(), "cases", "cgmes_microgrid_be.zip")
+      if !isfile(be_zip)
+        println("      cgmes_importer: microgrid_be diagram layout SKIPPED (", be_zip, " not in the CGMES cache)")
+      else
+        println("      cgmes_importer: microgrid_be diagram layout RAN")
+        local be = importCGMES(path = be_zip, name = "be")
+        local bdl = loadCGMES(be_zip; profile_filter = Set([:DL]))
+        local BL = be.net.layout
+        @test sum(length(d.items) for d in BL.diagrams) + length(BL.skipped) == countOf(bdl, :DiagramObject)
+        local dy = loadCGMES(be_zip; profile_filter = Set([:DY]))
+        @test !isempty(BL.skipped)
+        @test all(s -> haskey(dy.objects, last(split(s))), BL.skipped)
+        # BE-TR3_1 is drawn in both diagrams of the delivery
+        local t3 = [it for d in BL.diagrams for it in d.items if it.kind === :transformer3w]
+        @test length(BL.diagrams) == 2 && length(t3) == 2
+        @test length(unique((it.index, sort(it.legs)) for it in t3)) == 1
+        for t in t3
+          @test length(t.legs) == 3 && length(t.points) == 1
+          # every leg touches the star bus, and the three outer buses differ
+          local ends(l) = (Int(be.net.branchVec[l].fromBus), Int(be.net.branchVec[l].toBus))
+          @test all(l -> t.index in ends(l), t.legs)
+          @test length(unique(first(setdiff(ends(l), (t.index,))) for l in t.legs)) == 3
+          @test startswith(be.net.nodeVec[t.index].comp.cName, "AUX")
+        end
+        # every line, transformer, unit and bus of the import is drawn
+        local drawn_kinds = Set((it.kind, it.index) for d in BL.diagrams for it in d.items)
+        for (m, (kind, k)) in be.element_by_mrid
+          kind === :branch && @test (:branch, k) in drawn_kinds
+        end
+      end
+      # MiniGrid node-breaker (CGMES cache): every object of the DL is drawn,
+      # each three-winding transformer of the EQ is one item at its star bus,
+      # and each switch is drawn, without element since the import merges it
+      local mini = joinpath(CI.cgmesTestSetCacheDir(), "extracted", "MiniGrid", "NodeBreaker")
+      local mini_dirs = joinpath.(mini, ["CGMES_v2.4.15_MiniGridTestConfiguration_BaseCase_Complete_v3", "CGMES_v2.4.15_MiniGridTestConfiguration_Boundary_v3"])
+      if !all(isdir, mini_dirs)
+        println("      cgmes_importer: minigrid node-breaker diagram layout SKIPPED (MiniGrid not in the CGMES cache)")
+      else
+        println("      cgmes_importer: minigrid node-breaker diagram layout RAN")
+        local mfiles = vcat((readdir(d; join = true) for d in mini_dirs)...)
+        local mr = importCGMES(path = mfiles, name = "mini")
+        local mdl = loadCGMES(mfiles; profile_filter = Set([:DL]))
+        local ML = mr.net.layout
+        local mitems = ML.diagrams[1].items
+        @test isempty(ML.skipped) && length(mitems) == countOf(mdl, :DiagramObject)
+        local nends = Dict{String,Int}()
+        for e in objectsOf(mr.store, :PowerTransformerEnd)
+          nends[e.refs[:PowerTransformer]] = get(nends, e.refs[:PowerTransformer], 0) + 1
+        end
+        local m3 = [it for it in mitems if it.kind === :transformer3w]
+        @test length(m3) == count(==(3), values(nends)) == 2
+        @test all(it -> startswith(mr.net.nodeVec[it.index].comp.cName, "AUX"), m3)
+        local swcls = (:Breaker, :Disconnector, :LoadBreakSwitch, :Switch)
+        local nsw = count(o -> (x = get(mr.store.objects, o.refs[:IdentifiedObject], nothing); x !== nothing && x.class in swcls), collect(objectsOf(mdl, :DiagramObject)))
+        @test nsw > 0 && count(it -> it.kind === :switch && it.index == 0, mitems) == nsw
+      end
     end)() end
 
     # The deliveries tested state no network frequency (no BaseFrequency),

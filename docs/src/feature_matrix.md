@@ -109,7 +109,9 @@ What Sparlectra can do. Details are on the linked pages.
 | Node-breaker | ✅ | | [CGMES import](cgmes_import.md) |
 | Import analysis | ✅ | `analyzeCGMES` | [CGMES import](cgmes_import.md) |
 | CGMES export | ✅ | | [CGMES export](cgmes_export.md) |
+| State of an imported net (SSH, SV, TP, DL) | ✅ | `writeCGMESStateProfiles` | [CGMES export](@ref cgmes_state_export) |
 | SCF format | ✅ | | [SCF](scf.md) |
+| Line diagram | ✅ | DL, `netDiagramSVG` | [Diagram layout](@ref cgmes_layout) |
 | PowSyBl import | ✅ | | [PowSyBl import](powsybl_import.md) |
 | MATPOWER | ✅ | | [MATPOWER](matpower.md) |
 | DTF import | ✅ | | [DTF format](dtf_format.md) |

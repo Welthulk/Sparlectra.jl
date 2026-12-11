@@ -50,6 +50,7 @@ object to the element it became (kind and index).
 | `EnergySource` | only with `map_energy_source = true`: fixed PQ injection from the SSH `activePower`/`reactivePower`; no voltage regulation, a slack only in an island without other reference ([EnergySource](@ref cgmes_energy_source)) |
 | `PowerElectronicsConnection` (CGMES 3.0) | only with `map_power_electronics = true`: injection from the SSH `p`/`q`; PV with an enabled voltage `RegulatingControl`, else fixed PQ; a slack only in an island without other reference ([PowerElectronicsConnection](@ref cgmes_power_electronics)) |
 | `SvVoltage`, `SvPowerFlow`, `SvTapStep` | start values and validation reference; the tap step comes from `SvTapStep`, else from the SSH `step`, and a changer with neither sits at its middle position (`neutralStep`, the band middle without one), named in a notice |
+| DL profile (`Diagram`, `DiagramObject`, `DiagramObjectPoint`) | the single-line diagrams on `net.layout`, always read when present ([Diagram layout](@ref cgmes_layout)) |
 | DY profile (`SynchronousMachineDynamics` models, `GovSteam0`, `GovSteam1`, `GovHydro1`, `GovHydro2`) | only with `read_dynamics = true`: [`DynamicData`](@ref) of the machines, read by no calculation ([Dynamic data](@ref cgmes_dynamics)) |
 
 Lines, transformers, loads, machines and shunts keep their
@@ -505,6 +506,40 @@ bank regulator already. A `NonlinearShuntCompensator` with a regulating
 control stays fixed too, as its blocks are not uniform. One notice counts
 the regulators and the banks kept fixed. With the default `false` every
 bank stays at its SSH sections.
+
+## [Diagram layout (DL profile)](@id cgmes_layout)
+
+When the delivery has a DL profile, the import reads it and puts its
+diagrams on `net.layout` ([`NetLayout`](@ref)). Each `DiagramObject` is
+mapped onto the element its `IdentifiedObject` became in the net:
+
+| DL target | Drawn as |
+|---|---|
+| `TopologicalNode`, `ConnectivityNode`, `BusbarSection` | the bus of the node |
+| `ACLineSegment`, `EquivalentBranch`, two-winding `PowerTransformer` | the branch |
+| three-winding `PowerTransformer` | one point at the star bus with its three legs |
+| retained switch | the bus link; a switch the topology merged is drawn without element |
+| load, machine, network injection | the unit |
+| shunt compensator | the shunt |
+| `Terminal`, `Junction` | a connection line without element |
+
+The coordinates stay as delivered, without unit; a diagram with
+`orientation` `positive` (y up) is mirrored, so the layout always has the
+y axis pointing down. All diagrams are kept in delivery order, except one
+that shows no network element (a block diagram of the dynamics models,
+for example). An object without an element in the net is listed in
+`NetLayout.skipped` and counted in one import notice.
+
+[`netDiagramSVG`](@ref) draws a diagram as SVG. `exportSCF` writes the
+layout into the SCF file ([Diagram layout](@ref scf_layout)). In the Web UI
+the **Line diagram** button on the Case page opens the diagram of the
+selected case in its own window; the same button on a run result page
+shows the values of the run on click. There is no DL export.
+`examples/cgmes/cgmes_line_diagram.jl` draws the shipped SmallGrid.
+
+`importCGMES` with file paths reads the DL profile on its own. Given a
+loaded store, it takes the layout from that store, which has one only when
+it was loaded with `:DL` in its `profile_filter`.
 
 ## [Dynamic data (DY profile)](@id cgmes_dynamics)
 

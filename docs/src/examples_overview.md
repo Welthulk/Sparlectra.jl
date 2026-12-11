@@ -102,6 +102,7 @@ the extended test profile.
 | `cgmes/cgmes_fetch_testsets.jl` | one-time fetch of the ENTSO-E test-set package into the local cache | standalone |
 | `cgmes/cgmes_export_demo.jl` | CGMES export (`writeCGMESFiles`) on a small net | others (optional) |
 | `cgmes/cgmes_export_physical.jl` | CGMES export of a net built from line data in ohm/km and nF/km (`addACLinePerKm!`), with the re-import | others |
+| `cgmes/cgmes_state_export.jl` | state of an imported delivery as SSH, SV and DL against its EQ (`writeCGMESStateProfiles`), with the re-import | others |
 | `cgmes/val_realgrid_remeasure.jl` | RealGrid measurement ladder: baseline, Q-limits, distributed slack, machine control | standalone |
 
 ## DTF validation (Testnetz13 / FOR001-FOR002)

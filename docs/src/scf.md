@@ -286,6 +286,49 @@ no block:
 "areas": { "1": "http://nord.example/sparlectra", "2": "http://sued.example/sparlectra" }
 ```
 
+### [Diagram layout](@id scf_layout)
+
+Since revision 1.4 the block `sparlectra.layout` carries the single-line
+diagrams of the case, as a CGMES import read them from the DL profile
+([Diagram layout](@ref cgmes_layout)). `exportSCF` writes it when the net
+has a layout (`layout = :embedded`, the default); `layout = :none` leaves
+it out. The reader puts it on `net.layout`, and
+[`netDiagramSVG`](@ref) and the Web UI draw it.
+
+```json
+"layout": {
+  "layout_version": 1,
+  "orientation": "y_down",
+  "diagrams": [
+    { "name": "Overview",
+      "items": [
+        { "kind": "node", "id": 1, "points": [[10.0, 20.0], [10.0, 60.0]] },
+        { "kind": "branch", "id": 6, "points": [[10.0, 40.0], [90.0, 40.0]] },
+        { "kind": "transformer3w", "id": 14, "legs": [21, 22, 23], "points": [[50.0, 80.0]], "rotation": 90.0 },
+        { "kind": "wire", "points": [[10.0, 40.0], [12.0, 40.0]] }
+      ] }
+  ]
+}
+```
+
+- `kind` is `node`, `branch` (line or two-winding transformer), `transformer3w`
+  (`id` its star node, `legs` its three leg branches), `switch` (a `link`),
+  `unit` (load, generator or source), `shunt`, or `wire` (a drawn line
+  without element, no `id`).
+- `id` is the SCF component id of the element.
+- `points` are the diagram coordinates of the DL profile, without unit,
+  `rotation` the angle of a symbol in degrees.
+- `orientation` is stated once for the block: `y_down` (CGMES
+  `negative`, the export always writes it) or `y_up`.
+- The diagrams keep their order; the first one is drawn first.
+
+An item whose `id` the file does not have is skipped with one warning that
+names the first of them; a `layout_version` other than 1 is refused.
+
+An SCF file written directly by cim2pgm has no layout block, so it has no
+diagram. The layout comes from a CGMES import in Sparlectra and its
+`exportSCF`.
+
 ## File layout
 
 The root object is the PGM root object with exactly one added key:
@@ -397,7 +440,7 @@ block and is always SI.
 
 | Key | Content |
 |---|---|
-| `format_version` | schema version of the block (`1.3`) |
+| `format_version` | schema version of the block (`1.4`) |
 | `meta` | case name, `s_base` in VA, `units` (`"si"` or `"pu"`, see [Unit system](@ref scf_units)), `f_nom` (system frequency in Hz, optional; the writer always states the frequency of the net; on read it sets the frequency of the net and wins over `model.nominal_frequency_hz`, which applies only when `f_nom` is absent, default 50 Hz; a value that is not a positive number is an `ArgumentError` naming `meta.f_nom`; see [System frequency](@ref system_frequency)), source format and reference, producer, `intended_calculations` as the file's contract, and for a CGMES delivery `cgmes_ids`, the mRID registry of the import keyed by structural identity, which the reader restores so a re-export keeps the mRIDs |
 | `roles` | what PGM cannot express: `slack.mode` (`single`, `distributed`, `source`) with its nodes or participation factors, auxiliary nodes, isolated nodes |
 | `extra` | per-component annotations keyed by id: `name` (the reference name every other section resolves against), `external_id` (CGMES mRID, MATPOWER index), bus/branch index, node type, ratings, and in a `"pu"` file the `pu` block of each branch and shunt |
@@ -415,6 +458,7 @@ block and is always SI.
 | `measurements.rows` | one row per measured value with the semantics of the [measurement table](state_estimation_measurement_table.md), in the order of the measurement vector; see [Measurements](#Measurements) |
 | `config` | case-specific dotted configuration keys (same allowlist the API and Web UI use); deprecated in favour of the case configuration file |
 | `start_state` | opt-in bus voltages as start values, never as results |
+| `layout` | the single-line diagrams of the case, see [Diagram layout](@ref scf_layout) |
 
 The study blocks are validated on load (an unknown mode, an out-of-band
 `c_factor` or an empty outage list fails on read, not at the start of a
@@ -691,7 +735,8 @@ version that wrote it.
 
 | SCF revision | Reader behaviour |
 |---|---|
-| `1.3` | the current revision: accepted, written by every export. Adds the optional block `extra.<machine>.dynamics` ([Dynamic unit data](@ref scf_dynamics)) |
+| `1.4` | the current revision: accepted, written by every export. Adds the optional block `layout` ([Diagram layout](@ref scf_layout)) |
+| `1.3` | accepted and read as written: it differs from 1.4 only by the missing `layout` block. Adds the optional block `extra.<machine>.dynamics` ([Dynamic unit data](@ref scf_dynamics)) |
 | `1.2` | accepted and read as written: it differs from 1.3 only by the missing `dynamics` block. Current sensors carry A, `measurements.rows` follows the measurement table |
 | `1.0` | accepted; its `i_measured` and `i_sigma` are 1000 times too large and are divided by 1000 on reading, giving the value that was exported; its `measurements.rows` (one entry per sensor with `sparlectra_ids`, `sigmas`, `positions`) and `measurements.shunt_bay_rows` are read as before |
 | `1.1` | the pre-release name of `1.0`: read as `1.0` with an info message asking for a re-export |

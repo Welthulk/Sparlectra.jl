@@ -331,6 +331,13 @@ function _route_sparlectra_webui(method::AbstractString, target::AbstractString,
     # dismiss button) renders there
     redirect_target = isempty(casefile) ? "/powerflow/settings" : "/powerflow/settings?casefile=$(_webui_urlencode(casefile))"
     return _webui_redirect(redirect_target)
+  elseif verb == "GET" && path == "/powerflow/line-diagram"
+    # the layout of a case drawn in its own window (no values)
+    return handle_line_diagram(query; output_root, case_directory = runtime === nothing ? nothing : runtime.case_directory, config_file = get(query, "config_file", runtime === nothing ? "" : runtime.config_file))
+  elseif verb == "GET" && startswith(path, "/powerflow/result/") && endswith(path, "/line-diagram")
+    # the layout of the case of a run with the values of the run
+    encoded_run_id = path[(lastindex("/powerflow/result/") + 1):(lastindex(path) - lastindex("/line-diagram"))]
+    return handle_line_diagram(query; run_id = _webui_urldecode(encoded_run_id), output_root, config_file = runtime === nothing ? "" : runtime.config_file)
   elseif verb == "GET" && startswith(path, "/powerflow/result/") && endswith(path, "/qsts-chart")
     # one chart of a QSTS run as SVG, from the run's element view (the
     # element and quantity choice of the result page)

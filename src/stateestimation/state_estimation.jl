@@ -70,6 +70,17 @@ robust mode is off. The modification changes only the solve weights;
 `objectiveJ`, the residuals, and every diagnostic statistic stay on the
 original sigmas.
 
+`replacementReport` (robust mode `:replacement`) is `(keptPairs,
+fallbacks)`. `keptPairs` lists the fully correlated pairs among the rows
+the suppression would take out: two rows whose residuals are the same up to
+sign (residual correlation of at least 0.999), so the data cannot tell
+which of them is wrong; both stay fully weighted, one entry per pair
+`(measurement_index, id, partner_index, partner_id, rn, correlation)`.
+`fallbacks` names a suppression round whose re-solve did not converge,
+`(round, reason, rows)`; the result is then the converged estimate of the
+round before (its weights, state and statistics). `nothing` in the other
+modes.
+
 `linkCirculations` holds the estimated circulation states of coupler rings
 whose links carry flow measurements (MW for P, Mvar for Q); each counts as
 a state in ν. `nothing` when there are none, and always on a net with more
@@ -260,6 +271,14 @@ struct SEResult
   # the solve loop). A multi-island result names :stalled when an island
   # stalled, else :max_iterations when one did not converge.
   stopReason::Symbol
+  # replacement mode (robust_mode :replacement): `(keptPairs, fallbacks)`.
+  # keptPairs: the fully correlated pairs among the suppression candidates
+  # that stay fully weighted, `(measurement_index, id, partner_index,
+  # partner_id, rn, correlation)`; fallbacks: a suppression round whose
+  # re-solve did not converge, `(round, reason, rows)`, after which the
+  # converged estimate of the round before is the result. `nothing` in the
+  # other modes.
+  replacementReport::Union{Nothing,NamedTuple}
 end
 
 ## Two-stage robust weight modification (SE phase 4): per
@@ -332,6 +351,15 @@ const _SE_FULL_OMEGA_MAX_M = 20_000
 ## Qinj_5 (wii 0.05, raw residual 1.4 sigma, rn 5.8) drove its partner to
 ## rn 58 and had that healthy row eliminated.
 const _SE_SUPPRESSION_MIN_WII = 0.3
+
+# Replacement mode: two suppression candidates whose residuals are one and
+# the same up to sign (residual correlation |Omega_ij| / sqrt(Omega_ii
+# Omega_jj) at or above _SE_CRITICAL_PAIR_CORR) form a fully correlated
+# (critical) pair; only pairs whose |rn| agree within _SE_CRITICAL_PAIR_RN_RTOL
+# are tested, since such a pair has equal normalized residuals by
+# construction. See `_replacement_critical_pairs`.
+const _SE_CRITICAL_PAIR_CORR = 0.999
+const _SE_CRITICAL_PAIR_RN_RTOL = 1.0e-4
 
 """
     numeric_rank(A; tol=nothing, dense_max_n=$(_SE_DENSE_LINALG_MAX_N)) -> Int
@@ -599,14 +627,123 @@ function _sigma_max_estimate(A::SparseMatrixCSC{Float64})::Float64
   return s
 end
 
-## Internal helper: find slack bus index in the current network.
-@inline function _find_slack_idx(net::Net)
+## Internal helper: the angle reference bus of the estimate. The first bus
+## typed Slack; a net without one (the slack bus hangs on the network through
+## closed switches only and the isolation marking typed it Isolated, or no
+## slack was registered) gets the bus the estimator chooses itself
+## (`_se_choose_reference`). The estimate only pins the angle there, the
+## magnitude stays a state.
+function _find_slack_idx(net::Net)
   for (i, node) in enumerate(net.nodeVec)
     if getNodeType(node) == Slack
       return i
     end
   end
-  error("No slack bus found for state estimation")
+  return _se_choose_reference(net)
+end
+
+"""
+    _se_choose_reference(net::Net) -> Int
+
+The angle reference bus the state estimation chooses itself in a net
+without a bus typed Slack (`_find_slack_idx`). The estimate pins only the
+angle of this bus, its magnitude stays a state.
+
+Only energized buses can be the reference: a bus outside `net.isoNodes`,
+or a link-fed isolated bus (`_linkFedIsolatedBuses`), which stands for the
+first fed member of its closed-link group. The returned bus is always an
+energized bus of `net`.
+
+**Edge of the network.** The bus graph has the energized buses as nodes,
+every closed-link group contracted to one node, and the closed in-service
+branches as edges. Its meshed core is the 2-core: nodes with at most one
+neighbour are removed repeatedly until none is left; what remains is the
+core. A unit is not at the edge when its node lies in the core, or when its
+node has exactly one neighbour and that neighbour lies in the core (a unit
+behind its own block transformer). Every other unit is at the edge, for
+example at the end of a radial spur of two or more branches. A radial net
+has no core; then no unit counts as at the edge.
+
+**Choice.** Candidates are the generating units (`isGenerator`), static var
+compensators excluded. Each gets the key below, the largest key wins:
+
+ 1. the unit the net marks as reference (`referencePri`), typically the
+    slack unit whose bus lost the Slack type to the isolation marking;
+ 2. a unit not at the edge of the network before one at the edge;
+ 3. `_reference_choice_key`: the stated reference priority, then
+    [`reference_candidate_rank`](@ref) (external network injection, voltage
+    control of its own bus, size by rated power, else maximum active power,
+    else scheduled output), the ranking of the importers and of
+    [`ensureSlack!`](@ref).
+
+**Tie-break.** Units with equal keys are decided by their energized bus:
+the smaller bus index wins. The choice depends neither on the order of
+`net.prosumpsVec` nor on earlier calls.
+
+Without any candidate unit the energized bus with the largest key
+(in the core, number of neighbours, smaller bus index) is taken. Throws an
+`ErrorException` when the net has no energized bus.
+"""
+function _se_choose_reference(net::Net)::Int
+  nbus = length(net.nodeVec)
+  iso = Set{Int}(net.isoNodes)
+  fed = _linkFedIsolatedBuses(net)
+  live(b::Int) = (1 <= b <= nbus) ? (b in iso ? get(fed, b, 0) : b) : 0
+  reps = _active_link_representative_map(net)
+  nbrs = Dict{Int,Set{Int}}()
+  for b = 1:nbus
+    live(b) == b && get!(Set{Int}, nbrs, reps[b])
+  end
+  isempty(nbrs) && error("state estimation: the net has no energized bus for the angle reference")
+  for br in net.branchVec
+    _branch_terminal_state(br) === :closed || continue
+    f, t = live(Int(br.fromBus)), live(Int(br.toBus))
+    (f == 0 || t == 0) && continue
+    gf, gt = reps[f], reps[t]
+    gf == gt && continue
+    push!(nbrs[gf], gt)
+    push!(nbrs[gt], gf)
+  end
+  # 2-core: strip the buses with at most one neighbour until none is left
+  deg = Dict{Int,Int}(g => length(s) for (g, s) in nbrs)
+  stripped = Set{Int}()
+  layer = [g for (g, d) in deg if d <= 1]
+  while !isempty(layer)
+    next = Int[]
+    for g in layer
+      g in stripped && continue
+      push!(stripped, g)
+      for h in nbrs[g]
+        h in stripped && continue
+        deg[h] -= 1
+        deg[h] <= 1 && push!(next, h)
+      end
+    end
+    layer = next
+  end
+  hascore = length(stripped) < length(nbrs)
+  incore(g::Int) = !(g in stripped)
+  inner(g::Int) = !hascore || incore(g) || (length(nbrs[g]) == 1 && incore(first(nbrs[g])))
+  best, bestKey = 0, nothing
+  for ps in net.prosumpsVec
+    isGenerator(ps) || continue
+    ps.comp.cTyp == StaticVarCompensator && continue
+    b = live(getPosumerBusIndex(ps))
+    b == 0 && continue
+    key = (ps.referencePri !== nothing ? 1 : 0, inner(reps[b]) ? 1 : 0, _reference_choice_key(ps)..., -b)
+    if bestKey === nothing || key > bestKey
+      best, bestKey = b, key
+    end
+  end
+  best > 0 && return best
+  for b = 1:nbus
+    live(b) == b || continue
+    key = (incore(reps[b]) ? 1 : 0, length(nbrs[reps[b]]), -b)
+    if bestKey === nothing || key > bestKey
+      best, bestKey = b, key
+    end
+  end
+  return best
 end
 
 ## Internal helper: true when the active set contains PMU angle measurements.
@@ -1281,6 +1418,50 @@ function _measurement_vector(measurements::Vector{Measurement})
     z[i] = m.value
   end
   return z
+end
+
+## Internal helper of the replacement mode: the fully correlated pairs among
+## the suppression candidates `cand`. Two rows i, j whose residuals are one
+## and the same up to sign (correlation |Omega_ij| / sqrt(Omega_ii Omega_jj)
+## at or above _SE_CRITICAL_PAIR_CORR, Omega = W^-1 - H G^-1 H', G = H' W H)
+## have equal normalized residuals by construction, and the data cannot tell
+## which of the two carries the error. Suppressing both took every bit of
+## information the pair carried away from the state (in an online run:
+## J/dof far above its band with such a pair suppressed);
+## suppressing one would be a guess. Only candidates with |rn| equal within
+## _SE_CRITICAL_PAIR_RN_RTOL are tested, so Omega_ij is solved for a few
+## pairs only (one solve with G each); Omega_ii comes from `wii` (= Omega_ii
+## w_i). Returns `(i, j, rn, correlation)` per pair, each row in one pair at
+## most; empty when G cannot be factorized (named in a warning, the rounds
+## then suppress as before).
+function _replacement_critical_pairs(H, w::Vector{Float64}, rn::Vector{Float64}, wii::Vector{Float64}, cand)
+  pairs = NamedTuple[]
+  (H === nothing || length(cand) < 2) && return pairs
+  order = sort!(collect(cand); by = i -> -abs(rn[i]))
+  # pairs of neighbours in |rn| with equal |rn|; nothing to solve otherwise
+  tests = [(order[k], order[k+1]) for k = 1:length(order)-1 if isapprox(abs(rn[order[k]]), abs(rn[order[k+1]]); rtol = _SE_CRITICAL_PAIR_RN_RTOL)]
+  isempty(tests) && return pairs
+  Hs = H isa SparseMatrixCSC{Float64} ? H : sparse(Matrix{Float64}(H))
+  F = try
+    lu(Hs' * (Diagonal(w) * Hs))
+  catch err
+    err isa PowerFlowAborted && rethrow()
+    @warn "SE suppression: gain matrix not factorized, fully correlated pairs are not looked for this round" exception = err
+    return pairs
+  end
+  used = Set{Int}()
+  for (i, j) in tests
+    (i in used || j in used) && continue
+    oii, ojj = wii[i] / w[i], wii[j] / w[j]
+    (oii > 0 && ojj > 0) || continue
+    # Omega_ij = -h_i G^-1 h_j' (W^-1 is diagonal)
+    oij = -dot(Vector(Hs[i, :]), F \ Vector(Hs[j, :]))
+    c = abs(oij) / sqrt(oii * ojj)
+    c >= _SE_CRITICAL_PAIR_CORR || continue
+    push!(pairs, (i = i, j = j, rn = rn[i], correlation = c))
+    push!(used, i, j)
+  end
+  return pairs
 end
 
 """
@@ -4729,20 +4910,6 @@ _se_island_base(net::Net) = _island_net_base(net; unread = (:measurements, :line
 ## islands of the unchanged net (one copy of the net per loop, not per island)
 function _se_island_subnet(net::Net, row; base::Union{Nothing,Net} = nothing)
   inet = _prepare_island_net(net, row; base = base)
-  # _prepare_island_net promotes a reference only when detect_ac_islands
-  # found a regulating generator (the PF's slack must balance power). The
-  # estimator only needs an ANGLE PIN, so an island without any candidate
-  # (an unpowered stub) still gets one: its first bus. The pin must be
-  # prosumer-backed, because refreshBusTypesFromProsumers! (run by every
-  # detect_ac_islands call) re-derives node types and would wipe a bare
-  # type assignment. The reference prosumer carries no injection and the
-  # bus magnitude stays an ordinary state.
-  if !any(getNodeType(nd) == Slack for nd in inet.nodeVec)
-    refname = getCompName(inet.nodeVec[1].comp)
-    addProsumer!(net = inet, busName = refname, type = "EXTERNALNETWORKINJECTION", referencePri = refname, vm_pu = 1.0, va_deg = 0.0)
-    refreshBusTypesFromProsumers!(inet)
-    push!(inet.slackVec, 1)
-  end
   busmap = Dict{Int,Int}(old => new for (new, old) in enumerate(row.buses))
   branchmap = Dict{Int,Int}(old => new for (new, old) in enumerate(row.branches))
   busset = Set(row.buses)
@@ -4761,6 +4928,28 @@ function _se_island_subnet(net::Net, row; base::Union{Nothing,Net} = nothing)
     linkmap[k] = nl.linkIdx
   end
   inet.linkVec = links
+  # _prepare_island_net promotes a reference only when detect_ac_islands
+  # found a regulating generator (the PF's slack must balance power). The
+  # estimator only needs an ANGLE PIN, so an island without a Slack bus gets
+  # the bus _se_choose_reference picks on the island, as the global path
+  # does on the whole net (it reads the rebuilt linkVec, hence here); an
+  # island without an energized bus (an unpowered stub) gets its first bus.
+  # The pin must be prosumer-backed, because refreshBusTypesFromProsumers!
+  # (run by every detect_ac_islands call) re-derives node types and would
+  # wipe a bare type assignment. The reference prosumer carries no injection
+  # and the bus magnitude stays an ordinary state.
+  if !any(getNodeType(nd) == Slack for nd in inet.nodeVec)
+    ref = try
+      _se_choose_reference(inet)
+    catch e
+      e isa ErrorException || rethrow()
+      1
+    end
+    refname = getCompName(inet.nodeVec[ref].comp)
+    addProsumer!(net = inet, busName = refname, type = "EXTERNALNETWORKINJECTION", referencePri = refname, vm_pu = 1.0, va_deg = 0.0)
+    refreshBusTypesFromProsumers!(inet)
+    push!(inet.slackVec, ref)
+  end
   shuntpos = [k for (k, sh) in enumerate(net.shuntVec) if Int(sh.busIdx) in busset]
   return (inet = inet, busmap = busmap, branchmap = branchmap, linkmap = linkmap, shuntpos = shuntpos)
 end
@@ -4904,6 +5093,10 @@ function _runse_islands!(net::Net, measurements::Vector{Measurement}, cfg::State
   robustRows = NamedTuple[]
   anyShunt = false
   anyRobust = false
+  # replacement reports of the islands (SEResult.replacementReport)
+  replKept = NamedTuple[]
+  replFall = NamedTuple[]
+  anyRepl = false
   # tap estimates aggregate across islands: rows are remapped to parent-net
   # branch indices; the fixation J/dof sums are legitimate the same way the
   # island chi-squares add (independent runs)
@@ -5075,6 +5268,14 @@ function _runse_islands!(net::Net, measurements::Vector{Measurement}, cfg::State
         push!(robustRows, (measurement_index = r.measurement_index >= 1 ? keptIdx[r.measurement_index] : 0, id = r.id, stage = r.stage, t = r.t, sigma_factor = r.sigma_factor))
       end
     end
+    # the replacement report of the islands, indices into the whole set
+    if res.replacementReport !== nothing
+      anyRepl = true
+      for p in res.replacementReport.keptPairs
+        push!(replKept, merge(p, (measurement_index = p.measurement_index >= 1 ? keptIdx[p.measurement_index] : 0, partner_index = p.partner_index >= 1 ? keptIdx[p.partner_index] : 0)))
+      end
+      append!(replFall, res.replacementReport.fallbacks)
+    end
     if res.tapEstimates !== nothing
       anyTap = true
       for tr in res.tapEstimates
@@ -5214,7 +5415,7 @@ function _runse_islands!(net::Net, measurements::Vector{Measurement}, cfg::State
     unobsNames = String[string(names[Int(net.branchVec[j].fromBus)], " - ", names[Int(net.branchVec[j].toBus)]) for j in part.observable.unobservable_branches]
     obsResult = (label_of_bus = labelOf, estimated = est, relative_angle = relOf, unobservable_branches = part.observable.unobservable_branches, unobservable_branch_names = unobsNames, dropped_measurements = String[measurements[q].id for q in part.observable.dropped], removed_buses = part.observable.removed_buses, report = part.observable.report)
   end
-  return SEResult(mergedV, conv, iters, norm(residuals), residuals, Jsum, νsum, _j_within_3sigma_band(Jsum, νsum), nα == 1 ? αdeg : nothing, anyShunt ? shuntRows : nothing, anyRobust ? robustRows : nothing, islandsInfo, anyTap ? tapRows : nothing, anyTapFix ? (fixed = tapAllFixed, j_before = tapJBefore, dof_before = tapDofBefore, j_after = tapJAfter, dof_after = tapDofAfter, iterations_estimation = tapIteEst, iterations_fixation = tapIteFix, offgrid_residual = tapAnyOffgrid, k_removed = tapK, delta_j_notice = join(tapNotices, "; "), j_rise_exceeds_quantile = tapAnyExceeds, sequential = tapAnySequential, sequential_rounds = tapSeqRoundsSum, j_simultaneous = tapJSimSum, fallback_used = false, fallback_reason = :none, failure = tapFailure) : nothing, nothing, anyActiveObj ? (j = activeJsum, dof = activeνsum, suppressed = suppressedSum) : nothing, nothing, worstCond, anyZI ? ziRows : nothing, cfg.flatstart ? :flat : :stored, nothing, obsResult, nothing, residualIndex, sort!(unusedRows; by = u -> u.index), conv ? :converged : (anyStalled ? :stalled : :max_iterations))
+  return SEResult(mergedV, conv, iters, norm(residuals), residuals, Jsum, νsum, _j_within_3sigma_band(Jsum, νsum), nα == 1 ? αdeg : nothing, anyShunt ? shuntRows : nothing, anyRobust ? robustRows : nothing, islandsInfo, anyTap ? tapRows : nothing, anyTapFix ? (fixed = tapAllFixed, j_before = tapJBefore, dof_before = tapDofBefore, j_after = tapJAfter, dof_after = tapDofAfter, iterations_estimation = tapIteEst, iterations_fixation = tapIteFix, offgrid_residual = tapAnyOffgrid, k_removed = tapK, delta_j_notice = join(tapNotices, "; "), j_rise_exceeds_quantile = tapAnyExceeds, sequential = tapAnySequential, sequential_rounds = tapSeqRoundsSum, j_simultaneous = tapJSimSum, fallback_used = false, fallback_reason = :none, failure = tapFailure) : nothing, nothing, anyActiveObj ? (j = activeJsum, dof = activeνsum, suppressed = suppressedSum) : nothing, nothing, worstCond, anyZI ? ziRows : nothing, cfg.flatstart ? :flat : :stored, nothing, obsResult, nothing, residualIndex, sort!(unusedRows; by = u -> u.index), conv ? :converged : (anyStalled ? :stalled : :max_iterations), anyRepl ? (keptPairs = replKept, fallbacks = replFall) : nothing)
 end
 
 ## The stage-1 topology precheck of `_runse_configured!` (advisory): the
@@ -6949,16 +7150,22 @@ end
   # The rounds run as a callable so the re-solve with the taps frozen
   # again (below) gets them too. The closure reassigns replacementFrozenW
   # on purpose; every other name in it is local to it.
+  # what the rounds report (SEResult.replacementReport): the fully
+  # correlated pairs kept weighted in the last round, and a round whose
+  # re-solve did not converge
+  local replKeptPairs = NamedTuple[]
+  local replFallbacks = NamedTuple[]
   function _replacement_rounds!()
-    local Vr, hr, rr, supDiag, rnSup, wiiSup, supSet, worst, wRepl
+    local Vr, hr, rr, supDiag, rnSup, wiiSup, supSet, worst, wRepl, dw, pairs, saved
     (robustMode === :replacement && converged) || return
     local prevSet = Set{Int}()
-    for _ = 1:3
+    for rnd = 1:3
       Vr = _state_to_voltage(x, slackIdx, nbus)
       hr = _predict_measurements(activeMeas, net, Vr, Ybus; vaOffsetRad = _va_offset_from_state(x, withVaOffset, refRad), shuntB = shuntMap === nothing ? nothing : _shunt_b_override(x, shuntMap), tapOverlay = _tap_ov(x), linkCirc = _se_link_circ(x, net, withVaOffset))
       rr = z - hr
       _wrap_angle_residuals!(rr, activeMeas)
-      supDiag = _suppression_normalized_residuals(lastJacobian, rr, _constraint_diagnostic_weights(w, conIdx); minStates = cfg.takahashi_min_states)
+      dw = _constraint_diagnostic_weights(w, conIdx)
+      supDiag = _suppression_normalized_residuals(lastJacobian, rr, dw; minStates = cfg.takahashi_min_states)
       # No usable Omega (no Jacobian kept, or the diagnostics refused this
       # size): suppress NOTHING rather than fall back to the raw ratio the
       # task removed. A missed suppression is a weaker estimate; a wrong one
@@ -6978,6 +7185,17 @@ end
       # The elimination already reports this quantity as `localizable`; the
       # suppression now honours the same bound.
       supSet = Set{Int}(i for i in eachindex(activeMeas) if !_elimination_protected(activeMeas[i]) && abs(rnSup[i]) >= robustKsup && wiiSup[i] > _SE_SUPPRESSION_MIN_WII)
+      # a fully correlated pair stays fully weighted and is named: which of
+      # its two rows is wrong cannot be told, and suppressing both removes
+      # what the pair carries (_replacement_critical_pairs)
+      pairs = _replacement_critical_pairs(lastJacobian, dw, rnSup, wiiSup, supSet)
+      empty!(replKeptPairs)
+      for p in pairs
+        delete!(supSet, p.i)
+        delete!(supSet, p.j)
+        push!(replKeptPairs, (measurement_index = activeOrig[p.i], id = activeMeas[p.i].id, partner_index = activeOrig[p.j], partner_id = activeMeas[p.j].id, rn = p.rn, correlation = p.correlation))
+        @info "state estimation: $(activeMeas[p.i].id) and $(activeMeas[p.j].id) form a fully correlated pair (normalized residual $(round(abs(p.rn); digits = 2)), correlation $(round(p.correlation; digits = 5))): which one is wrong cannot be told, both stay fully weighted"
+      end
       # say how many rows this round takes out and how far the worst one is
       # past the limit: a suppression set that suddenly counts thousands is
       # a scale or observability problem, not bad data, and nothing else in
@@ -6992,9 +7210,28 @@ end
       for i in supSet
         wRepl[i] = inv(robustSupSigma * robustSupSigma)
       end
+      # the converged estimate of this round, put back when the re-solve
+      # with the new weights does not converge; without it the run would
+      # return the not converged state
+      saved = (x = copy(x), w = replacementFrozenW, ite = iteDone, conv = converged, stop = seStopReason, gain = lastGain, conJac = lastConJac, lambda = lastLambda, jac = lastJacobian, kkt = kktSingular, lin = linCap[])
       replacementFrozenW = wRepl
       _wls_solve!(false)
-      converged || break
+      if !converged
+        push!(replFallbacks, (round = rnd, reason = seStopReason, rows = length(supSet)))
+        @warn "state estimation: the re-solve of suppression round $(rnd) with $(length(supSet)) down-weighted row(s) did not converge ($(seStopReason)); the converged estimate before it is kept"
+        x = saved.x
+        replacementFrozenW = saved.w
+        iteDone = saved.ite
+        converged = saved.conv
+        seStopReason = saved.stop
+        lastGain = saved.gain
+        lastConJac = saved.conJac
+        lastLambda = saved.lambda
+        lastJacobian = saved.jac
+        kktSingular = saved.kkt
+        linCap[] = saved.lin
+        break
+      end
     end
     return
   end
@@ -7957,7 +8194,7 @@ end
   # unestimated island of the island-wise path; without merges the working
   # net is the caller's net
   Vout = prep.snet === onet ? VestModel : (V0 = buildVoltageVector(onet); ComplexF64[(s = get(prep.busmap, prep.reps[b], 0); s == 0 ? V0[b] : VestModel[s]) for b in eachindex(onet.nodeVec)])
-  return SEResult(Vout, converged, iteDone, norm(r), r, jval, ν, _j_within_3sigma_band(jval, ν), withVaOffset ? rad2deg(x[end]) : nothing, shuntEstimates, robustRows, nothing, tapEstimates, tapFixation, nothing, activeObjective, linkCircEst, conditioning, ziMultipliers, flatstart ? :flat : :stored, nothing, nothing, nothing, copy(activeOrig), sort!(unusedRows; by = u -> u.index), converged ? :converged : seStopReason)
+  return SEResult(Vout, converged, iteDone, norm(r), r, jval, ν, _j_within_3sigma_band(jval, ν), withVaOffset ? rad2deg(x[end]) : nothing, shuntEstimates, robustRows, nothing, tapEstimates, tapFixation, nothing, activeObjective, linkCircEst, conditioning, ziMultipliers, flatstart ? :flat : :stored, nothing, nothing, nothing, copy(activeOrig), sort!(unusedRows; by = u -> u.index), converged ? :converged : seStopReason, robustMode === :replacement ? (keptPairs = replKeptPairs, fallbacks = replFallbacks) : nothing)
 end
 
 # hysteresis of the Ia gate inside one solve (gate cycle guard):
