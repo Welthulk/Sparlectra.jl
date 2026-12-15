@@ -9,21 +9,25 @@
   <rect x="0" y="0" width="640" height="290" fill="#ffffff"/>
 
   <!-- side bases -->
-  <rect x="20" y="20" width="160" height="250" fill="#eef3f8"/>
-  <rect x="180" y="20" width="440" height="250" fill="#f7f4ec"/>
-  <text x="100" y="40" text-anchor="middle" fill="#5d6d7e" font-size="12">from-side base</text>
+  <rect x="20" y="20" width="112" height="250" fill="#eef3f8"/>
+  <rect x="132" y="20" width="488" height="250" fill="#f7f4ec"/>
+  <text x="76" y="40" text-anchor="middle" fill="#5d6d7e" font-size="12">from-side base</text>
   <text x="400" y="40" text-anchor="middle" fill="#5d6d7e" font-size="12">to-side base</text>
 
   <g stroke="#2c3e50" stroke-width="2" fill="none">
     <!-- upper conductor -->
-    <line x1="50" y1="80" x2="110" y2="80"/>
-    <line x1="166" y1="80" x2="270" y2="80"/>
+    <line x1="50" y1="80" x2="112" y2="80"/>
+    <line x1="152" y1="80" x2="270" y2="80"/>
     <line x1="370" y1="80" x2="560" y2="80"/>
     <!-- return conductor -->
-    <line x1="50" y1="230" x2="560" y2="230"/>
-    <!-- ideal transformer -->
-    <circle cx="128" cy="80" r="18"/>
-    <circle cx="148" cy="80" r="18"/>
+    <line x1="50" y1="230" x2="112" y2="230"/>
+    <line x1="152" y1="230" x2="560" y2="230"/>
+    <!-- ideal transformer as a two-port: primary winding across the from
+         terminals, secondary winding across the inner side, core between -->
+    <path d="M112,80 V107 a12,12 0 0 1 0,24 a12,12 0 0 1 0,24 a12,12 0 0 1 0,24 a12,12 0 0 1 0,24 V230"/>
+    <path d="M152,80 V107 a12,12 0 0 0 0,24 a12,12 0 0 0 0,24 a12,12 0 0 0 0,24 a12,12 0 0 0 0,24 V230"/>
+    <line x1="128" y1="102" x2="128" y2="208"/>
+    <line x1="136" y1="102" x2="136" y2="208"/>
     <!-- series admittance -->
     <rect x="270" y="66" width="100" height="28" fill="#ffffff"/>
     <!-- shunt arm at the from end, behind the transformer -->
@@ -62,8 +66,8 @@
     <text x="560" y="62" text-anchor="middle" font-weight="bold">to</text>
     <text x="38" y="160" text-anchor="end" font-style="italic">U<tspan font-size="10" dy="4">f</tspan></text>
     <text x="572" y="160" font-style="italic">U<tspan font-size="10" dy="4">t</tspan></text>
-    <text x="138" y="122" text-anchor="middle" font-style="italic">τ : 1</text>
-    <text x="138" y="140" text-anchor="middle" font-size="12">τ = |τ| e<tspan font-size="9" dy="-6">jφ</tspan></text>
+    <text x="132" y="68" text-anchor="middle" font-style="italic">τ : 1</text>
+    <text x="132" y="256" text-anchor="middle" font-size="12">τ = |τ| e<tspan font-size="9" dy="-6">jφ</tspan></text>
     <text x="320" y="56" text-anchor="middle" font-style="italic">y<tspan font-size="10" dy="4">s</tspan><tspan dy="-4" xml:space="preserve"> = 1 / (r + jx)</tspan></text>
     <text x="242" y="165" font-style="italic">y<tspan font-size="10" dy="4">0,f</tspan></text>
     <text x="482" y="165" font-style="italic">y<tspan font-size="10" dy="4">0,t</tspan></text>
