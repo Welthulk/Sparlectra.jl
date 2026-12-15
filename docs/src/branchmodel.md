@@ -73,15 +73,7 @@ $\varphi$, a combined regulator (German *Schrägregler*) both.
 
 ### Circuit diagram
 
-```
-                    y_s
-      x--┓┏---------###----------x
-         ||   |             |
-         ||   # y_0,f       # y_0,t
-         ||   |             |
-      x--┛┗----------------------x
-     from  tau = |tau| * exp(j * phi)       to
-```
+![Equivalent circuit of a branch: ideal transformer at the from terminal, then the pi section with the series admittance and the two shunt arms](assets/branch_pi_model.svg)
 
 ### Which side carries the tap
 
