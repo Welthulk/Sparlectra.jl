@@ -53,8 +53,8 @@ end
     TapBranchState
 
 One released transformer inside one SE (island) run: the snet branch
-index, its changer set (`_effective_tap_changers`), the start position `s0`
-of every changer (from the live branch, `_tap_s_from_branch`), the position
+index, its changer set (`effective_tap_changers`), the start position `s0`
+of every changer (from the live branch, `tap_s_from_branch`), the position
 `spos` a changer without a state column sits at (`s0` in the estimation,
 the fixed step in the fixation run), which changers the release selects
 (`released`), the state column per changer (`cols`, 0 = no state), the
@@ -138,8 +138,8 @@ function _build_tap_state_map(net::Net, col0::Int, impedance::Symbol)
   nochanger = Int[]
   c = col0
   for (k, br) in enumerate(net.branchVec)
-    (br isa Branch && br.tap_est_mode !== :none && _branch_terminal_state(br) == :closed) || continue
-    set = _effective_tap_changers(br)
+    (br isa Branch && br.tap_est_mode !== :none && branch_terminal_state(br) == :closed) || continue
+    set = effective_tap_changers(br)
     set === nothing && continue
     # the set as this run takes its impedance (a typed set without the
     # analytic flag under off)
@@ -152,7 +152,7 @@ function _build_tap_state_map(net::Net, col0::Int, impedance::Symbol)
     end
     frozen = fill(:none, n)
     notes = fill(:none, n)
-    s0 = _tap_s_from_branch(set, br)
+    s0 = tap_s_from_branch(set, br)
     mismatch = s0 === nothing
     mismatch && (s0 = Float64[ch.step - ch.neutral for ch in set.changers])
     tsi = br.tap_step_impedance
@@ -271,7 +271,7 @@ _tap_z_at(ts::TapBranchState, F::NTuple{4,Float64})::NTuple{6,Float64} = (ts.z0[
 ## exact stamp of one transformer at the positions s
 function _tap_stamp_exact!(ts::TapBranchState, s::Vector{Float64})
   sb = ts.scratch
-  R, Phi = _tap_set_ratio_shift(ts.set, s)
+  R, Phi = tap_set_ratio_shift(ts.set, s)
   sb.tap_ratio = R
   sb.phase_shift_deg = Phi
   ts.impedance && _tap_scratch_impedance!(sb, _tap_z_at(ts, _tap_impedance_factors(ts.set, s; s0 = ts.s0, tsi = ts.tsi)))
@@ -309,7 +309,7 @@ function _tap_overlay_tangent(x::Vector{Float64}, xbase::Vector{Float64}, map::T
       sb = _tap_stamp_exact!(ts, s)
     else
       sb = ts.scratch
-      R, Phi = _tap_set_ratio_shift(ts.set, sbar)
+      R, Phi = tap_set_ratio_shift(ts.set, sbar)
       t = R * cis(deg2rad(Phi))
       Fb = ts.impedance ? _tap_impedance_factors(ts.set, sbar; s0 = ts.s0, tsi = ts.tsi) : (1.0, 1.0, 1.0, 1.0)
       z = _tap_z_at(ts, Fb)
@@ -397,7 +397,7 @@ function _tap_cut_component(net::Net, k::Int)::Union{Nothing,Set{Int}}
   adj = [Int[] for _ in 1:n]
   for (i, b) in enumerate(net.branchVec)
     i == k && continue
-    _branch_terminal_state(b) == :closed || continue
+    branch_terminal_state(b) == :closed || continue
     push!(adj[Int(b.fromBus)], Int(b.toBus))
     push!(adj[Int(b.toBus)], Int(b.fromBus))
   end
@@ -667,7 +667,7 @@ function _tap_angle_classes(net::Net, skip::AbstractSet{Int}, activeMeas::Vector
   unite(a, b) = (ra = root(a); rb = root(b); ra != rb && (parent[ra] = rb); nothing)
   for (i, b) in enumerate(net.branchVec)
     i in skip && continue
-    _branch_terminal_state(b) == :closed || continue
+    branch_terminal_state(b) == :closed || continue
     unite(Int(b.fromBus), Int(b.toBus))
   end
   for l in net.linkVec
@@ -1271,7 +1271,7 @@ function _machine_sides(net::Net, ks)::Dict{Int,Int}
   root = _link_clusters(net)
   deg = zeros(Int, length(net.nodeVec))
   for b in net.branchVec
-    _branch_terminal_state(b) == :closed || continue
+    branch_terminal_state(b) == :closed || continue
     deg[root[Int(b.fromBus)]] += 1
     deg[root[Int(b.toBus)]] += 1
   end
@@ -1279,7 +1279,7 @@ function _machine_sides(net::Net, ks)::Dict{Int,Int}
   out = Dict{Int,Int}()
   for k in ks
     br = net.branchVec[k]
-    own = _branch_terminal_state(br) == :closed ? 1 : 0
+    own = branch_terminal_state(br) == :closed ? 1 : 0
     for side in (Int(br.fromBus), Int(br.toBus))
       if deg[root[side]] - own == 0 && root[side] in gens
         out[k] = side
@@ -1477,7 +1477,7 @@ const _TAP_TARGET_REASONS = (_TAP_RANK_REASONS..., :fallback_not_converged, :fal
 ## column stays empty. Excluded and machine transformers are not touched.
 function _tap_target_rows(rows::Vector{NamedTuple}, net::Net)::Vector{NamedTuple}
   any(r -> r.regulator > 0 && r.status === :not_estimated && r.reason in _TAP_TARGET_REASONS, rows) || return rows
-  ctrls = PowerTransformerControl[c for c in _tap_controllers(net) if c.enabled]
+  ctrls = PowerTransformerControl[c for c in tap_controllers(net) if c.enabled]
   isempty(ctrls) && return rows
   V = ComplexF64[something(nd._vm_pu, 1.0) * cis(deg2rad(something(nd._va_deg, 0.0))) for nd in net.nodeVec]
   out = NamedTuple[]
@@ -1519,7 +1519,7 @@ end
 ## result is the nearest physical step (`_tap_fixed_position`).
 function _tap_step_from_target(net::Net, k::Int, c::Int, ctrls::Vector{PowerTransformerControl}, V::Vector{ComplexF64})::Union{Nothing,Float64}
   br = net.branchVec[k]
-  set = _effective_tap_changers(br)
+  set = effective_tap_changers(br)
   (set === nothing || !(1 <= c <= length(set.changers))) && return nothing
   ch = set.changers[c]
   # the controller is chosen per role: a transformer may carry a ratio
@@ -1537,7 +1537,7 @@ function _tap_step_from_target(net::Net, k::Int, c::Int, ctrls::Vector{PowerTran
   end
   ci === nothing && return nothing
   ctrl = ctrls[ci]
-  s0 = _tap_s_from_branch(set, br)
+  s0 = tap_s_from_branch(set, br)
   s0 === nothing && return nothing
   f = Int(br.fromBus)
   t = Int(br.toBus)
@@ -1546,7 +1546,7 @@ function _tap_step_from_target(net::Net, k::Int, c::Int, ctrls::Vector{PowerTran
   function yAt(s::Float64)
     sx = copy(s0)
     sx[c] = s
-    R, Phi = _tap_set_ratio_shift(set, sx)
+    R, Phi = tap_set_ratio_shift(set, sx)
     scratch.tap_ratio = R
     scratch.phase_shift_deg = Phi
     return calcAdmittance(scratch, br.comp.cVN, net.baseMVA)
@@ -1670,11 +1670,11 @@ function _machine_tap_back_calc(net::Net, k::Int, vm::AbstractVector{Float64}, v
   br = net.branchVec[k]
   m = _machine_side(net, k)
   m != 0 || error("calcMachineTrafoTapFromSE: branch $(k) is not a machine (generator step-up) transformer")
-  set = _effective_tap_changers(br)
+  set = effective_tap_changers(br)
   cr = set === nothing ? nothing : findfirst(ch -> ch.role === :ratio, set.changers)
   cr === nothing && error("calcMachineTrafoTapFromSE: branch $(k) has no ratio tap changer")
   ch = set.changers[cr]
-  s0 = _tap_s_from_branch(set, br)
+  s0 = tap_s_from_branch(set, br)
   s0 === nothing && (s0 = Float64[c.step - c.neutral for c in set.changers])
   f = Int(br.fromBus)
   t = Int(br.toBus)
@@ -1696,7 +1696,7 @@ function _machine_tap_back_calc(net::Net, k::Int, vm::AbstractVector{Float64}, v
   spred = function (s::Float64, θ::Float64)
     sx = copy(s0)
     sx[cr] = s
-    R, Phi = _tap_set_ratio_shift(set, sx)
+    R, Phi = tap_set_ratio_shift(set, sx)
     scratch.tap_ratio = R
     scratch.phase_shift_deg = Phi
     y11, y12, y21, y22 = calcAdmittance(scratch, br.comp.cVN, net.baseMVA)
@@ -1761,7 +1761,7 @@ function _machine_tap_back_calc(net::Net, k::Int, vm::AbstractVector{Float64}, v
   isfinite(best) || error("calcMachineTrafoTapFromSE: no machine angle satisfies the active-power schedule across the transformer; check p_mw/v_machine_pu against the SE state")
   sx = copy(s0)
   sx[cr] = s
-  R, Phi = _tap_set_ratio_shift(set, sx)
+  R, Phi = tap_set_ratio_shift(set, sx)
   return (branch = k, name = getCompName(br.comp), machine_bus = m, network_bus = netBus, regulator = cr, s_est = s, electrical_step = ch.neutral + s, fixed_step = round(Int, ch.neutral + _tap_fixed_position(ch, s)), ratio_est = R, angle_est_deg = Phi, q_residual_mvar = qres(s) * net.baseMVA, v_machine_pu = vset, converged_se = converged)
 end
 
@@ -1995,9 +1995,13 @@ end
 ## shows them in s_est, du_est and sigma_s, its fixed step stays the
 ## transferred one. ratio_est and angle_est_deg of every row stay at the
 ## steps the state was solved with, so a partner row is not shifted by it.
-function _tap_regulator_rows(ts::TapBranchState, br::Branch, ob::Int, mrid::AbstractString, s_est::Vector{Float64}, s_fix::Vector{Float64}, oor::AbstractVector{Bool}, fixed::Bool, converged::Bool; sigma_s::AbstractVector = fill(nothing, length(ts.cols)), voltage_hint::AbstractString = "", extra_notice::AbstractVector{<:AbstractString} = fill("", length(ts.cols)), weak::AbstractVector = fill(nothing, length(ts.cols)))::Vector{NamedTuple}
+## `knot` holds per changer the knot check of a table tap held on a
+## support point of its impedance table (`_tap_knot_record!`: step,
+## minimum, dj_down, dj_up; `nothing` = not held): field knot_check
+## `:minimum` or `:not_confirmed` and its notice (`_tap_knot_text`).
+function _tap_regulator_rows(ts::TapBranchState, br::Branch, ob::Int, mrid::AbstractString, s_est::Vector{Float64}, s_fix::Vector{Float64}, oor::AbstractVector{Bool}, fixed::Bool, converged::Bool; sigma_s::AbstractVector = fill(nothing, length(ts.cols)), voltage_hint::AbstractString = "", extra_notice::AbstractVector{<:AbstractString} = fill("", length(ts.cols)), weak::AbstractVector = fill(nothing, length(ts.cols)), knot::AbstractVector = fill(nothing, length(ts.cols)))::Vector{NamedTuple}
   rows = NamedTuple[]
-  R, Phi = _tap_set_ratio_shift(ts.set, s_est)
+  R, Phi = tap_set_ratio_shift(ts.set, s_est)
   isWeak = [ts.frozen[c] === :weak_at_estimate && weak[c] !== nothing for c in eachindex(ts.cols)]
   # the value a row shows in s_est: the weak re-estimate replaces only its
   # own entry, after the composite R, Phi above
@@ -2026,6 +2030,10 @@ function _tap_regulator_rows(ts::TapBranchState, br::Branch, ob::Int, mrid::Abst
     # an estimated changer whose partner on the same transformer is not
     # determinable or not taken over (out_of_range): its value holds for the
     # partner's transferred step only
+    # a table tap that ended on a kink of its impedance table: whether J
+    # rises in both directions there (_tap_knot_check)
+    kn = estimated ? knot[c] : nothing
+    knotCheck = kn === nothing ? :none : kn.minimum ? :minimum : :not_confirmed
     partner = estimated ? join([_tap_partner_text(ts, k) for k in eachindex(ts.set.changers) if k != c && ts.released[k] && (ts.frozen[k] in _TAP_RANK_REASONS || ts.frozen[k] === :out_of_range)], "; ") : ""
     push!(rows, (
       branch = ob,
@@ -2070,7 +2078,10 @@ function _tap_regulator_rows(ts::TapBranchState, br::Branch, ob::Int, mrid::Abst
       # the import carried no step, step_model is the middle position;
       # every later rewrite of the notice keeps the text (_tap_assumed_notice)
       step_assumed = ch.step_assumed,
-      notice = join(filter(!isempty, [ch.step_assumed ? _tap_notice_text(:step_assumed) : "", oorText, _tap_freeze_text(ts, c), _tap_regulator_notice(relative ? :none : ts.notes[c], vertex, guard), relative ? _tap_relative_text(ts.rel_ref[c]) : "", (estimated && ts.weak[c] > 0.0) ? _tap_weak_text(ts.weak[c]) : "", ts.frozen[c] in _TAP_RANK_REASONS ? String(voltage_hint) : "", partner, String(extra_notice[c])]), "; "),
+      # :minimum or :not_confirmed for an estimate held on a kink of the
+      # impedance table (_tap_knot_check), else :none
+      knot_check = knotCheck,
+      notice = join(filter(!isempty, [ch.step_assumed ? _tap_notice_text(:step_assumed) : "", oorText, kn === nothing ? "" : _tap_knot_text(ch, kn), _tap_freeze_text(ts, c), _tap_regulator_notice(relative ? :none : ts.notes[c], vertex, guard), relative ? _tap_relative_text(ts.rel_ref[c]) : "", (estimated && ts.weak[c] > 0.0) ? _tap_weak_text(ts.weak[c]) : "", ts.frozen[c] in _TAP_RANK_REASONS ? String(voltage_hint) : "", partner, String(extra_notice[c])]), "; "),
     ))
   end
   return rows
@@ -2107,7 +2118,7 @@ end
 ## the report row of a released transformer without a changer of the
 ## released role (regulator 0)
 function _tap_no_changer_row(br::Branch, ob::Int, mrid::AbstractString)::NamedTuple
-  return (branch = ob, regulator = 0, name = getCompName(br.comp), changer = "", mrid = String(mrid), changer_mrid = "", kind = :none, role = :none, side = :none, mode = br.tap_est_mode, alpha_deg = nothing, du = nothing, neutral_step = 0, s_est = 0.0, du_est = nothing, ratio_est = br.tap_ratio, angle_est_deg = br.phase_shift_deg, s_fixed = 0.0, step_model = 0.0, step_fixed = 0.0, deviation_steps = 0.0, sigma_s = nothing, round_distance_sigma = nothing, step_from_target = nothing, out_of_range = false, fixed = false, reactance_source = :nominal, status = :not_estimated, reason = :no_changer, note = :none, step_assumed = false, notice = _tap_notice_text(:no_changer))
+  return (branch = ob, regulator = 0, name = getCompName(br.comp), changer = "", mrid = String(mrid), changer_mrid = "", kind = :none, role = :none, side = :none, mode = br.tap_est_mode, alpha_deg = nothing, du = nothing, neutral_step = 0, s_est = 0.0, du_est = nothing, ratio_est = br.tap_ratio, angle_est_deg = br.phase_shift_deg, s_fixed = 0.0, step_model = 0.0, step_fixed = 0.0, deviation_steps = 0.0, sigma_s = nothing, round_distance_sigma = nothing, step_from_target = nothing, out_of_range = false, fixed = false, reactance_source = :nominal, status = :not_estimated, reason = :no_changer, note = :none, step_assumed = false, knot_check = :none, notice = _tap_notice_text(:no_changer))
 end
 
 # the vertex share of a phase regulator at its estimate: |Re(f'/f)| /
@@ -2147,12 +2158,22 @@ const _TAP_NOTICE_TEXTS = Dict{Symbol,String}(
   :sign_from_start => "only the magnitude effect pins this regulator, the sign of its step comes from the start position",
   :vertex => "only the magnitude effect pins this regulator, its step is not reliable",
   :reimport_guard => "a re-import would ignore this changer at this step (its factor leaves 0.5 to 2)",
+  # knot check of a table tap held on a kink of its impedance table
+  # (_tap_knot_check, row field knot_check), the step and the J changes
+  # follow in _tap_knot_text
+  :knot_minimum => "held on a kink of its impedance table, J rises in both directions there (a minimum)",
+  :knot_not_confirmed => "held on a kink of its impedance table, not confirmed as a minimum: J falls in at least one direction there",
   # appended by runse! after the topology precheck, no reason and no note
   :mesh_without_p_measurement => "lies in a mesh without P measurement: the step may not be unique",
 )
 
 ## notice text of a freeze reason or note
 _tap_notice_text(key::Symbol)::String = get(_TAP_NOTICE_TEXTS, key, "")
+
+## notice of the knot check `kn` (step in s, minimum, dj_down, dj_up) of
+## changer `ch`: the text of :knot_minimum or :knot_not_confirmed with the
+## step and the change of J for a move of a tenth of a step down and up
+_tap_knot_text(ch::SETapChanger, kn)::String = string(_tap_notice_text(kn.minimum ? :knot_minimum : :knot_not_confirmed), ", step ", _tap_notice_step(ch.neutral + kn.step), ", J change ", @sprintf("%.3g", kn.dj_down), " down and ", @sprintf("%.3g", kn.dj_up), " up")
 
 # `text` as the new notice of row `r`, after the step-assumed text when the
 # import carried no step for the changer of the row (field step_assumed)
@@ -2310,7 +2331,7 @@ function _tap_apply_position!(br::Branch, set::SETapChangerSet, s_new::Vector{Fl
     impedance === :off && (br.r_pu = r_run)
     return br
   end
-  R, Phi = _tap_set_ratio_shift(set, s_new)
+  R, Phi = tap_set_ratio_shift(set, s_new)
   br.tap_ratio = R
   br.phase_shift_deg = Phi
   # the same for a set of the branch fields: its ratio changer is the
@@ -2358,9 +2379,9 @@ function _tap_stamp_end_steps!(net::Net, result, impedance::Symbol)
   for b in unique(tr.branch for tr in result.tapEstimates)
     (1 <= b <= length(net.branchVec)) || continue
     br = net.branchVec[b]
-    set = _effective_tap_changers(br)
+    set = effective_tap_changers(br)
     set === nothing && continue
-    sstart = _tap_s_from_branch(set, br)
+    sstart = tap_s_from_branch(set, br)
     sstart === nothing && continue
     s_w = copy(sstart)
     cont = false
@@ -2487,7 +2508,7 @@ function setTapEstimation!(net::Net; trafo, mode::Symbol = :ratio, alpha_deg::Un
     return (branch = k, mode = :none, alpha_deg = nothing, s0 = Float64[])
   end
   mode in (:ratio, :pst, :both) || throw(ArgumentError("setTapEstimation!: mode must be :ratio, :pst, or :both (got :$(mode))"))
-  set = _effective_tap_changers(br)
+  set = effective_tap_changers(br)
   (set === nothing || isempty(set.changers)) && throw(ArgumentError("setTapEstimation!: branch $(k) carries no tap changer data"))
   hasR = any(ch -> ch.role === :ratio, set.changers)
   hasP = any(ch -> ch.role === :phase, set.changers)
@@ -2503,6 +2524,6 @@ function setTapEstimation!(net::Net; trafo, mode::Symbol = :ratio, alpha_deg::Un
     end
   end
   br.tap_est_mode = mode
-  s0 = _tap_s_from_branch(set, br)
+  s0 = tap_s_from_branch(set, br)
   return (branch = k, mode = mode, alpha_deg = isempty(asym) ? nothing : set.changers[asym[1]].alpha_deg, s0 = s0 === nothing ? nothing : s0[sel])
 end

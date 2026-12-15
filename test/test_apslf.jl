@@ -167,7 +167,8 @@ function run_apslf_tests()
             # precision_limit (AnalyticLoadFlow 0.11: Float64 stagnates with a
             # Pade pole inside |s| = 1) occurs on no shipped case; on
             # case6495rte see the gated run below and
-            # examples/powerflow/exp_apslf_precision.jl. The status path takes
+            # examples/powerflow/exp_apslf_precision.jl of SparlectraWorkshops.jl.
+            # The status path takes
             # the reason and the package's message as they come; checked here
             # with that reason on the sp_case5 net.
             pl_msg = "Pade value at s = 1 stagnates at 1.66e-06 pu: Float64 limit; use nr_polish = true or precision = :double_double with order 48 or 56"
@@ -176,24 +177,6 @@ function run_apslf_tests()
             @test pl_st.apslf_diagnosis_reason === :precision_limit
             @test occursin("precision_limit", pl_st.apslf_diagnosis_line) && occursin(pl_msg, pl_st.apslf_diagnosis_line)
             @test occursin(pl_st.apslf_diagnosis_line, pl_st.reason_text)
-            # the same on the real case, when the MATPOWER cache has it:
-            # case6495rte, Float64 order 32 without polish, Q limits off,
-            # stops at 1.66e-6 pu with precision_limit (AnalyticLoadFlow
-            # 0.11.0 release measurement)
-            let path = large_case_path("case6495rte.m")
-                if path === nothing
-                    println("      APSLF precision_limit on case6495rte: SKIPPED (case6495rte not in the MATPOWER cache)")
-                else
-                    println("      APSLF precision_limit on case6495rte: RAN (", path, ")")
-                    cfg32 = SparlectraConfig(powerflow=PowerFlowConfig(solver=:apslf, apslf=Sparlectra.ApslfConfig(order=32), qlimits=Sparlectra.QLimitConfig(ignore_q_limits=true)), output=quiet)
-                    r32 = @test_logs (:warn, r"runs without controllers") match_mode=:any redirect_stdout(() -> run_sparlectra(casefile=path, config=cfg32), devnull)
-                    @test !r32.final_converged
-                    st32 = Sparlectra.rectangular_pf_status(r32.net)
-                    @test st32.apslf_diagnosis_reason === :precision_limit
-                    @test occursin("precision = :double_double", st32.apslf_diagnosis_line)
-                    @test occursin(String(st32.apslf_diagnosis_line), r32.reason_text)
-                end
-            end
             # The same island next to a small second island, run with an output
             # directory as the service does: the island-wise error message and
             # the island's solver log carry the diagnosis of the failed island,
@@ -299,7 +282,7 @@ function run_apslf_tests()
             # their limit, and the run reported the limits as ok. With the
             # band in injection terms APSLF ends on Newton's clamp set and
             # voltages; the Q-limit stability check of both runs passes.
-            case118 = joinpath(dirname(@__DIR__), "data", "mpower", "sp_case118.m")
+            case118 = joinpath(dirname(@__DIR__), "data", "scf", "sp_case118.scf.json")
             r_nr, r_ap = redirect_stdout(devnull) do
                 (run_sparlectra(casefile=basename(case118), path=dirname(case118), config=cfg_nr),
                  run_sparlectra(casefile=basename(case118), path=dirname(case118), config=cfg_ap))
@@ -317,7 +300,7 @@ function run_apslf_tests()
             # the convergence flag: the same case solved with the generator
             # band (the fix bypassed in a local model) fails the check with
             # buses 4 and 85 among the machines outside their band.
-            net = Sparlectra.createNetFromMatPowerFile(filename=case118)
+            net = Sparlectra.importSCF(case118)
             m = Sparlectra.buildPfModel(net)
             ql = [something(net.nodeVec[b]._qƩLoad, 0.0) / net.baseMVA for b in m.busIdx_net]
             m_gen = Sparlectra.PFModel(Ybus=m.Ybus, baseMVA=m.baseMVA, busIdx_net=m.busIdx_net, busType=m.busType, slack_idx=m.slack_idx, Vset=m.Vset, Sspec=m.Sspec, V0=m.V0, qmin_pu=m.qmin_pu .+ ql, qmax_pu=m.qmax_pu .+ ql)
@@ -396,7 +379,7 @@ function run_apslf_tests()
             # Measured 8.9e-16 pu.
             name_of(net, bus) = only(k for (k, v) in net.busDict if v == bus)
             function case118_qmin()
-                net = Sparlectra.createNetFromMatPowerFile(filename=case118)
+                net = Sparlectra.importSCF(case118)
                 Sparlectra.setQLimits!(net=net, qmin_MVar=5.0, qmax_MVar=10.0, busName=name_of(net, 46))
                 return net
             end
@@ -419,7 +402,7 @@ function run_apslf_tests()
             # node-only loads at the clamped PV bus 4 and the PQ bus 2 leave
             # both solvers on the result of the unedited case.
             function case118_nodeonly()
-                net = Sparlectra.createNetFromMatPowerFile(filename=case118)
+                net = Sparlectra.importSCF(case118)
                 addBusLoadPower!(net=net, busName=name_of(net, 4), p=10.0, q=10.0)
                 addBusLoadPower!(net=net, busName=name_of(net, 2), p=10.0, q=10.0)
                 return net

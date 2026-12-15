@@ -9,7 +9,7 @@ and builds the typed `SparlectraConfig` every module reads.
 | Item | Path / mechanism | Role |
 |---|---|---|
 | Packaged defaults | `src/config/configuration.yaml.example` | Baseline for every key, commented. |
-| User override | `examples/configuration.yaml` | Local override (default user path). |
+| User override | `config/configuration.yaml` in the folder of the active Julia project (`user_config_path()`) | Local override, only read. Without an active project no user file is read and a notice says so; the package folder is never used in its place. In a checkout started with `--project=.` it is the untracked `config/configuration.yaml` of the checkout. |
 | Explicit path | `load_sparlectra_config("/path/to/file.yaml")` | Replaces the default user path for that call. |
 | Environment variable | `SPARLECTRA_CONFIGURATION_YAML` via `configuration_path_from_inputs(...)` | Path selection in scripts and examples. |
 
@@ -20,7 +20,7 @@ A later level wins:
 | Level | Source | Notes |
 |---|---|---|
 | 1 | `src/config/configuration.yaml.example` | packaged defaults |
-| 2 | user YAML: `examples/configuration.yaml` or an explicit `user_path` | |
+| 2 | user YAML: `config/configuration.yaml` of the active project or an explicit `user_path` | |
 | 3 | case configuration file next to the case | `<stem>.config.yaml` for an SCF case, else `<file name>.config.yaml` (`case118.m.config.yaml`), so a MATPOWER case and its SCF export keep separate files |
 | 4 | Web UI form and runtime values of a service or Web UI run | |
 | 5 | programmatic overrides | `cli_overrides`, then `overrides` (the API's `config_overrides`) |

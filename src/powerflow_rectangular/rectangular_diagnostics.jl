@@ -185,12 +185,6 @@ function _rectangular_mismatch_rows(Ybus, V::Vector{ComplexF64}, S::Vector{Compl
   return (top = top, worst = worst)
 end
 
-# Branch component objects are generic ("BranchC" with cTyp Branch); the
-# element kind survives only in the component-name marker (B_2WT_/B_3WT_ are
-# transformer windings, B_ACL_ lines). MATPOWER imports carry no marker:
-# there an off-nominal ratio or a tap flag is the transformer signature.
-_is_transformer_branch(br)::Bool = occursin("_2WT_", br.comp.cName) || occursin("_3WT_", br.comp.cName) || br.has_ratio_tap || br.has_phase_tap || !(br.ratio == 0.0 || br.ratio == 1.0)
-
 """
     _capture_initial_residual_rows!(profile, Ybus, V0, S, bus_types, Vset, slack_idx, net)
 
@@ -212,6 +206,7 @@ function _capture_initial_residual_rows!(profile::AbstractDict, Ybus, V0::Vector
   n_trafo = zeros(Int, n)
   for br in net.branchVec
     br.status == 0 && continue
+    # the one transformer test of the package (src/contingency_support.jl)
     _is_transformer_branch(br) || continue
     Int(br.fromBus) in eachindex(n_trafo) && (n_trafo[Int(br.fromBus)] += 1)
     Int(br.toBus) in eachindex(n_trafo) && (n_trafo[Int(br.toBus)] += 1)

@@ -1,5 +1,7 @@
 # Links (Bus Couplers / Sectionalizers)
 
+Symbols and units follow the [Notation](notation.md) page.
+
 ## Concept
 
 A link is an impedance-less connection between two buses: a busbar coupler,

@@ -1,5 +1,13 @@
 # N-1 Contingency Analysis
 
+Symbols and units follow the [Notation](notation.md) page.
+
+!!! note "Provisional submodule Sparlectra.Batch"
+    N-1, the correlated events, the scenario engine and the injection and process batch live in the submodule `Sparlectra.Batch` since 2.0.0: load it
+    with `using Sparlectra.Batch` after `using Sparlectra`. The submodule is
+    provisional: in 2.1.0 it becomes the package SparlectraBatch.jl, loaded
+    with `using SparlectraBatch`; the names stay the same.
+
 The contingency batch API evaluates outages or scenarios on a solved base
 case: which line, transformer or generator outage, which group of elements
 that trip together, or which patch scenario violates voltage limits,
@@ -23,10 +31,10 @@ writeContingencyResultsCSV("n1.csv", results)
 
 Start Julia with `julia --threads=auto` to use all cores; one thread runs
 serially with identical results. Screening is off by default. The
-runnable showcase is `examples/others/exp_contingency_n1.jl` (the shipped
+runnable showcase is [`examples/others/exp_contingency_n1.jl`](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/examples/others/exp_contingency_n1.jl) (the shipped
 `sp_case1354.m`, all branches, serial and parallel); its base case already
 carries overloads, so it shows throughput, not N-1 evaluation on an
-operated grid. `examples/others/exp_contingency_events.jl` runs correlated
+operated grid. [`examples/others/exp_contingency_events.jl`](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/examples/others/exp_contingency_events.jl) runs correlated
 events and N-2 pairs on the shipped SCF cases.
 
 ## Execution model
@@ -47,10 +55,24 @@ outage takes the branch's own charging arms with it
 ([Branch model](branchmodel.md)) and a bus shunt part a MATPOWER reimport
 recorded for the branch (`mpc.sparlectra.branch_shunts`).
 
-Every case starts from the solved base operating point. A base case that
-does not converge is retried through the solver rescue ladder (`runpf!`
-with `rescue = true`) before the batch falls back to flat starts with one
-warning: fix the base case first. Per case, `contingency.rescue_ladder`
+The batch first solves the base case on a template copy of the net. Three
+outcomes decide where the cases start:
+
+1. The base case converges: the template holds the solved base operating
+   point, and every case starts from these voltages (stage `:warm`).
+2. The base case does not converge: it is retried with the strategies of
+   the solver rescue ladder (those of `runpf!` with `rescue = true`:
+   alternate start, damping, settled Q limits, DC seed), each on a fresh
+   copy and on the same keywords as the base solve. The first strategy
+   that converges supplies the template, and the cases start from its
+   solution as in case 1.
+3. No rescue strategy converges either: the template is the unsolved net
+   with `flatstart = true`, the batch writes one warning, and the stage
+   `:warm` of every case is then a flat start. The warm active set is not
+   carried over. The results of such a batch rest on a base case without a
+   solution; correct the base case before reading them.
+
+Per case, `contingency.rescue_ladder`
 (an ordered subset of `(:warm, :apslf, :dc, :flat)`, default `[:warm]`)
 runs one bounded `runpf!` per stage until one converges; the winning
 stage is reported as `start_used`. All stages share `maxIte` and forward
@@ -71,10 +93,18 @@ cannot be resolved comes back as a [`ContingencyResult`](@ref) with
 `converged = false` and an `error` line; `island_count` reports the
 post-outage island count either way.
 
-- A load-only island has no regulation and no angle reference:
-  `error = "islanded: load-only, X MW load disconnected"`. An island
-  whose generation is static compensation alone reports
-  `"islanded without reference: ... generation stranded"`.
+- An island without a reference, without a voltage-controlled unit and
+  without a generating unit that `auto_slack` may promote is not solved.
+  When it carries scheduled active generation (possible only with
+  `auto_slack = false`), the row reads
+  `"islanded without reference: X MW load, Y MW generation stranded (no voltage-controlled source)"`.
+  Otherwise it reads `"islanded: load-only, X MW load disconnected"`; a
+  static var compensator delivers no active power and is never promoted,
+  so an island with static compensation only and no voltage control is
+  reported this way. A static var compensator that controls the voltage
+  of its bus can become the angle reference of an island whose only
+  voltage-controlled unit it is
+  ([Slack and External Grid Sources](slack_vs_source.md)).
 - An island that keeps a generating unit takes its own reference, the bus
   of its best voltage-controlled unit, otherwise of its best generating
   unit, in the order every reference choice uses
@@ -83,10 +113,14 @@ post-outage island count either way.
   entries, the service and the Web UI solve with `auto_slack` (the
   default); `auto_slack = false` ends a case that lost the whole-network
   reference on the missing reference.
-- The outage of a radial branch cuts off its far bus: the rest solves
-  (`converged = true`), the result carries
-  `error = "islanded: bus B cut off, X MW load disconnected, ..."` with
-  `shed_load_mw`, and the case counts as islanded. Buses joined by closed
+- The outage of a radial branch cuts off its far bus. The result keeps
+  four statements apart: `converged = true` says that the remaining
+  network with a reference solved; the `error` line
+  `"islanded: bus B cut off, X MW load disconnected, ..."` names the area
+  cut off; `shed_load_mw` is the load no longer supplied; `island_count`
+  is the number of electrical islands after the outage. The case counts
+  as islanded. `converged = true` is no statement about supply: a case
+  can converge and still leave load unsupplied. Buses joined by closed
   links count as one node, as in the power flow: a bus that hangs on B
   through a closed link alone is cut off with B, and in service as long
   as B is.
@@ -148,6 +182,14 @@ that needs more steps ends as not converged instead of iterating on.
 
 ## [Screening](@id contingency_screening)
 
+Screening is an approximation. One linearized Newton step from the base
+case is not a full AC power flow, and it can miss effects that change the
+operating point beyond the first step: PV/PQ switching, reactive limits
+being reached, large voltage changes, nonlinear behaviour at high
+loading, and a change in the distribution of the slack. The exclusions
+below catch some of these cases; the procedure gives no general
+guarantee of detecting every critical state.
+
 With `screening_mode = :flag` (keyword on `runContingencies!` and
 `runScenarios!`, or `contingency.screening.mode` for the service and the
 Web UI) every non-islanding single outage is first estimated with one
@@ -179,8 +221,10 @@ last-participant outages.
     while the full solve dropped it to 0.87 pu, the bus having fallen to
     PQ; hence regulating generation at the outaged bus always gets the
     full solve. The 0.005 pu trust gate is the widest value of a
-    calibration over five networks and 1478 N-1 cases (margin 10, zero
-    false negatives).
+    calibration over five test networks and 1478 N-1 cases (margin 10) in
+    which the screening produced no false negative. That is an empirical
+    result for the tested networks; it does not guarantee the absence of
+    false negatives on other networks or operating conditions.
 
 ## [Warm active set](@id contingency_warm_active_set)
 
@@ -229,16 +273,26 @@ outage the plain start solves.
 
 ## Generator outages
 
-A generator outage removes only the unit's injection. The lost active
-power goes to the slack bus, or `distributed_slack_enabled = true` shares
-it over the surviving participants (it needs a surviving reference and
-does not supply one). Removing a bus's last voltage-regulating unit
-demotes it to PQ. Removing the only slack is reported as
-`no slack bus registered`, the N-1 answer that this unit is critical;
-with `auto_slack = true` the strongest surviving generator is promoted to
-slack, mirroring frequency control. An island that keeps injection but
-loses its only regulating unit reports
-`islanded without reference: X MW load, Y MW generation stranded`.
+A generator outage removes only the unit's injection. The active-power
+imbalance goes to the slack unit. With `distributed_slack_enabled = true`
+it is shared over the surviving participating units in proportion to
+their participation factors (it needs a surviving reference and does not
+supply one). The participants' P limits do not bound the shares: with
+`power_flow.distributed_slack.respect_p_limits = true` (the default) a
+participant whose corrected output leaves `[minP, maxP]` gives one
+warning and is counted in `distributed_slack_p_limit_violations`, but its
+share is neither clamped nor redistributed. A converged case therefore
+does not mean that every unit runs inside its operating limits; check them
+in the results. Removing a bus's last voltage-regulating unit demotes it
+to PQ. Removing the only slack is reported as `no slack bus registered`,
+the N-1 answer that this unit is critical. With `auto_slack = true` the
+strongest surviving generator is promoted to the slack reference: this
+restores an angle reference and a unit that balances the active power,
+a mechanism of the steady-state power flow, not a model of frequency
+control (no droop, no primary control, no dynamics). An island that keeps
+injection but loses its only regulating unit reports
+`islanded without reference: X MW load, Y MW generation stranded (no voltage-controlled source)`
+when `auto_slack` is off.
 
 ## [Correlated events](@id contingency_events)
 
@@ -306,7 +360,10 @@ a pair with the same member set as an event is listed once, as the event.
 A rule that skips pairs which cannot be harmful would make this usable on
 larger networks. None ships: the candidates tested so far missed harmful
 pairs on the shipped demo cases, so `contingency.pairs.rule` knows `all`
-only.
+only, and no pair is dropped, the critical ones included. A pair known to
+be critical can also be kept as a case of its own without the full pair
+list: a [`ContingencyCase`](@ref) of kind `:pair` with both branches,
+passed with the N-1 cases, is solved in every run.
 
 ## [Display names](@id contingency_names)
 

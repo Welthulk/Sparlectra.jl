@@ -16,9 +16,11 @@
 # purpose: legacy profile: the testsets of test/test_demo_cases.jl that pin an earlier
 #          change (an issue, a bug, a bit-identity or off-path guarantee).
 #          They moved here unchanged from test_demo_cases.jl; the helpers they use
-#          are defined in that file, which the legacy group includes first.
+#          are defined in test/demo_case_support.jl, included below.
 using Sparlectra
 using Test
+
+isdefined(@__MODULE__, :_DEMO_CASE_DIR) || include("demo_case_support.jl")
 
 function run_legacy_demo_cases_tests()
   # cut from testset: Shipped demo cases (regression fixtures)

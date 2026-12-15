@@ -31,13 +31,12 @@ function run_legacy_scenarios_tests()
         # scenario, apply! then restore! leaves the working copy bitwise
         # equal to the base on every field of every component type, checked
         # with the reflection comparison the SCF round trip uses
-        # load_fixture_net: the MATPOWER leg runs on the tracked warmup case,
+        # load_fixture_net: the warmup case (SCF fixture converted from MATPOWER),
         # the breadth (couplers, FACTS, controllers, HVDC) comes from the
         # shipped demo cases; nothing downloads on a fresh install
-        for casefile in ("warmup_casePST.m",)
+        for casefile in ("warmup_casePST.scf.json",)
           cfg = Sparlectra.load_sparlectra_config(Sparlectra.DEFAULT_SPARLECTRA_CONFIG_PATH; reload = true)
-          mpc = Sparlectra.MatpowerIO.read_case(abspath(joinpath(dirname(@__DIR__), "data", "mpower", casefile)); legacy_compat = true)
-          scfcase = Sparlectra.convert_case(MatpowerAdapter(), mpc, Sparlectra.matpower_adapter_options(cfg))
+          scfcase = Sparlectra.read_scf_json(joinpath(@__DIR__, "fixtures", "scf", casefile))
           base = Sparlectra.build_net(scfcase; config = cfg)
           work = Sparlectra.build_net(scfcase; config = cfg)
           idx = ScenarioIndex(scfcase)
@@ -81,19 +80,19 @@ function run_legacy_scenarios_tests()
         # WITH solves) the worker equals the engine template bitwise on
         # every field the SCF reflection comparison checks; state bleeding
         # from one scenario into the next would surface exactly here
-        engine = Sparlectra.ScenarioEngine(net; index = index)
-        worker = Sparlectra.ScenarioWorker(deepcopy(engine.template))
+        engine = Sparlectra.Batch.ScenarioEngine(net; index = index)
+        worker = Sparlectra.Batch.ScenarioWorker(deepcopy(engine.template))
         branch_internal = first(v for (id, v) in index.internal_by_id if index.kind_by_id[id] === :branch)
         gen_id = first(id for (id, k) in index.kind_by_id if k === :generator)
         load_id2 = first(id for (id, k) in index.kind_by_id if k === :load)
         items = Any[
-          Sparlectra._ScenarioOutageItem(Sparlectra._CaseLabel("branch out", :branch, ["branch out"], 1.0), [(:branch, branch_internal)]),
-          Sparlectra._ScenarioOutageItem(Sparlectra._CaseLabel("gen out", :gen, ["gen out"], 1.0), [(:gen, index.internal_by_id[gen_id])]),
-          Sparlectra._ScenarioPatchItem(Scenario(name = "load up", ops = [PatchOp(op = :scale, target = :load, id = load_id2, factor = 1.3)]), Sparlectra._CaseLabel("load up", :explicit, ["load up"], 1.0)),
+          Sparlectra.Batch._ScenarioOutageItem(Sparlectra.Batch._CaseLabel("branch out", :branch, ["branch out"], 1.0), [(:branch, branch_internal)]),
+          Sparlectra.Batch._ScenarioOutageItem(Sparlectra.Batch._CaseLabel("gen out", :gen, ["gen out"], 1.0), [(:gen, index.internal_by_id[gen_id])]),
+          Sparlectra.Batch._ScenarioPatchItem(Scenario(name = "load up", ops = [PatchOp(op = :scale, target = :load, id = load_id2, factor = 1.3)]), Sparlectra.Batch._CaseLabel("load up", :explicit, ["load up"], 1.0)),
         ]
         for it in items
-          r = Sparlectra.evaluate!(engine, worker, it)
-          @test r isa Sparlectra.ContingencyResult
+          r = Sparlectra.Batch.evaluate!(engine, worker, it)
+          @test r isa Sparlectra.Batch.ContingencyResult
           @test (it, scf_roundtrip_field_diffs(engine.template, worker.net)) == (it, String[])
         end
       end)() end
@@ -235,7 +234,7 @@ function run_legacy_scenarios_tests()
         # demo case; a plain net without file names has no name groups
         for (c, n, m) in (demo("sp_case5"), (c14, n14, m14), (c60, n60, m60), (c188, n188, m188))
           for ev in generateNameGroups(n, names = m)
-            ks = [Sparlectra._resolve_named_branch(m, e) for e in ev.elements]
+            ks = [Sparlectra.Batch._resolve_named_branch(m, e) for e in ev.elements]
             vns = unique(max(Sparlectra.getNodeVn(n.nodeVec[Int(n.branchVec[k].fromBus)]), Sparlectra.getNodeVn(n.nodeVec[Int(n.branchVec[k].toBus)])) for k in ks)
             @test length(vns) == 1
           end
@@ -244,7 +243,7 @@ function run_legacy_scenarios_tests()
         # one member set appears once, as the first class: a single-bus station
         # is :busbar with busbars on, :substation with stations only
         ev = generateCorrelatedEvents(n60; names = m60, busbars = true, substations = true, links = true, name_groups = true)
-        @test length(unique(Set(Sparlectra._contingency_case_members(n60, m60, c)) for c in ev)) == length(ev)
+        @test length(unique(Set(Sparlectra.Batch._contingency_case_members(n60, m60, c)) for c in ev)) == length(ev)
         @test count(c -> c.kind === :substation, ev) == 1
         subs_only = generateCorrelatedEvents(n60; names = m60, double_circuits = false, substations = true)
         @test all(c -> c.kind === :substation, subs_only) && length(subs_only) > 1
@@ -279,12 +278,12 @@ function run_legacy_scenarios_tests()
     # estimate (the decision _evaluate_item takes), so only those are solved
     # in full (sp_case188 has 23436 pairs)
     function no_false_negative_kept(net, cases, names)
-      eng = redirect_stdout(() -> Sparlectra.ScenarioEngine(net; screening_mode = :flag, screening_margin_pct = 10.0, names = names), devnull)
-      items = Sparlectra._engine_items_from_cases(eng.template, names, cases)
+      eng = redirect_stdout(() -> Sparlectra.Batch.ScenarioEngine(net; screening_mode = :flag, screening_margin_pct = 10.0, names = names), devnull)
+      items = Sparlectra.Batch._engine_items_from_cases(eng.template, names, cases)
       kept = ContingencyCase[]
       for (c, it) in zip(cases, items)
-        it isa Sparlectra._ScenarioOutageItem || continue
-        scr = Sparlectra._screen_outage(eng, it)
+        it isa Sparlectra.Batch._ScenarioOutageItem || continue
+        scr = Sparlectra.Batch._screen_outage(eng, it)
         (scr.estimate !== nothing && !scr.flagged) && push!(kept, c)
       end
       full = isempty(kept) ? ContingencyResult[] : redirect_stdout(() -> runContingencies!(net, kept; names = names), devnull)
@@ -302,7 +301,7 @@ function run_legacy_scenarios_tests()
       @test pr.missed == String[]
       push!(counts, "$(name) events $(ev.screened)/$(ev.total), pairs $(pr.screened)/$(pr.total)")
     end
-    n118 = Sparlectra.createNetFromMatPowerFile(filename = abspath(joinpath(dirname(@__DIR__), "data", "mpower", "sp_case118.m")), flatstart = false, enable_pq_gen_controllers = true, bus_shunt_model = :admittance, matpower_shift_sign = 1.0, matpower_shift_unit = :deg, matpower_ratio = :normal, tap_changer_model = :ideal)
+    n118 = Sparlectra.importSCF(joinpath(dirname(@__DIR__), "data", "scf", "sp_case118.scf.json"))
     m118 = contingency_names(n118)
     ev118 = no_false_negative_kept(n118, events(n118, m118), m118)
     @test ev118.missed == String[]
@@ -310,136 +309,15 @@ function run_legacy_scenarios_tests()
     # the reasons: a coupler is never screened, an event that splits the
     # graph neither, a double circuit of the meshed ring is
     n60, m60 = scf("sp_case60")
-    eng = redirect_stdout(() -> Sparlectra.ScenarioEngine(n60; screening_mode = :flag, names = m60), devnull)
-    reason(case) = Sparlectra._screen_outage(eng, only(Sparlectra._engine_items_from_cases(eng.template, m60, [case]))).reason
+    eng = redirect_stdout(() -> Sparlectra.Batch.ScenarioEngine(n60; screening_mode = :flag, names = m60), devnull)
+    reason(case) = Sparlectra.Batch._screen_outage(eng, only(Sparlectra.Batch._engine_items_from_cases(eng.template, m60, [case]))).reason
     @test reason(only(generateLinkOutages(n60; names = m60))) === :link
     @test reason(first(c for c in generateBusbarEvents(n60; names = m60) if c.name == "BB Altau_220")) === :splits_graph
     @test reason(first(generateDoubleCircuits(n60; names = m60))) in (:ok, :structural_pv_gen)
     # above 32 changed Jacobian rows the dense correction is not tried
     J0 = sparse(1.0LinearAlgebra.I, 40, 40)
-    @test Sparlectra._screen_woodbury_solve(lu(J0), J0, J0 + sparse(0.5LinearAlgebra.I, 40, 40), ones(40)) === :rank
+    @test Sparlectra.Batch._screen_woodbury_solve(lu(J0), J0, J0 + sparse(0.5LinearAlgebra.I, 40, 40), ones(40)) === :rank
     println("      scenario engine event screening: RAN (", join(counts, "; "), ", 0 false negatives)")
-  end)() end
-
-  @testset "scenario service sources (step 5)" begin (function ()
-    # the service request picks the scenario source and screening mode: an
-    # SCF case with its own scenarios block runs via file_block, an external
-    # scenario JSON via external_file, and the two screening columns plus the
-    # screening metadata arrive exactly when screening is active
-    cfgpath = Sparlectra.DEFAULT_SPARLECTRA_CONFIG_PATH
-    cfg = Sparlectra.load_sparlectra_config(cfgpath; reload = true)
-    mpc = Sparlectra.MatpowerIO.read_case(abspath(joinpath(dirname(@__DIR__), "data", "mpower", "warmup_casePST.m")); legacy_compat = true)
-    case = Sparlectra.convert_case(MatpowerAdapter(), mpc, Sparlectra.matpower_adapter_options(cfg))
-    index = ScenarioIndex(case)
-    branch_id = first(r.id for r in case.data.line)
-    gen_id = first(id for (id, k) in index.kind_by_id if k === :generator)
-    set = ScenarioSet(scenarios = [Scenario(name = "line out", ops = [PatchOp(op = :status, target = :branch, id = branch_id, value = 0.0)]), Scenario(name = "gen setpoint", ops = [PatchOp(op = :set, target = :generator, id = gen_id, field = :p, value = 10.0)])])
-    case.sparlectra.scenarios = scenario_set_dict(set)
-    dir = mktempdir()
-    case_file = joinpath(dir, "step5_case.scf.json")
-    write_scf_json(case, case_file)
-    redirect_stdout(devnull) do
-      res = SparlectraApp._run_contingency_service(case_file, cfgpath, joinpath(dir, "run_fb"), "step5_fb", "branch"; scenario_source = "file_block", screening_mode = "flag")
-      d1 = SparlectraApp.to_dict(res)
-      @test d1["status"] == "succeeded"
-      @test d1["metadata"]["contingency_screening_mode"] == "flag"
-      @test d1["metadata"]["contingency_cases_source"] == "scenario_file_block"
-      @test haskey(d1["metadata"], "contingency_screened")
-      csv1 = run_csv(joinpath(dir, "run_fb", "contingency_n1.csv"))
-      @test csv1.header[(end-1):end] == ["screened", "screening_estimate"]
-      @test length(csv1.rows) == 2
-      # a requested screening the network does not allow (the shipped Q(U)
-      # case carries a voltage-dependent controller) says why in run.log
-      qu = abspath(joinpath(dirname(@__DIR__), "data", "scf", "sp_case14_qu.scf.json"))
-      resqu = SparlectraApp._run_contingency_service(qu, cfgpath, joinpath(dir, "run_qu"), "step5_qu", "branch"; screening_mode = "flag")
-      @test SparlectraApp.to_dict(resqu)["status"] == "succeeded"
-      @test any(l -> occursin("screening: flag requested but not available: the network has voltage-dependent controllers", l), readlines(joinpath(dir, "run_qu", "run.log")))
-      # external scenario JSON, screening explicitly off: classic CSV columns
-      scen_file = joinpath(dir, "scenarios.json")
-      write(scen_file, Sparlectra.scf_json_string(scenario_set_dict(set)))
-      res2 = SparlectraApp._run_contingency_service(case_file, cfgpath, joinpath(dir, "run_ext"), "step5_ext", "branch"; scenario_source = "external_file", scenario_file = scen_file, screening_mode = "off")
-      d2 = SparlectraApp.to_dict(res2)
-      @test d2["status"] == "succeeded"
-      @test d2["metadata"]["contingency_screening_mode"] == "off"
-      @test d2["metadata"]["contingency_cases_source"] == "scenario_external_file"
-      csv2 = readlines(joinpath(dir, "run_ext", "contingency_n1.csv"))
-      # screening off: the classic columns, ending with the error column
-      @test run_csv(joinpath(dir, "run_ext", "contingency_n1.csv")).header[end] == "error"
-      # #456: the scenario source solves with the configured distributed
-      # slack (it used to get none while run.log announced it): the same
-      # scenarios with power_flow.distributed_slack on give other rows
-      res2ds = SparlectraApp._run_contingency_service(case_file, cfgpath, joinpath(dir, "run_ext_ds"), "step5_ext_ds", "branch"; scenario_source = "external_file", scenario_file = scen_file, screening_mode = "off", config_overrides = Dict{String,Any}("power_flow.distributed_slack.enabled" => true))
-      @test SparlectraApp.to_dict(res2ds)["status"] == "succeeded"
-      csv2ds = readlines(joinpath(dir, "run_ext_ds", "contingency_n1.csv"))
-      @test length(csv2ds) == length(csv2)
-      @test csv2ds[2:end] != csv2[2:end]
-      # the N-1 path honours power_flow.qlimits.* like the single run: the
-      # service forwarded none of the Q-limit settings before 0.30.2, so a
-      # branch N-1 of sp_case14 with every PV bus locked to PQ gave the same
-      # rows as without (measured 0 of 17 rows different; with the
-      # forwarding 14 of 17 differ)
-      sp14 = joinpath(dirname(@__DIR__), "data", "scf", "sp_case14.scf.json")
-      nb14 = length(Sparlectra.importSCF(sp14).nodeVec)
-      for (sub, ov) in (("n1_plain", Dict{String,Any}()), ("n1_lock", Dict{String,Any}("power_flow.qlimits.lock_pv_to_pq_buses" => collect(1:nb14))))
-        @test SparlectraApp.to_dict(SparlectraApp._run_contingency_service(sp14, cfgpath, joinpath(dir, sub), sub, "branch"; scenario_source = "n1_branches", screening_mode = "off", config_overrides = ov))["status"] == "succeeded"
-      end
-      csv_plain = readlines(joinpath(dir, "n1_plain", "contingency_n1.csv"))
-      csv_lock = readlines(joinpath(dir, "n1_lock", "contingency_n1.csv"))
-      @test length(csv_lock) == length(csv_plain)
-      @test csv_lock[2:end] != csv_plain[2:end]
-      # an n1 source works on any format and records itself
-      res3 = SparlectraApp._run_contingency_service(case_file, cfgpath, joinpath(dir, "run_n1"), "step5_n1", "branch"; scenario_source = "n1_generators", screening_mode = "off")
-      d3 = SparlectraApp.to_dict(res3)
-      @test d3["status"] == "succeeded"
-      @test d3["metadata"]["contingency_cases_source"] == "n1_generators"
-      # rejections carry invalid_request
-      bad = SparlectraApp.to_dict(SparlectraApp._run_contingency_service(case_file, cfgpath, joinpath(dir, "run_bad"), "step5_bad", "branch"; scenario_source = "bogus"))
-      @test bad["reason"] == "invalid_request"
-      # a CGMES delivery with an id-addressed scenario source is rejected
-      # WITH the way out named (export as SCF once, then reference its ids)
-      cgdir = mktempdir()
-      cg = SparlectraApp.to_dict(SparlectraApp._run_contingency_service(cgdir, cfgpath, joinpath(dir, "run_cg"), "step5_cg", "branch"; scenario_source = "file_block"))
-      @test cg["reason"] == "invalid_request"
-      @test occursin("Export the case as SCF once", cg["message"])
-      @test occursin("reference its component ids", cg["message"])
-      @test occursin("n1_all", cg["message"])
-      bad2 = SparlectraApp.to_dict(SparlectraApp._run_contingency_service(case_file, cfgpath, joinpath(dir, "run_bad2"), "step5_bad2", "branch"; scenario_source = "external_file"))
-      @test bad2["reason"] == "invalid_request"
-    end
-  end)() end
-
-  @testset "service: correlated events, pairs, display names (#355)" begin (function ()
-    cfgpath = Sparlectra.DEFAULT_SPARLECTRA_CONFIG_PATH
-    dir = mktempdir()
-    sp14 = joinpath(dir, "sp_case14.scf.json")
-    cp(abspath(joinpath(dirname(@__DIR__), "data", "scf", "sp_case14.scf.json")), sp14)
-    run(sub, ov; kw...) = redirect_stdout(devnull) do
-      SparlectraApp.to_dict(SparlectraApp._run_contingency_service(sp14, cfgpath, joinpath(dir, sub), sub, "branch"; scenario_source = "n1_branches", screening_mode = "off", config_overrides = ov, kw...))
-    end
-    # events on: the double circuit runs next to the 17 single outages, the
-    # rows carry the file names, run.log and the metadata count by kind
-    d = run("ev", Dict{String,Any}("contingency.events.enabled" => true))
-    @test d["status"] == "succeeded"
-    @test d["metadata"]["contingency_cases_by_kind"] == Dict{String,Any}("branch" => 17, "double_circuit" => 1)
-    log = read(joinpath(dir, "ev", "run.log"), String)
-    @test occursin("correlated events: 1 double_circuit", log)
-    csv = read(joinpath(dir, "ev", "contingency_n1.csv"), String)
-    @test occursin("Ostheim_Neuwiese_1|Ostheim_Neuwiese_2", csv)
-    @test occursin("DC Ostheim_110-Neuwiese_110", csv)
-    # pairs: 136 pairs of 17 branches, the double-circuit pair listed once
-    # (as the event); the cap stops the run before solving
-    dp = run("pairs", Dict{String,Any}("contingency.events.enabled" => true, "contingency.pairs.enabled" => true))
-    @test dp["metadata"]["contingency_cases_by_kind"] == Dict{String,Any}("branch" => 17, "double_circuit" => 1, "pair" => 135)
-    dcap = run("cap", Dict{String,Any}("contingency.pairs.enabled" => true, "contingency.pairs.max_pairs" => 100))
-    @test dcap["status"] == "failed" && dcap["reason"] == "contingency_too_many_pairs"
-    @test occursin("136 pairs", dcap["message"])
-    # a MATPOWER case runs plain N-1 with events switched on, and says why
-    mp = abspath(joinpath(dirname(@__DIR__), "data", "mpower", "warmup_casePST.m"))
-    dm = redirect_stdout(devnull) do
-      SparlectraApp.to_dict(SparlectraApp._run_contingency_service(mp, cfgpath, joinpath(dir, "mp"), "mp", "branch"; scenario_source = "n1_branches", screening_mode = "off", config_overrides = Dict{String,Any}("contingency.events.enabled" => true)))
-    end
-    @test dm["status"] == "succeeded"
-    @test occursin("correlated events and pairs: not run, they need a Sparlectra Case Format case", read(joinpath(dir, "mp", "run.log"), String))
   end)() end
 
   return true

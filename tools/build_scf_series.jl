@@ -69,8 +69,14 @@ end
 # uniform in [0, 1) from the upper 53 bits
 uniform!(r::SplitMix64)::Float64 = Float64(next_u64!(r) >> 11) * 2.0^-53
 
-# one stream per component id
-stream(id::Int)::SplitMix64 = SplitMix64(UInt64(SERIES_SEED) ⊻ (UInt64(id) << 32))
+# one stream per load, numbered by the order of the loads in the base case
+# (sorted by id), not by the id itself: a renumbering of the components
+# (1.5.0 writes the external grid as a source ahead of the loads) must not
+# hand a load the stream of another. The first load draws stream
+# LOAD_STREAM_FIRST; 32 keeps the series as shipped up to 1.4.1, where the
+# eight loads had the ids 32 to 39.
+const LOAD_STREAM_FIRST = 32
+stream(number::Int)::SplitMix64 = SplitMix64(UInt64(SERIES_SEED) ⊻ (UInt64(number) << 32))
 
 # AR(1) with unit variance: uniform innovations on [-sqrt(3), sqrt(3)]
 function ar1_series(r::SplitMix64, n::Int)::Vector{Float64}
@@ -105,7 +111,7 @@ function build_series()::SCFSeries
   # or wind unit, both other machines are regulated 110 kV generators
   machines = sort([r for r in d.sym_gen if get(extra[string(r.id)], "reference_pri", false) !== true]; by = r -> r.id)
   outage = only([parse(Int, id) for (id, e) in extra if get(e, "name", "") == OUTAGE_BRANCH])
-  noise = Dict(r.id => ar1_series(stream(r.id), SERIES_STEPS) for r in loads)
+  noise = Dict(r.id => ar1_series(stream(LOAD_STREAM_FIRST + i - 1), SERIES_STEPS) for (i, r) in enumerate(loads))
   p_base = Dict(r.id => something(r.p_specified, 0.0) for r in loads)
   p_total = sum(values(p_base))
   steps = SCFSeriesStep[]

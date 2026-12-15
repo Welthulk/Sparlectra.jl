@@ -59,7 +59,7 @@ as [`buildACPFlowReport`](@ref) so DC and AC reports stay visually
 consistent, but only includes the columns the DC model actually defines.
 """
 function buildDcPowerFlowReport(net::Net; ct::Float64 = 0.0, converged::Bool = true)::DcPowerFlowReport
-  busNameByIdx = _bus_name_by_idx(net)
+  busNameByIdx = bus_name_by_idx(net)
   nodes_sorted = sort(net.nodeVec, by = x -> x.busIdx)
   # no distributed-slack shares: a DC solve has none, and the status of an
   # earlier AC solve on the same net may still be there
@@ -68,7 +68,7 @@ function buildDcPowerFlowReport(net::Net; ct::Float64 = 0.0, converged::Bool = t
   node_rows = NamedTuple[]
   for n in nodes_sorted
     p_gen, _, p_load, _ = _bus_power_components(power_components, n.busIdx)
-    push!(node_rows, (bus = n.busIdx, bus_name = _effective_bus_name(busNameByIdx, net, n.busIdx), type = toString(n._nodeType), va_deg = n._va_deg, p_gen_MW = p_gen, p_load_MW = p_load, original_bus_name = _original_bus_name(busNameByIdx, net, n.busIdx)))
+    push!(node_rows, (bus = n.busIdx, bus_name = effective_bus_name(busNameByIdx, net, n.busIdx), type = toString(n._nodeType), va_deg = n._va_deg, p_gen_MW = p_gen, p_load_MW = p_load, original_bus_name = _original_bus_name(busNameByIdx, net, n.busIdx)))
   end
 
   branch_rows = NamedTuple[]
@@ -79,8 +79,8 @@ function buildDcPowerFlowReport(net::Net; ct::Float64 = 0.0, converged::Bool = t
     p_to = isnothing(t) || isnothing(t.pFlow) ? 0.0 : t.pFlow
     rated = isnothing(br.sn_MVA) ? 0.0 : br.sn_MVA
     overload = rated > 0.0 && max(abs(p_from), abs(p_to)) > rated
-    from_name = _effective_bus_name(busNameByIdx, net, br.fromBus)
-    to_name = _effective_bus_name(busNameByIdx, net, br.toBus)
+    from_name = effective_bus_name(busNameByIdx, net, br.fromBus)
+    to_name = effective_bus_name(busNameByIdx, net, br.toBus)
     push!(branch_rows, (branch = br.comp.cName, branch_index = br.branchIdx, from_bus = br.fromBus, to_bus = br.toBus, status = br.status, p_from_MW = p_from, p_to_MW = p_to, rated_MVA = rated, overloaded = overload, from_bus_name = from_name, to_bus_name = to_name, branch_kind = _branch_kind_name(net, br)))
   end
 

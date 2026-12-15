@@ -4,36 +4,41 @@ CurrentModule = SparlectraApp
 
 # API and Services Reference
 
+The service layer, the Web UI and the build tools are the package
+[SparlectraApp](https://github.com/Welthulk/SparlectraApp.jl), a repository of
+its own; the file names below are relative to that repository.
+
 ## Public API
 
 ```@autodocs
 Modules = [SparlectraApp]
 Pages = [
-  "app/src/api/api_types.jl",
-  "app/src/api/artifact_registry.jl",
-  "app/src/api/artifacts.jl",
-  "app/src/api/cgmes_import_report.jl",
-  "app/src/api/powerflow_service.jl",
-  "app/src/api/run_api.jl",
-  "app/src/api/run_bus_powers_export.jl",
-  "app/src/api/run_contingency_service.jl",
-  "app/src/api/run_csv_exports.jl",
-  "app/src/api/run_diagnostic_artifacts.jl",
-  "app/src/api/run_failures.jl",
-  "app/src/api/run_finalization.jl",
-  "app/src/api/run_import_analysis_service.jl",
-  "app/src/api/run_index.jl",
-  "app/src/api/run_lifecycle_metadata.jl",
-  "app/src/api/run_matpower_artifacts.jl",
-  "app/src/api/run_metadata.jl",
-  "app/src/api/run_qsts_service.jl",
-  "app/src/api/run_self_check.jl",
-  "app/src/api/run_short_circuit_service.jl",
-  "app/src/api/run_state_estimation_service.jl",
-  "app/src/api/se_measurement_generator.jl",
-  "app/src/api/serialization.jl",
-  "app/src/api/service_json.jl",
-  "app/src/api/webui_jobs.jl",
+  "src/api/api_types.jl",
+  "src/config/webui_config.jl",
+  "src/api/artifact_registry.jl",
+  "src/api/artifacts.jl",
+  "src/api/cgmes_import_report.jl",
+  "src/api/powerflow_service.jl",
+  "src/api/run_api.jl",
+  "src/api/run_bus_powers_export.jl",
+  "src/api/run_contingency_service.jl",
+  "src/api/run_csv_exports.jl",
+  "src/api/run_diagnostic_artifacts.jl",
+  "src/api/run_failures.jl",
+  "src/api/run_finalization.jl",
+  "src/api/run_import_analysis_service.jl",
+  "src/api/run_index.jl",
+  "src/api/run_lifecycle_metadata.jl",
+  "src/api/run_matpower_artifacts.jl",
+  "src/api/run_metadata.jl",
+  "src/api/run_qsts_service.jl",
+  "src/api/run_self_check.jl",
+  "src/api/run_short_circuit_service.jl",
+  "src/api/run_state_estimation_service.jl",
+  "src/api/se_measurement_generator.jl",
+  "src/api/serialization.jl",
+  "src/api/service_json.jl",
+  "src/api/webui_jobs.jl",
 ]
 Public = true
 Private = false
@@ -42,7 +47,7 @@ Private = false
 ## Application entry points
 
 The Web UI server and the build tools live outside the reference page set
-(`app/src/webui/`, `app/src/sysimage_builder.jl`); their exported entry points render here.
+(`src/webui/`, `src/sysimage_builder.jl` of SparlectraApp); their exported entry points render here.
 
 ```@docs
 SparlectraApp.start_sparlectra_webui
@@ -59,31 +64,32 @@ SparlectraApp.buildSysimage
 ```@autodocs
 Modules = [SparlectraApp]
 Pages = [
-  "app/src/api/api_types.jl",
-  "app/src/api/artifact_registry.jl",
-  "app/src/api/artifacts.jl",
-  "app/src/api/cgmes_import_report.jl",
-  "app/src/api/powerflow_service.jl",
-  "app/src/api/run_api.jl",
-  "app/src/api/run_bus_powers_export.jl",
-  "app/src/api/run_contingency_service.jl",
-  "app/src/api/run_csv_exports.jl",
-  "app/src/api/run_diagnostic_artifacts.jl",
-  "app/src/api/run_failures.jl",
-  "app/src/api/run_finalization.jl",
-  "app/src/api/run_import_analysis_service.jl",
-  "app/src/api/run_index.jl",
-  "app/src/api/run_lifecycle_metadata.jl",
-  "app/src/api/run_matpower_artifacts.jl",
-  "app/src/api/run_metadata.jl",
-  "app/src/api/run_qsts_service.jl",
-  "app/src/api/run_self_check.jl",
-  "app/src/api/run_short_circuit_service.jl",
-  "app/src/api/run_state_estimation_service.jl",
-  "app/src/api/se_measurement_generator.jl",
-  "app/src/api/serialization.jl",
-  "app/src/api/service_json.jl",
-  "app/src/api/webui_jobs.jl",
+  "src/api/api_types.jl",
+  "src/config/webui_config.jl",
+  "src/api/artifact_registry.jl",
+  "src/api/artifacts.jl",
+  "src/api/cgmes_import_report.jl",
+  "src/api/powerflow_service.jl",
+  "src/api/run_api.jl",
+  "src/api/run_bus_powers_export.jl",
+  "src/api/run_contingency_service.jl",
+  "src/api/run_csv_exports.jl",
+  "src/api/run_diagnostic_artifacts.jl",
+  "src/api/run_failures.jl",
+  "src/api/run_finalization.jl",
+  "src/api/run_import_analysis_service.jl",
+  "src/api/run_index.jl",
+  "src/api/run_lifecycle_metadata.jl",
+  "src/api/run_matpower_artifacts.jl",
+  "src/api/run_metadata.jl",
+  "src/api/run_qsts_service.jl",
+  "src/api/run_self_check.jl",
+  "src/api/run_short_circuit_service.jl",
+  "src/api/run_state_estimation_service.jl",
+  "src/api/se_measurement_generator.jl",
+  "src/api/serialization.jl",
+  "src/api/service_json.jl",
+  "src/api/webui_jobs.jl",
 ]
 Public = false
 Private = true

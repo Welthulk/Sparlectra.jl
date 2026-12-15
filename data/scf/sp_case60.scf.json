@@ -1226,9 +1226,20 @@
         "status": 1
       }
     ],
+    "source": [
+      {
+        "id": 136,
+        "node": 1,
+        "rx_ratio": 0.1,
+        "sk": 8.0e9,
+        "status": 1,
+        "u_ref": 1.03,
+        "u_ref_angle": 0.0
+      }
+    ],
     "sym_gen": [
       {
-        "id": 159,
+        "id": 160,
         "node": 6,
         "p_specified": 4.0e7,
         "q_specified": 0.0,
@@ -1236,7 +1247,7 @@
         "type": 0
       },
       {
-        "id": 160,
+        "id": 161,
         "node": 60,
         "p_specified": 4.0e7,
         "q_specified": 0.0,
@@ -1244,7 +1255,7 @@
         "type": 0
       },
       {
-        "id": 161,
+        "id": 162,
         "node": 42,
         "p_specified": 4.0e6,
         "q_specified": 500000.0,
@@ -1252,7 +1263,7 @@
         "type": 0
       },
       {
-        "id": 162,
+        "id": 163,
         "node": 40,
         "p_specified": 4.0e6,
         "q_specified": 500000.0,
@@ -1260,7 +1271,7 @@
         "type": 0
       },
       {
-        "id": 163,
+        "id": 164,
         "node": 51,
         "p_specified": 4.0e6,
         "q_specified": 500000.0,
@@ -1268,7 +1279,7 @@
         "type": 0
       },
       {
-        "id": 164,
+        "id": 165,
         "node": 15,
         "p_specified": 4.0e6,
         "q_specified": 500000.0,
@@ -1276,7 +1287,7 @@
         "type": 0
       },
       {
-        "id": 165,
+        "id": 166,
         "node": 4,
         "p_specified": 3.0e6,
         "q_specified": 400000.0,
@@ -1284,18 +1295,10 @@
         "type": 0
       },
       {
-        "id": 166,
+        "id": 167,
         "node": 58,
         "p_specified": 3.0e6,
         "q_specified": 400000.0,
-        "status": 1,
-        "type": 0
-      },
-      {
-        "id": 167,
-        "node": 1,
-        "p_specified": 0.0,
-        "q_specified": 0.0,
         "status": 1,
         "type": 0
       },
@@ -1310,7 +1313,7 @@
     ],
     "sym_load": [
       {
-        "id": 136,
+        "id": 137,
         "node": 6,
         "p_specified": 3.0e7,
         "q_specified": 9.0e6,
@@ -1318,7 +1321,7 @@
         "type": 0
       },
       {
-        "id": 137,
+        "id": 138,
         "node": 14,
         "p_specified": 2.5e7,
         "q_specified": 8.0e6,
@@ -1326,7 +1329,7 @@
         "type": 0
       },
       {
-        "id": 138,
+        "id": 139,
         "node": 8,
         "p_specified": 2.0e7,
         "q_specified": 6.0e6,
@@ -1334,7 +1337,7 @@
         "type": 0
       },
       {
-        "id": 139,
+        "id": 140,
         "node": 45,
         "p_specified": 1.5e7,
         "q_specified": 5.0e6,
@@ -1342,7 +1345,7 @@
         "type": 0
       },
       {
-        "id": 140,
+        "id": 141,
         "node": 37,
         "p_specified": 2.5e7,
         "q_specified": 8.0e6,
@@ -1350,7 +1353,7 @@
         "type": 0
       },
       {
-        "id": 141,
+        "id": 142,
         "node": 46,
         "p_specified": 2.0e7,
         "q_specified": 6.0e6,
@@ -1358,7 +1361,7 @@
         "type": 0
       },
       {
-        "id": 142,
+        "id": 143,
         "node": 5,
         "p_specified": 1.2e7,
         "q_specified": 4.0e6,
@@ -1366,7 +1369,7 @@
         "type": 0
       },
       {
-        "id": 143,
+        "id": 144,
         "node": 13,
         "p_specified": 1.0e7,
         "q_specified": 3.0e6,
@@ -1374,7 +1377,7 @@
         "type": 0
       },
       {
-        "id": 144,
+        "id": 145,
         "node": 18,
         "p_specified": 3.0e6,
         "q_specified": 700000.0,
@@ -1382,7 +1385,7 @@
         "type": 0
       },
       {
-        "id": 145,
+        "id": 146,
         "node": 42,
         "p_specified": 3.0e6,
         "q_specified": 700000.0,
@@ -1390,7 +1393,7 @@
         "type": 0
       },
       {
-        "id": 146,
+        "id": 147,
         "node": 27,
         "p_specified": 3.0e6,
         "q_specified": 700000.0,
@@ -1398,7 +1401,7 @@
         "type": 0
       },
       {
-        "id": 147,
+        "id": 148,
         "node": 34,
         "p_specified": 3.0e6,
         "q_specified": 700000.0,
@@ -1406,7 +1409,7 @@
         "type": 0
       },
       {
-        "id": 148,
+        "id": 149,
         "node": 59,
         "p_specified": 3.0e6,
         "q_specified": 700000.0,
@@ -1414,7 +1417,7 @@
         "type": 0
       },
       {
-        "id": 149,
+        "id": 150,
         "node": 29,
         "p_specified": 3.0e6,
         "q_specified": 700000.0,
@@ -1422,7 +1425,7 @@
         "type": 0
       },
       {
-        "id": 150,
+        "id": 151,
         "node": 50,
         "p_specified": 3.0e6,
         "q_specified": 700000.0,
@@ -1430,7 +1433,7 @@
         "type": 0
       },
       {
-        "id": 151,
+        "id": 152,
         "node": 7,
         "p_specified": 3.0e6,
         "q_specified": 700000.0,
@@ -1438,7 +1441,7 @@
         "type": 0
       },
       {
-        "id": 152,
+        "id": 153,
         "node": 10,
         "p_specified": 3.0e6,
         "q_specified": 700000.0,
@@ -1446,7 +1449,7 @@
         "type": 0
       },
       {
-        "id": 153,
+        "id": 154,
         "node": 16,
         "p_specified": 2.5e6,
         "q_specified": 800000.0,
@@ -1454,7 +1457,7 @@
         "type": 0
       },
       {
-        "id": 154,
+        "id": 155,
         "node": 44,
         "p_specified": 2.5e6,
         "q_specified": 800000.0,
@@ -1462,7 +1465,7 @@
         "type": 0
       },
       {
-        "id": 155,
+        "id": 156,
         "node": 26,
         "p_specified": 2.5e6,
         "q_specified": 800000.0,
@@ -1470,7 +1473,7 @@
         "type": 0
       },
       {
-        "id": 156,
+        "id": 157,
         "node": 39,
         "p_specified": 2.5e6,
         "q_specified": 800000.0,
@@ -1478,7 +1481,7 @@
         "type": 0
       },
       {
-        "id": 157,
+        "id": 158,
         "node": 28,
         "p_specified": 2.5e6,
         "q_specified": 800000.0,
@@ -1486,7 +1489,7 @@
         "type": 0
       },
       {
-        "id": 158,
+        "id": 159,
         "node": 47,
         "p_specified": 2.5e6,
         "q_specified": 800000.0,
@@ -3527,7 +3530,7 @@
         "id": 176,
         "q_max": 3.5e7,
         "q_min": -3.5e7,
-        "regulated_object": 159,
+        "regulated_object": 160,
         "status": 1,
         "u_ref": 1.01
       },
@@ -3535,7 +3538,7 @@
         "id": 177,
         "q_max": 3.5e7,
         "q_min": -3.5e7,
-        "regulated_object": 160,
+        "regulated_object": 161,
         "status": 1,
         "u_ref": 1.02
       },
@@ -4078,32 +4081,35 @@
         "name": "Link_1"
       },
       "136": {
+        "element_index": 1,
+        "external_id": "#Gen_220\\_1\\_#1",
+        "name": "Gen_220",
+        "prosumption_class": "Injection",
+        "prosumption_type": "ExternalNetworkInjection",
+        "reference_pri": true,
+        "regulated": true,
+        "vm_pu": 1.03
+      },
+      "137": {
         "element_index": 5,
         "external_id": "#Ld_110.0\\_11\\_#5",
         "name": "Ld_110.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "137": {
+      "138": {
         "element_index": 6,
         "external_id": "#Ld_110.0\\_13\\_#6",
         "name": "Ld_110.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "138": {
+      "139": {
         "element_index": 7,
         "external_id": "#Ld_110.0\\_15\\_#7",
         "name": "Ld_110.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
-      },
-      "139": {
-        "element_index": 8,
-        "external_id": "#Ld_110.0\\_19\\_#8",
-        "name": "Ld_110.0",
-        "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
       "14": {
         "bus_index": 13,
@@ -4112,74 +4118,74 @@
         "node_type": "PQ"
       },
       "140": {
+        "element_index": 8,
+        "external_id": "#Ld_110.0\\_19\\_#8",
+        "name": "Ld_110.0",
+        "prosumption_class": "Consumption",
+        "prosumption_type": "EnergyConsumer"
+      },
+      "141": {
         "element_index": 9,
         "external_id": "#Ld_110.0\\_24\\_#9",
         "name": "Ld_110.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "141": {
+      "142": {
         "element_index": 10,
         "external_id": "#Ld_110.0\\_28\\_#10",
         "name": "Ld_110.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "142": {
+      "143": {
         "element_index": 11,
         "external_id": "#Ld_110.0\\_30\\_#11",
         "name": "Ld_110.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "143": {
+      "144": {
         "element_index": 12,
         "external_id": "#Ld_110.0\\_32\\_#12",
         "name": "Ld_110.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "144": {
+      "145": {
         "element_index": 13,
         "external_id": "#Ld_20.0\\_35\\_#13",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "145": {
+      "146": {
         "element_index": 14,
         "external_id": "#Ld_20.0\\_36\\_#14",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "146": {
+      "147": {
         "element_index": 15,
         "external_id": "#Ld_20.0\\_38\\_#15",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "147": {
+      "148": {
         "element_index": 16,
         "external_id": "#Ld_20.0\\_39\\_#16",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "148": {
+      "149": {
         "element_index": 17,
         "external_id": "#Ld_20.0\\_41\\_#17",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
-      },
-      "149": {
-        "element_index": 18,
-        "external_id": "#Ld_20.0\\_42\\_#18",
-        "name": "Ld_20.0",
-        "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
       "15": {
         "bus_index": 47,
@@ -4188,78 +4194,74 @@
         "node_type": "PQ"
       },
       "150": {
+        "element_index": 18,
+        "external_id": "#Ld_20.0\\_42\\_#18",
+        "name": "Ld_20.0",
+        "prosumption_class": "Consumption",
+        "prosumption_type": "EnergyConsumer"
+      },
+      "151": {
         "element_index": 19,
         "external_id": "#Ld_20.0\\_44\\_#19",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "151": {
+      "152": {
         "element_index": 20,
         "external_id": "#Ld_20.0\\_46\\_#20",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "152": {
+      "153": {
         "element_index": 21,
         "external_id": "#Ld_20.0\\_48\\_#21",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "153": {
+      "154": {
         "element_index": 22,
         "external_id": "#Ld_20.0\\_50\\_#22",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "154": {
+      "155": {
         "element_index": 23,
         "external_id": "#Ld_20.0\\_52\\_#23",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "155": {
+      "156": {
         "element_index": 24,
         "external_id": "#Ld_20.0\\_54\\_#24",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "156": {
+      "157": {
         "element_index": 25,
         "external_id": "#Ld_20.0\\_56\\_#25",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "157": {
+      "158": {
         "element_index": 26,
         "external_id": "#Ld_20.0\\_58\\_#26",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "158": {
+      "159": {
         "element_index": 27,
         "external_id": "#Ld_20.0\\_60\\_#27",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
-      },
-      "159": {
-        "element_index": 3,
-        "external_id": "#Gen_110\\_11\\_#3",
-        "max_p_mw": 65.0,
-        "max_q_mvar": 35.0,
-        "min_q_mvar": -35.0,
-        "name": "Gen_110",
-        "prosumption_class": "Injection",
-        "prosumption_type": "Generator",
-        "regulated": true
+        "prosumption_type": "EnergyConsumer"
       },
       "16": {
         "bus_index": 50,
@@ -4268,6 +4270,17 @@
         "node_type": "PQ"
       },
       "160": {
+        "element_index": 3,
+        "external_id": "#Gen_110\\_11\\_#3",
+        "max_p_mw": 65.0,
+        "max_q_mvar": 35.0,
+        "min_q_mvar": -35.0,
+        "name": "Gen_110",
+        "prosumption_class": "Injection",
+        "prosumption_type": "SynchronousMachine",
+        "regulated": true
+      },
+      "161": {
         "element_index": 4,
         "external_id": "#Gen_110\\_25\\_#4",
         "max_p_mw": 65.0,
@@ -4275,66 +4288,56 @@
         "min_q_mvar": -35.0,
         "name": "Gen_110",
         "prosumption_class": "Injection",
-        "prosumption_type": "Generator",
+        "prosumption_type": "SynchronousMachine",
         "regulated": true
       },
-      "161": {
+      "162": {
         "element_index": 28,
         "external_id": "#Gen_20\\_36\\_#28",
         "max_p_mw": 7.0,
         "name": "Gen_20",
         "prosumption_class": "Injection",
-        "prosumption_type": "Generator"
+        "prosumption_type": "SynchronousMachine"
       },
-      "162": {
+      "163": {
         "element_index": 29,
         "external_id": "#Gen_20\\_40\\_#29",
         "max_p_mw": 7.0,
         "name": "Gen_20",
         "prosumption_class": "Injection",
-        "prosumption_type": "Generator"
+        "prosumption_type": "SynchronousMachine"
       },
-      "163": {
+      "164": {
         "element_index": 30,
         "external_id": "#Gen_20\\_43\\_#30",
         "max_p_mw": 7.0,
         "name": "Gen_20",
         "prosumption_class": "Injection",
-        "prosumption_type": "Generator"
+        "prosumption_type": "SynchronousMachine"
       },
-      "164": {
+      "165": {
         "element_index": 31,
         "external_id": "#Gen_20\\_47\\_#31",
         "max_p_mw": 7.0,
         "name": "Gen_20",
         "prosumption_class": "Injection",
-        "prosumption_type": "Generator"
+        "prosumption_type": "SynchronousMachine"
       },
-      "165": {
+      "166": {
         "element_index": 32,
         "external_id": "#Gen_20\\_53\\_#32",
         "max_p_mw": 5.0,
         "name": "Gen_20",
         "prosumption_class": "Injection",
-        "prosumption_type": "Generator"
+        "prosumption_type": "SynchronousMachine"
       },
-      "166": {
+      "167": {
         "element_index": 33,
         "external_id": "#Gen_20\\_57\\_#33",
         "max_p_mw": 5.0,
         "name": "Gen_20",
         "prosumption_class": "Injection",
-        "prosumption_type": "Generator"
-      },
-      "167": {
-        "element_index": 1,
-        "external_id": "#Gen_220\\_1\\_#1",
-        "name": "Gen_220",
-        "prosumption_class": "Injection",
-        "prosumption_type": "Generator",
-        "reference_pri": true,
-        "regulated": true,
-        "vm_pu": 1.03
+        "prosumption_type": "SynchronousMachine"
       },
       "168": {
         "element_index": 2,
@@ -4344,7 +4347,7 @@
         "min_q_mvar": -100.0,
         "name": "Gen_220",
         "prosumption_class": "Injection",
-        "prosumption_type": "Generator",
+        "prosumption_type": "SynchronousMachine",
         "regulated": true
       },
       "169": {
@@ -5007,7 +5010,7 @@
         "name": "Oberberg_Ostfeld_2"
       }
     },
-    "format_version": "1.3",
+    "format_version": "1.4",
     "measurements": {
       "provenance": {
         "noise": true,
@@ -7456,7 +7459,7 @@
     },
     "meta": {
       "case_name": "sp_case60",
-      "created_by": "Sparlectra 1.4.1",
+      "created_by": "Sparlectra 1.5.0",
       "f_nom": 50.0,
       "intended_calculations": ["power_flow", "state_estimation", "short_circuit", "contingency", "scenarios"],
       "notes": "Self-built Sparlectra demo network; the bus count in the name does not make it the IEEE case of that size, and no data was taken from MATPOWER, DTF or any other source.",
@@ -7500,12 +7503,6 @@
           "ops": [
             {
               "factor": 1.5,
-              "id": 161,
-              "op": "scale",
-              "target": "generator"
-            },
-            {
-              "factor": 1.5,
               "id": 162,
               "op": "scale",
               "target": "generator"
@@ -7531,6 +7528,12 @@
             {
               "factor": 1.5,
               "id": 166,
+              "op": "scale",
+              "target": "generator"
+            },
+            {
+              "factor": 1.5,
+              "id": 167,
               "op": "scale",
               "target": "generator"
             }

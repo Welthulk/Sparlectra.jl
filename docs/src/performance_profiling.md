@@ -25,10 +25,10 @@ elapsed time of a fan-out is accounted separately as `parallel_wall_time`,
 and the ratio is the achieved speedup. What runs in parallel:
 [Parallel Execution](parallel_execution.md).
 
-Julia thread priority for `examples/powerflow/matpower_import.jl`: the CLI
+Julia thread priority for [`examples/powerflow/matpower_import.jl`](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/examples/powerflow/matpower_import.jl): the CLI
 override `--julia-threads=<N|auto|keep>`, then the environment variable
 `SPARLECTRA_JULIA_THREADS`, then YAML `runtime.julia_threads`, else the
-current process setting.
+current process setting. In a checkout of SparlectraWorkshops.jl:
 
 ```bash
 julia --threads=8 --project=. examples/powerflow/matpower_import.jl
@@ -42,7 +42,7 @@ julia --project=. examples/powerflow/matpower_import.jl
 
 ## APSLF against Newton: solve times
 
-`examples/others/apslf_vs_nr_timing.jl` solves the shipped `sp_` cases and
+[`examples/others/apslf_vs_nr_timing.jl`](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/examples/others/apslf_vs_nr_timing.jl) solves the shipped `sp_` cases and
 synthetic tiled grids (500 to 5000 buses, `SPARLECTRA_TIMING_SIZES`) with
 the rectangular Newton solver and with APSLF at orders 24, 40 and 60
 (higher orders from 300 buses on, `SPARLECTRA_TIMING_ORDERS`), median of

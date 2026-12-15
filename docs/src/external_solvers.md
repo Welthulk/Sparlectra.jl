@@ -125,7 +125,7 @@ double-double arithmetic. It is meant for runs that stop above the
 tolerance in Float64 with the diagnosis `precision_limit`: the Padé value at
 `s = 1` stagnates while a pole lies inside `|s| = 1`. Without NR polish it
 needs order 48 or 56; on case6495rte order 32 is not enough
-(`examples/powerflow/exp_apslf_precision.jl`). Only the direct mode has the
+([`examples/powerflow/exp_apslf_precision.jl`](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/examples/powerflow/exp_apslf_precision.jl)). Only the direct mode has the
 double-double kernel: `apslf_solver` rejects it together with
 `mode = :outer`, and the outer fallback after a failed direct solve runs in
 Float64. The residual of an APSLF
@@ -200,7 +200,7 @@ rectangular path:
 
 ## Example: Exporting a Reference Solution
 
-`examples/others/export_solution.jl` runs the internal solver, exports
+[`examples/others/export_solution.jl`](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/examples/others/export_solution.jl) runs the internal solver, exports
 `PFModel` and `PFSolution`, optionally runs an external solver and compares
 voltage magnitudes and angles: a reference and regression test for external
 solvers.

@@ -3,6 +3,13 @@ name: Request Julia Registration
 on:
   workflow_dispatch:
     inputs:
+      package:
+        description: "Paket: Sparlectra (Wurzel) oder SparlectraAdapters (lib/SparlectraAdapters, wird mit subdir= registriert)"
+        type: choice
+        options:
+          - Sparlectra
+          - SparlectraAdapters
+        default: Sparlectra
       force:
         description: "Trotzdem registrieren, wenn HEAD Workflow-Dateien aendert (TagBot muss dann manuell nachgetaggt werden)"
         type: boolean
@@ -40,7 +47,7 @@ jobs:
           version: '1.12'
 
       - name: Determine unreleased version and prepare issue text
-        run: julia .github/scripts/prepare_registration_issue.jl
+        run: julia .github/scripts/prepare_registration_issue.jl "${{ inputs.package }}"
 
       - name: Create JuliaRegistrator issue
         uses: actions/github-script@v8

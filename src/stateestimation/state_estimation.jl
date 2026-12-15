@@ -70,6 +70,17 @@ robust mode is off. The modification changes only the solve weights;
 `objectiveJ`, the residuals, and every diagnostic statistic stay on the
 original sigmas.
 
+`replacementReport` (robust mode `:replacement`) is `(keptPairs,
+fallbacks)`. `keptPairs` lists the fully correlated pairs among the rows
+the suppression would take out: two rows whose residuals are the same up to
+sign (residual correlation of at least 0.999), so the data cannot tell
+which of them is wrong; both stay fully weighted, one entry per pair
+`(measurement_index, id, partner_index, partner_id, rn, correlation)`.
+`fallbacks` names a suppression round whose re-solve did not converge,
+`(round, reason, rows)`; the result is then the converged estimate of the
+round before (its weights, state and statistics). `nothing` in the other
+modes.
+
 `linkCirculations` holds the estimated circulation states of coupler rings
 whose links carry flow measurements (MW for P, Mvar for Q); each counts as
 a state in ν. `nothing` when there are none, and always on a net with more
@@ -260,6 +271,14 @@ struct SEResult
   # the solve loop). A multi-island result names :stalled when an island
   # stalled, else :max_iterations when one did not converge.
   stopReason::Symbol
+  # replacement mode (robust_mode :replacement): `(keptPairs, fallbacks)`.
+  # keptPairs: the fully correlated pairs among the suppression candidates
+  # that stay fully weighted, `(measurement_index, id, partner_index,
+  # partner_id, rn, correlation)`; fallbacks: a suppression round whose
+  # re-solve did not converge, `(round, reason, rows)`, after which the
+  # converged estimate of the round before is the result. `nothing` in the
+  # other modes.
+  replacementReport::Union{Nothing,NamedTuple}
 end
 
 ## Two-stage robust weight modification (SE phase 4): per
@@ -332,6 +351,15 @@ const _SE_FULL_OMEGA_MAX_M = 20_000
 ## Qinj_5 (wii 0.05, raw residual 1.4 sigma, rn 5.8) drove its partner to
 ## rn 58 and had that healthy row eliminated.
 const _SE_SUPPRESSION_MIN_WII = 0.3
+
+# Replacement mode: two suppression candidates whose residuals are one and
+# the same up to sign (residual correlation |Omega_ij| / sqrt(Omega_ii
+# Omega_jj) at or above _SE_CRITICAL_PAIR_CORR) form a fully correlated
+# (critical) pair; only pairs whose |rn| agree within _SE_CRITICAL_PAIR_RN_RTOL
+# are tested, since such a pair has equal normalized residuals by
+# construction. See `_replacement_critical_pairs`.
+const _SE_CRITICAL_PAIR_CORR = 0.999
+const _SE_CRITICAL_PAIR_RN_RTOL = 1.0e-4
 
 """
     numeric_rank(A; tol=nothing, dense_max_n=$(_SE_DENSE_LINALG_MAX_N)) -> Int
@@ -599,14 +627,123 @@ function _sigma_max_estimate(A::SparseMatrixCSC{Float64})::Float64
   return s
 end
 
-## Internal helper: find slack bus index in the current network.
-@inline function _find_slack_idx(net::Net)
+## Internal helper: the angle reference bus of the estimate. The first bus
+## typed Slack; a net without one (the slack bus hangs on the network through
+## closed switches only and the isolation marking typed it Isolated, or no
+## slack was registered) gets the bus the estimator chooses itself
+## (`_se_choose_reference`). The estimate only pins the angle there, the
+## magnitude stays a state.
+function _find_slack_idx(net::Net)
   for (i, node) in enumerate(net.nodeVec)
     if getNodeType(node) == Slack
       return i
     end
   end
-  error("No slack bus found for state estimation")
+  return _se_choose_reference(net)
+end
+
+"""
+    _se_choose_reference(net::Net) -> Int
+
+The angle reference bus the state estimation chooses itself in a net
+without a bus typed Slack (`_find_slack_idx`). The estimate pins only the
+angle of this bus, its magnitude stays a state.
+
+Only energized buses can be the reference: a bus outside `net.isoNodes`,
+or a link-fed isolated bus (`_linkFedIsolatedBuses`), which stands for the
+first fed member of its closed-link group. The returned bus is always an
+energized bus of `net`.
+
+**Edge of the network.** The bus graph has the energized buses as nodes,
+every closed-link group contracted to one node, and the closed in-service
+branches as edges. Its meshed core is the 2-core: nodes with at most one
+neighbour are removed repeatedly until none is left; what remains is the
+core. A unit is not at the edge when its node lies in the core, or when its
+node has exactly one neighbour and that neighbour lies in the core (a unit
+behind its own block transformer). Every other unit is at the edge, for
+example at the end of a radial spur of two or more branches. A radial net
+has no core; then no unit counts as at the edge.
+
+**Choice.** Candidates are the generating units (`isGenerator`), static var
+compensators excluded. Each gets the key below, the largest key wins:
+
+ 1. the unit the net marks as reference (`referencePri`), typically the
+    slack unit whose bus lost the Slack type to the isolation marking;
+ 2. a unit not at the edge of the network before one at the edge;
+ 3. `_reference_choice_key`: the stated reference priority, then
+    [`reference_candidate_rank`](@ref) (external network injection, voltage
+    control of its own bus, size by rated power, else maximum active power,
+    else scheduled output), the ranking of the importers and of
+    [`ensureSlack!`](@ref).
+
+**Tie-break.** Units with equal keys are decided by their energized bus:
+the smaller bus index wins. The choice depends neither on the order of
+`net.prosumpsVec` nor on earlier calls.
+
+Without any candidate unit the energized bus with the largest key
+(in the core, number of neighbours, smaller bus index) is taken. Throws an
+`ErrorException` when the net has no energized bus.
+"""
+function _se_choose_reference(net::Net)::Int
+  nbus = length(net.nodeVec)
+  iso = Set{Int}(net.isoNodes)
+  fed = _linkFedIsolatedBuses(net)
+  live(b::Int) = (1 <= b <= nbus) ? (b in iso ? get(fed, b, 0) : b) : 0
+  reps = _active_link_representative_map(net)
+  nbrs = Dict{Int,Set{Int}}()
+  for b = 1:nbus
+    live(b) == b && get!(Set{Int}, nbrs, reps[b])
+  end
+  isempty(nbrs) && error("state estimation: the net has no energized bus for the angle reference")
+  for br in net.branchVec
+    branch_terminal_state(br) === :closed || continue
+    f, t = live(Int(br.fromBus)), live(Int(br.toBus))
+    (f == 0 || t == 0) && continue
+    gf, gt = reps[f], reps[t]
+    gf == gt && continue
+    push!(nbrs[gf], gt)
+    push!(nbrs[gt], gf)
+  end
+  # 2-core: strip the buses with at most one neighbour until none is left
+  deg = Dict{Int,Int}(g => length(s) for (g, s) in nbrs)
+  stripped = Set{Int}()
+  layer = [g for (g, d) in deg if d <= 1]
+  while !isempty(layer)
+    next = Int[]
+    for g in layer
+      g in stripped && continue
+      push!(stripped, g)
+      for h in nbrs[g]
+        h in stripped && continue
+        deg[h] -= 1
+        deg[h] <= 1 && push!(next, h)
+      end
+    end
+    layer = next
+  end
+  hascore = length(stripped) < length(nbrs)
+  incore(g::Int) = !(g in stripped)
+  inner(g::Int) = !hascore || incore(g) || (length(nbrs[g]) == 1 && incore(first(nbrs[g])))
+  best, bestKey = 0, nothing
+  for ps in net.prosumpsVec
+    isGenerator(ps) || continue
+    ps.comp.cTyp == StaticVarCompensator && continue
+    b = live(getPosumerBusIndex(ps))
+    b == 0 && continue
+    key = (ps.referencePri !== nothing ? 1 : 0, inner(reps[b]) ? 1 : 0, _reference_choice_key(ps)..., -b)
+    if bestKey === nothing || key > bestKey
+      best, bestKey = b, key
+    end
+  end
+  best > 0 && return best
+  for b = 1:nbus
+    live(b) == b || continue
+    key = (incore(reps[b]) ? 1 : 0, length(nbrs[reps[b]]), -b)
+    if bestKey === nothing || key > bestKey
+      best, bestKey = b, key
+    end
+  end
+  return best
 end
 
 ## Internal helper: true when the active set contains PMU angle measurements.
@@ -907,7 +1044,7 @@ end
 ## complex end flows (pu) of a branch whose two ends sit on one fused bus at
 ## voltage v: what calcNetLosses! gives such a branch on the caller's net
 function _se_internal_branch_flows(br::Branch, v::ComplexF64)::Tuple{ComplexF64,ComplexF64}
-  st = _branch_terminal_state(br)
+  st = branch_terminal_state(br)
   st == :open && return (0.0 + 0.0im, 0.0 + 0.0im)
   st == :open_to && return (abs2(v) * conj(_open_terminal_yin(br)), 0.0 + 0.0im)
   st == :open_from && return (0.0 + 0.0im, abs2(v) * conj(_open_terminal_yin(br)))
@@ -1142,7 +1279,7 @@ function _se_prepare(net::Net, measurements::Vector{Measurement})
   busset = Set(buses)
   branches = Int[]
   for (k, br) in enumerate(wnet.branchVec)
-    st = _branch_terminal_state(br)
+    st = branch_terminal_state(br)
     st == :open && continue
     closedFrom = st != :open_from
     closedTo = st != :open_to
@@ -1172,7 +1309,7 @@ function _se_prepare(net::Net, measurements::Vector{Measurement})
   for b in eachindex(reps)
     push!(get!(members_by_rep, reps[b], Int[]), b)
   end
-  name_by_idx = _bus_name_by_idx(net)
+  name_by_idx = bus_name_by_idx(net)
   busname(b) = get(name_by_idx, b, string(b))
 
   remapped = Measurement[]
@@ -1281,6 +1418,50 @@ function _measurement_vector(measurements::Vector{Measurement})
     z[i] = m.value
   end
   return z
+end
+
+## Internal helper of the replacement mode: the fully correlated pairs among
+## the suppression candidates `cand`. Two rows i, j whose residuals are one
+## and the same up to sign (correlation |Omega_ij| / sqrt(Omega_ii Omega_jj)
+## at or above _SE_CRITICAL_PAIR_CORR, Omega = W^-1 - H G^-1 H', G = H' W H)
+## have equal normalized residuals by construction, and the data cannot tell
+## which of the two carries the error. Suppressing both took every bit of
+## information the pair carried away from the state (in an online run:
+## J/dof far above its band with such a pair suppressed);
+## suppressing one would be a guess. Only candidates with |rn| equal within
+## _SE_CRITICAL_PAIR_RN_RTOL are tested, so Omega_ij is solved for a few
+## pairs only (one solve with G each); Omega_ii comes from `wii` (= Omega_ii
+## w_i). Returns `(i, j, rn, correlation)` per pair, each row in one pair at
+## most; empty when G cannot be factorized (named in a warning, the rounds
+## then suppress as before).
+function _replacement_critical_pairs(H, w::Vector{Float64}, rn::Vector{Float64}, wii::Vector{Float64}, cand)
+  pairs = NamedTuple[]
+  (H === nothing || length(cand) < 2) && return pairs
+  order = sort!(collect(cand); by = i -> -abs(rn[i]))
+  # pairs of neighbours in |rn| with equal |rn|; nothing to solve otherwise
+  tests = [(order[k], order[k+1]) for k = 1:length(order)-1 if isapprox(abs(rn[order[k]]), abs(rn[order[k+1]]); rtol = _SE_CRITICAL_PAIR_RN_RTOL)]
+  isempty(tests) && return pairs
+  Hs = H isa SparseMatrixCSC{Float64} ? H : sparse(Matrix{Float64}(H))
+  F = try
+    lu(Hs' * (Diagonal(w) * Hs))
+  catch err
+    err isa PowerFlowAborted && rethrow()
+    @warn "SE suppression: gain matrix not factorized, fully correlated pairs are not looked for this round" exception = err
+    return pairs
+  end
+  used = Set{Int}()
+  for (i, j) in tests
+    (i in used || j in used) && continue
+    oii, ojj = wii[i] / w[i], wii[j] / w[j]
+    (oii > 0 && ojj > 0) || continue
+    # Omega_ij = -h_i G^-1 h_j' (W^-1 is diagonal)
+    oij = -dot(Vector(Hs[i, :]), F \ Vector(Hs[j, :]))
+    c = abs(oij) / sqrt(oii * ojj)
+    c >= _SE_CRITICAL_PAIR_CORR || continue
+    push!(pairs, (i = i, j = j, rn = rn[i], correlation = c))
+    push!(used, i, j)
+  end
+  return pairs
 end
 
 """
@@ -2874,7 +3055,7 @@ function _observable_islands_report(net::Net, pieces::Vector)::ObservableIslands
     passes = max(passes, pc.passes)
     push!(rows, (network_island = k, n_bus = length(pc.buses), measured = true, n_islands = nk, rank_deficit = pc.angle_d + pc.mag_d, angle_rank_deficit = pc.angle_d, magnitude_rank_deficit = pc.mag_d, region_buses = sort!(unique(pc.region)), unobservable_branches = sort!(unique(pc.unobs))))
   end
-  name_by_idx = _bus_name_by_idx(net)
+  name_by_idx = bus_name_by_idx(net)
   names = String[get(name_by_idx, b, string(b)) for b in eachindex(net.nodeVec)]
   unobs = sort!(unique(unobs))
   brNames = String[]
@@ -3008,7 +3189,7 @@ function _decoupled_model(snet::Net, meas::Vector{Measurement}, part::Symbol, wi
   bdc = zeros(Float64, length(snet.branchVec))
   inc = [Int[] for _ = 1:nb]
   for (k, br) in enumerate(snet.branchVec)
-    _branch_terminal_state(br) == :closed || continue
+    branch_terminal_state(br) == :closed || continue
     f = Int(br.fromBus)
     t = Int(br.toBus)
     f == t && continue
@@ -3200,7 +3381,7 @@ function _observable_islands_working(callerNet::Net, prep::SEWorkingNet, activeM
   thetaCol(i) = i == slackIdx ? 0 : (i < slackIdx ? i : i - 1)
   edges = Tuple{Int,Int,Int}[]
   for (k, br) in enumerate(snet.branchVec)
-    _branch_terminal_state(br) == :closed || continue
+    branch_terminal_state(br) == :closed || continue
     f = Int(br.fromBus)
     t = Int(br.toBus)
     f == t && continue
@@ -3424,7 +3605,7 @@ function _weak_covariance(H::SparseMatrixCSC{Float64}, activeMeas::Vector{Measur
   C = isempty(conIdx) ? spzeros(Float64, 0, n) : sparse(H[conIdx, :])
   fac = _weak_covariance_factor(G, C)
   fac === nothing && return nothing
-  brs = Int[k for (k, br) in enumerate(snet.branchVec) if _branch_terminal_state(br) == :closed && br.fromBus != br.toBus]
+  brs = Int[k for (k, br) in enumerate(snet.branchVec) if branch_terminal_state(br) == :closed && br.fromBus != br.toBus]
   misses = 0
   flowStd = zeros(Float64, length(brs))
   if !isempty(brs)
@@ -3487,7 +3668,7 @@ function _weak_directions(H::SparseMatrixCSC{Float64}, activeMeas::Vector{Measur
   nb = length(snet.nodeVec)
   nθ = nb - 1
   A = Diagonal(sqrt.(_weight_vector(activeMeas))) * H
-  brs = Int[k for (k, br) in enumerate(snet.branchVec) if _branch_terminal_state(br) == :closed && br.fromBus != br.toBus]
+  brs = Int[k for (k, br) in enumerate(snet.branchVec) if branch_terminal_state(br) == :closed && br.fromBus != br.toBus]
   Gk = if isempty(brs)
     spzeros(Float64, 0, n)
   else
@@ -4252,7 +4433,7 @@ function measurement_jacobian(net::Net)
   x = _initial_state_vector(net, slackIdx; flatstart = flatstart, withVaOffset = withVaOffset, rotate_behind_pst = base.start_mode.rotate_behind_pst)
   H, _ = _measurement_jacobian_fd(activeMeas, net, x, slackIdx, nbus, Ybus; eps = jacEps, withVaOffset = withVaOffset)
 
-  name_by_idx = _bus_name_by_idx(net)
+  name_by_idx = bus_name_by_idx(net)
   busname(i) = get(name_by_idx, i, string(i))
   rows = NamedTuple[]
   for (k, m) in enumerate(activeMeas)
@@ -4583,7 +4764,7 @@ function _se_observable_island_partition(net::Net, measurements::Vector{Measurem
   end
   unobs = Set{Int}(isl.unobservable_branches)
   for (k, br) in enumerate(net.branchVec)
-    _branch_terminal_state(br) == :closed || continue
+    branch_terminal_state(br) == :closed || continue
     (out[Int(br.fromBus)] || out[Int(br.toBus)]) && push!(unobs, k)
   end
   boundaryRep = Set{Int}()
@@ -4637,7 +4818,7 @@ function _se_observable_island_partition(net::Net, measurements::Vector{Measurem
       for j in nrow.branches
         j in unobs && continue
         br = net.branchVec[j]
-        _branch_terminal_state(br) == :closed || continue
+        branch_terminal_state(br) == :closed || continue
         f = get(pos, Int(br.fromBus), 0)
         t = get(pos, Int(br.toBus), 0)
         (f != 0 && t != 0) && push!(edges, (j, f, t))
@@ -4662,7 +4843,7 @@ function _se_observable_island_partition(net::Net, measurements::Vector{Measurem
       branches = Int[]
       for j in nrow.branches
         br = net.branchVec[j]
-        st = _branch_terminal_state(br)
+        st = branch_terminal_state(br)
         keep = st == :closed ? (!(j in unobs) && Int(br.fromBus) in cset && Int(br.toBus) in cset) : st == :open_to ? Int(br.fromBus) in cset : st == :open_from ? Int(br.toBus) in cset : false
         keep && push!(branches, j)
       end
@@ -4729,20 +4910,6 @@ _se_island_base(net::Net) = _island_net_base(net; unread = (:measurements, :line
 ## islands of the unchanged net (one copy of the net per loop, not per island)
 function _se_island_subnet(net::Net, row; base::Union{Nothing,Net} = nothing)
   inet = _prepare_island_net(net, row; base = base)
-  # _prepare_island_net promotes a reference only when detect_ac_islands
-  # found a regulating generator (the PF's slack must balance power). The
-  # estimator only needs an ANGLE PIN, so an island without any candidate
-  # (an unpowered stub) still gets one: its first bus. The pin must be
-  # prosumer-backed, because refreshBusTypesFromProsumers! (run by every
-  # detect_ac_islands call) re-derives node types and would wipe a bare
-  # type assignment. The reference prosumer carries no injection and the
-  # bus magnitude stays an ordinary state.
-  if !any(getNodeType(nd) == Slack for nd in inet.nodeVec)
-    refname = getCompName(inet.nodeVec[1].comp)
-    addProsumer!(net = inet, busName = refname, type = "EXTERNALNETWORKINJECTION", referencePri = refname, vm_pu = 1.0, va_deg = 0.0)
-    refreshBusTypesFromProsumers!(inet)
-    push!(inet.slackVec, 1)
-  end
   busmap = Dict{Int,Int}(old => new for (new, old) in enumerate(row.buses))
   branchmap = Dict{Int,Int}(old => new for (new, old) in enumerate(row.branches))
   busset = Set(row.buses)
@@ -4761,6 +4928,28 @@ function _se_island_subnet(net::Net, row; base::Union{Nothing,Net} = nothing)
     linkmap[k] = nl.linkIdx
   end
   inet.linkVec = links
+  # _prepare_island_net promotes a reference only when detect_ac_islands
+  # found a regulating generator (the PF's slack must balance power). The
+  # estimator only needs an ANGLE PIN, so an island without a Slack bus gets
+  # the bus _se_choose_reference picks on the island, as the global path
+  # does on the whole net (it reads the rebuilt linkVec, hence here); an
+  # island without an energized bus (an unpowered stub) gets its first bus.
+  # The pin must be prosumer-backed, because refreshBusTypesFromProsumers!
+  # (run by every detect_ac_islands call) re-derives node types and would
+  # wipe a bare type assignment. The reference prosumer carries no injection
+  # and the bus magnitude stays an ordinary state.
+  if !any(getNodeType(nd) == Slack for nd in inet.nodeVec)
+    ref = try
+      _se_choose_reference(inet)
+    catch e
+      e isa ErrorException || rethrow()
+      1
+    end
+    refname = getCompName(inet.nodeVec[ref].comp)
+    addProsumer!(net = inet, busName = refname, type = "EXTERNALNETWORKINJECTION", referencePri = refname, vm_pu = 1.0, va_deg = 0.0)
+    refreshBusTypesFromProsumers!(inet)
+    push!(inet.slackVec, ref)
+  end
   shuntpos = [k for (k, sh) in enumerate(net.shuntVec) if Int(sh.busIdx) in busset]
   return (inet = inet, busmap = busmap, branchmap = branchmap, linkmap = linkmap, shuntpos = shuntpos)
 end
@@ -4904,6 +5093,10 @@ function _runse_islands!(net::Net, measurements::Vector{Measurement}, cfg::State
   robustRows = NamedTuple[]
   anyShunt = false
   anyRobust = false
+  # replacement reports of the islands (SEResult.replacementReport)
+  replKept = NamedTuple[]
+  replFall = NamedTuple[]
+  anyRepl = false
   # tap estimates aggregate across islands: rows are remapped to parent-net
   # branch indices; the fixation J/dof sums are legitimate the same way the
   # island chi-squares add (independent runs)
@@ -5075,6 +5268,14 @@ function _runse_islands!(net::Net, measurements::Vector{Measurement}, cfg::State
         push!(robustRows, (measurement_index = r.measurement_index >= 1 ? keptIdx[r.measurement_index] : 0, id = r.id, stage = r.stage, t = r.t, sigma_factor = r.sigma_factor))
       end
     end
+    # the replacement report of the islands, indices into the whole set
+    if res.replacementReport !== nothing
+      anyRepl = true
+      for p in res.replacementReport.keptPairs
+        push!(replKept, merge(p, (measurement_index = p.measurement_index >= 1 ? keptIdx[p.measurement_index] : 0, partner_index = p.partner_index >= 1 ? keptIdx[p.partner_index] : 0)))
+      end
+      append!(replFall, res.replacementReport.fallbacks)
+    end
     if res.tapEstimates !== nothing
       anyTap = true
       for tr in res.tapEstimates
@@ -5192,7 +5393,7 @@ function _runse_islands!(net::Net, measurements::Vector{Measurement}, cfg::State
       end
       blank = false
       for (j, br) in enumerate(net.branchVec)
-        (inEst[j] || _branch_terminal_state(br) != :closed) && continue
+        (inEst[j] || branch_terminal_state(br) != :closed) && continue
         setBranchFlow!(br, BranchFlow(nothing, nothing, NaN, NaN), BranchFlow(nothing, nothing, NaN, NaN))
         setBranchLosses!(br, NaN, NaN)
         blank = true
@@ -5214,7 +5415,7 @@ function _runse_islands!(net::Net, measurements::Vector{Measurement}, cfg::State
     unobsNames = String[string(names[Int(net.branchVec[j].fromBus)], " - ", names[Int(net.branchVec[j].toBus)]) for j in part.observable.unobservable_branches]
     obsResult = (label_of_bus = labelOf, estimated = est, relative_angle = relOf, unobservable_branches = part.observable.unobservable_branches, unobservable_branch_names = unobsNames, dropped_measurements = String[measurements[q].id for q in part.observable.dropped], removed_buses = part.observable.removed_buses, report = part.observable.report)
   end
-  return SEResult(mergedV, conv, iters, norm(residuals), residuals, Jsum, νsum, _j_within_3sigma_band(Jsum, νsum), nα == 1 ? αdeg : nothing, anyShunt ? shuntRows : nothing, anyRobust ? robustRows : nothing, islandsInfo, anyTap ? tapRows : nothing, anyTapFix ? (fixed = tapAllFixed, j_before = tapJBefore, dof_before = tapDofBefore, j_after = tapJAfter, dof_after = tapDofAfter, iterations_estimation = tapIteEst, iterations_fixation = tapIteFix, offgrid_residual = tapAnyOffgrid, k_removed = tapK, delta_j_notice = join(tapNotices, "; "), j_rise_exceeds_quantile = tapAnyExceeds, sequential = tapAnySequential, sequential_rounds = tapSeqRoundsSum, j_simultaneous = tapJSimSum, fallback_used = false, fallback_reason = :none, failure = tapFailure) : nothing, nothing, anyActiveObj ? (j = activeJsum, dof = activeνsum, suppressed = suppressedSum) : nothing, nothing, worstCond, anyZI ? ziRows : nothing, cfg.flatstart ? :flat : :stored, nothing, obsResult, nothing, residualIndex, sort!(unusedRows; by = u -> u.index), conv ? :converged : (anyStalled ? :stalled : :max_iterations))
+  return SEResult(mergedV, conv, iters, norm(residuals), residuals, Jsum, νsum, _j_within_3sigma_band(Jsum, νsum), nα == 1 ? αdeg : nothing, anyShunt ? shuntRows : nothing, anyRobust ? robustRows : nothing, islandsInfo, anyTap ? tapRows : nothing, anyTapFix ? (fixed = tapAllFixed, j_before = tapJBefore, dof_before = tapDofBefore, j_after = tapJAfter, dof_after = tapDofAfter, iterations_estimation = tapIteEst, iterations_fixation = tapIteFix, offgrid_residual = tapAnyOffgrid, k_removed = tapK, delta_j_notice = join(tapNotices, "; "), j_rise_exceeds_quantile = tapAnyExceeds, sequential = tapAnySequential, sequential_rounds = tapSeqRoundsSum, j_simultaneous = tapJSimSum, fallback_used = false, fallback_reason = :none, failure = tapFailure) : nothing, nothing, anyActiveObj ? (j = activeJsum, dof = activeνsum, suppressed = suppressedSum) : nothing, nothing, worstCond, anyZI ? ziRows : nothing, cfg.flatstart ? :flat : :stored, nothing, obsResult, nothing, residualIndex, sort!(unusedRows; by = u -> u.index), conv ? :converged : (anyStalled ? :stalled : :max_iterations), anyRepl ? (keptPairs = replKept, fallbacks = replFall) : nothing)
 end
 
 ## The stage-1 topology precheck of `_runse_configured!` (advisory): the
@@ -5616,7 +5817,7 @@ function _restore_rows(net::Net, measurements::Vector{Measurement}; dense_max_n:
   # measured U for the level median
   measurements = first(_se_range_check(net, measurements))
   part = _se_island_partition(net, measurements)
-  names = _bus_name_by_idx(net)
+  names = bus_name_by_idx(net)
   rows = Measurement[]
   restored = NamedTuple[]
   skipped = NamedTuple[]
@@ -6336,7 +6537,7 @@ function _runse_with_config!(net::Net, measurements::Vector{Measurement}, cfg::S
   for meas in activeMeas
     meas.branchIdx === nothing && continue
     (1 <= meas.branchIdx <= length(net.branchVec)) || continue
-    st = _branch_terminal_state(net.branchVec[meas.branchIdx])
+    st = branch_terminal_state(net.branchVec[meas.branchIdx])
     if st == :open_from || st == :open_to
       error("runse!: measurement $(meas.id) references branch $(meas.branchIdx), which is open at one terminal ($(st)). Flow measurements on partially open branches are not supported yet; remove the measurement or close the terminal.")
     end
@@ -6667,6 +6868,10 @@ end
   local lastConJac = nothing
   local lastLambda = nothing
 
+  # the knot check of the table taps held on a support point at the end
+  # of the last converged solve that had them as columns, by (branch,
+  # changer) (_tap_knot_record!), for the tap rows
+  tapKnotCheck = Dict{Tuple{Int,Int},NamedTuple}()
   function _wls_solve!(gateImag::Bool)
     converged = false
     # robust weight freeze: the stage assignment can toggle a row across a
@@ -6695,6 +6900,15 @@ end
     local tapStepLimits = tapMap === nothing ? Dict{Int,Float64}() : _tap_step_limits(tapMap)
     local tapSide = _tap_side_vertices(tapMap)
     local sideHeld = Dict{Int,Float64}()
+    # Table taps whose impedance has a kink at an inner support point
+    # (_tap_knot_columns): the columns with their support points (in s),
+    # the columns held on a support point (column => point), the releases
+    # per column and the columns held for the rest of this solve (after
+    # _TAP_KNOT_MAX_RELEASE releases). See the hold block after the solve.
+    local knotCols = tapMap === nothing ? Tuple{Int,Vector{Float64}}[] : _tap_knot_columns(tapMap)
+    local knotHeld = Dict{Int,Float64}()
+    local knotReleases = Dict{Int,Int}()
+    local knotPerm = Set{Int}()
     local stepScale = _tap_step_scale(tapMap, length(x))
     local priorCols = (tapMap === nothing || tapMap.ncols == 0) ? Int[] : tapPriorCols
     local priorInit = (tapMap === nothing || tapMap.ncols == 0) ? Float64[] : _tap_s_init(tapMap)
@@ -6767,12 +6981,16 @@ end
       # wUsed: the weights this step used per row (zero for a gated row),
       # kept only when the caller asked for the linearization
       wUsed = wSolve
+      # the row set of this gain (nothing = all rows), for the gains of the
+      # knot hold and the knot check (_tap_knot_gain)
+      local gainRows = nothing
       if gateImag && hasImag && ite < imagGate
         Hs = H[nonImagRows, :]
         ws = wSolve[nonImagRows]
         G = _se_gain_matrix(Hs, ws, symmetricGain)
         g = Hs' * (ws .* r[nonImagRows])
         wantLin && (wUsed = zeros(length(wSolve)); wUsed[nonImagRows] .= ws)
+        gainRows = nonImagRows
       elseif !isempty(iaRows) && !isempty(_ia_gated!(_state_to_voltage(x, slackIdx, nbus); track = true, ite = ite))
         useRows = [i for i in eachindex(activeMeas) if !(i in iaGatedNow)]
         Hs = H[useRows, :]
@@ -6780,6 +6998,7 @@ end
         G = _se_gain_matrix(Hs, ws, symmetricGain)
         g = Hs' * (ws .* r[useRows])
         wantLin && (wUsed = zeros(length(wSolve)); wUsed[useRows] .= ws)
+        gainRows = useRows
       else
         G = _se_gain_matrix(H, wSolve, symmetricGain)
         g = H' * (wSolve .* r)
@@ -6842,6 +7061,90 @@ end
           append!(sidePins, morePins)
         end
       end
+      # Hold at a kink of the impedance table. Between two support points
+      # r, x, g and b of a table tap are linear in s; at an inner point
+      # whose slopes differ, J has a kink and the Gauss-Newton step, which
+      # sees only one slope, jumps across it and back (period-2 cycle, the
+      # iteration never reaches tol). A table tap whose step reaches or
+      # crosses such a point is therefore held on it (the state is the
+      # point, pinned by _se_pin_steps), and the other states are solved
+      # again. Release test on every iteration for every held column: the
+      # step of the right model (the forward-difference Jacobian on the
+      # point, right slope) and of the left model (the held columns as a
+      # backward difference, left slope). Released to the right when the
+      # right model moves right, to the left when the left model moves left
+      # (both: the larger step), held when the right model wants left and
+      # the left model wants right, which is the minimum condition of a
+      # kink. A column held again after _TAP_KNOT_MAX_RELEASE releases stays
+      # held for the rest of the solve; the knot check at convergence
+      # (_tap_knot_check) tells whether such a point is a minimum.
+      # Kinks of the ratio and angle columns of a table, and of the per-step
+      # impedance table of the branch (TapStepImpedance, TSI), are not handled.
+      if !isempty(knotCols)
+        local knotSide = isempty(tapSide) ? Tuple{Int,Float64}[] : sidePins
+        local GF, gF, HF = G, g, H
+        local changedF = false
+        local testCols = Int[c for c in keys(knotHeld) if !(c in knotPerm)]
+        if !isempty(testCols)
+          local HL = _tap_knot_side_columns(H, h, x, testCols, -1, stepScale, fdEps, activeMeas, net, slackIdx, nbus, Ybus, withVaOffset, shuntMap, tapMap)
+          local GL, gL = _tap_knot_gain(HL, wSolve, r, gainRows, symmetricGain, pinPairs, priorCols, priorInit, tapMap.col0, x)
+          local dxL = first(_tap_knot_solve(seSolver, GL, gL, knotSide, conIdx, HL, r))
+          local relL = Int[]
+          for col in testCols
+            local wR = Δx[col] > 0.0
+            local wL = dxL[col] < 0.0
+            if wR && wL
+              abs(Δx[col]) >= abs(dxL[col]) ? (wL = false) : (wR = false)
+            end
+            (wR || wL) || continue
+            delete!(knotHeld, col)
+            knotReleases[col] = get(knotReleases, col, 0) + 1
+            wL && push!(relL, col)
+          end
+          if !isempty(relL)
+            HF = copy(H)
+            for col in relL
+              HF[:, col] = HL[:, col]
+            end
+            GF, gF = _tap_knot_gain(HF, wSolve, r, gainRows, symmetricGain, pinPairs, priorCols, priorInit, tapMap.col0, x)
+          end
+          changedF = true
+        end
+        local kpins = Tuple{Int,Float64}[knotSide; [(c, v - x[c]) for (c, v) in knotHeld]]
+        local needSolve = changedF || !isempty(knotHeld)
+        while true
+          if needSolve
+            local dxs, extra = _tap_knot_solve(seSolver, GF, gF, kpins, conIdx, HF, r)
+            Δx = dxs
+            if extra !== nothing
+              lastLambda = extra[1]
+              extra[2] && kktSingular === nothing && (kktSingular = _kkt_singular_reason(HF[conIdx, :]))
+            end
+          end
+          local newPins = Tuple{Int,Float64}[]
+          for (col, kv) in knotCols
+            haskey(knotHeld, col) && continue
+            local s = x[col]
+            local sn = s + Δx[col]
+            local best = Inf
+            local bestv = 0.0
+            for v in kv
+              v == s && continue
+              if (v - s) * (v - sn) <= 0.0 && abs(v - s) < abs(best)
+                best = v - s
+                bestv = v
+              end
+            end
+            isfinite(best) || continue
+            knotHeld[col] = bestv
+            push!(newPins, (col, bestv - s))
+            get(knotReleases, col, 0) >= _TAP_KNOT_MAX_RELEASE && push!(knotPerm, col)
+          end
+          isempty(newPins) && break
+          append!(kpins, newPins)
+          needSolve = true
+        end
+      end
       # Released regulator states get a STEP LIMIT, not a hard band.
       # Measured on a CGMES delivery with 11 transformers off by
       # 4 mechanical steps: clamping the state into its declared band (both
@@ -6866,6 +7169,11 @@ end
         αTrace = α
       end
       x .+= Δx
+      # a held column sits exactly on its support point (the pinned step
+      # may differ from it by round-off, or by the step limit factor)
+      for (c, v) in knotHeld
+        x[c] = v
+      end
       # the residual linearized at the new state (r - H dx): with H and the
       # weights it is the Gauss-Newton model at the point the run returns
       wantLin && (linCap[] = (H = H, w = copy(wUsed), r = r .- H * Δx))
@@ -6882,6 +7190,13 @@ end
       if lastStep < tol
         converged = true
         seStopReason = :converged
+        # the knot check of the held table taps (_tap_knot_check), on the
+        # Jacobian of this iteration with the held columns one-sided at
+        # the final state; recorded per changer for the tap rows
+        if !isempty(knotCols)
+          local knotCheck = isempty(knotHeld) ? Dict{Int,Any}() : _tap_knot_check(x, knotHeld, collect(keys(sideHeld)), H, z, wSolve, gainRows, conIdx, symmetricGain, pinPairs, priorCols, priorInit, seSolver, stepScale, fdEps, activeMeas, net, slackIdx, nbus, Ybus, withVaOffset, shuntMap, tapMap)
+          _tap_knot_record!(tapKnotCheck, tapMap, knotCols, knotHeld, knotCheck)
+        end
         break
       end
       # Stall: the best J of the last _SE_STALL_N iterations is
@@ -6920,6 +7235,7 @@ end
         end
       end
     end
+    nothing
   end
 
   # --- replacement suppression rounds (robust_mode :replacement) -----------
@@ -6949,16 +7265,22 @@ end
   # The rounds run as a callable so the re-solve with the taps frozen
   # again (below) gets them too. The closure reassigns replacementFrozenW
   # on purpose; every other name in it is local to it.
+  # what the rounds report (SEResult.replacementReport): the fully
+  # correlated pairs kept weighted in the last round, and a round whose
+  # re-solve did not converge
+  local replKeptPairs = NamedTuple[]
+  local replFallbacks = NamedTuple[]
   function _replacement_rounds!()
-    local Vr, hr, rr, supDiag, rnSup, wiiSup, supSet, worst, wRepl
+    local Vr, hr, rr, supDiag, rnSup, wiiSup, supSet, worst, wRepl, dw, pairs, saved
     (robustMode === :replacement && converged) || return
     local prevSet = Set{Int}()
-    for _ = 1:3
+    for rnd = 1:3
       Vr = _state_to_voltage(x, slackIdx, nbus)
       hr = _predict_measurements(activeMeas, net, Vr, Ybus; vaOffsetRad = _va_offset_from_state(x, withVaOffset, refRad), shuntB = shuntMap === nothing ? nothing : _shunt_b_override(x, shuntMap), tapOverlay = _tap_ov(x), linkCirc = _se_link_circ(x, net, withVaOffset))
       rr = z - hr
       _wrap_angle_residuals!(rr, activeMeas)
-      supDiag = _suppression_normalized_residuals(lastJacobian, rr, _constraint_diagnostic_weights(w, conIdx); minStates = cfg.takahashi_min_states)
+      dw = _constraint_diagnostic_weights(w, conIdx)
+      supDiag = _suppression_normalized_residuals(lastJacobian, rr, dw; minStates = cfg.takahashi_min_states)
       # No usable Omega (no Jacobian kept, or the diagnostics refused this
       # size): suppress NOTHING rather than fall back to the raw ratio the
       # task removed. A missed suppression is a weaker estimate; a wrong one
@@ -6978,6 +7300,17 @@ end
       # The elimination already reports this quantity as `localizable`; the
       # suppression now honours the same bound.
       supSet = Set{Int}(i for i in eachindex(activeMeas) if !_elimination_protected(activeMeas[i]) && abs(rnSup[i]) >= robustKsup && wiiSup[i] > _SE_SUPPRESSION_MIN_WII)
+      # a fully correlated pair stays fully weighted and is named: which of
+      # its two rows is wrong cannot be told, and suppressing both removes
+      # what the pair carries (_replacement_critical_pairs)
+      pairs = _replacement_critical_pairs(lastJacobian, dw, rnSup, wiiSup, supSet)
+      empty!(replKeptPairs)
+      for p in pairs
+        delete!(supSet, p.i)
+        delete!(supSet, p.j)
+        push!(replKeptPairs, (measurement_index = activeOrig[p.i], id = activeMeas[p.i].id, partner_index = activeOrig[p.j], partner_id = activeMeas[p.j].id, rn = p.rn, correlation = p.correlation))
+        @info "state estimation: $(activeMeas[p.i].id) and $(activeMeas[p.j].id) form a fully correlated pair (normalized residual $(round(abs(p.rn); digits = 2)), correlation $(round(p.correlation; digits = 5))): which one is wrong cannot be told, both stay fully weighted"
+      end
       # say how many rows this round takes out and how far the worst one is
       # past the limit: a suppression set that suddenly counts thousands is
       # a scale or observability problem, not bad data, and nothing else in
@@ -6992,9 +7325,28 @@ end
       for i in supSet
         wRepl[i] = inv(robustSupSigma * robustSupSigma)
       end
+      # the converged estimate of this round, put back when the re-solve
+      # with the new weights does not converge; without it the run would
+      # return the not converged state
+      saved = (x = copy(x), w = replacementFrozenW, ite = iteDone, conv = converged, stop = seStopReason, gain = lastGain, conJac = lastConJac, lambda = lastLambda, jac = lastJacobian, kkt = kktSingular, lin = linCap[])
       replacementFrozenW = wRepl
       _wls_solve!(false)
-      converged || break
+      if !converged
+        push!(replFallbacks, (round = rnd, reason = seStopReason, rows = length(supSet)))
+        @warn "state estimation: the re-solve of suppression round $(rnd) with $(length(supSet)) down-weighted row(s) did not converge ($(seStopReason)); the converged estimate before it is kept"
+        x = saved.x
+        replacementFrozenW = saved.w
+        iteDone = saved.ite
+        converged = saved.conv
+        seStopReason = saved.stop
+        lastGain = saved.gain
+        lastConJac = saved.conJac
+        lastLambda = saved.lambda
+        lastJacobian = saved.jac
+        kktSingular = saved.kkt
+        linCap[] = saved.lin
+        break
+      end
     end
     return
   end
@@ -7796,7 +8148,7 @@ end
   # maps snet shunt positions onto net.shuntVec (identity without merges).
   shuntEstimates = nothing
   if !isempty(released) || !isempty(shuntFrozen)
-    name_by_idx = _bus_name_by_idx(net)
+    name_by_idx = bus_name_by_idx(net)
     rows = NamedTuple[]
     for (j, si) in enumerate(released)
       sh = net.shuntVec[si]
@@ -7878,7 +8230,7 @@ end
       for (j, ts) in enumerate(tapMapEst.trafos)
         s_est, s_fix, oor = tapPositions[j]
         ob = origOf(ts.branch)
-        append!(rows, _tap_regulator_rows(ts, net.branchVec[ts.branch], ob, get(mrids, ob, ""), s_est, tapFixed ? s_fix : s_est, oor, tapFixed, tapConvEst; sigma_s = [get(tapSigma, ts.cols[c], nothing) for c in eachindex(ts.cols)], voltage_hint = _tap_voltage_hint(net, ts.branch, activeMeas, r), extra_notice = [get(tapExtraNotice, (ts.branch, c), "") for c in eachindex(ts.cols)], weak = [get(tapWeakEst, (ts.branch, c), nothing) for c in eachindex(ts.cols)]))
+        append!(rows, _tap_regulator_rows(ts, net.branchVec[ts.branch], ob, get(mrids, ob, ""), s_est, tapFixed ? s_fix : s_est, oor, tapFixed, tapConvEst; sigma_s = [get(tapSigma, ts.cols[c], nothing) for c in eachindex(ts.cols)], voltage_hint = _tap_voltage_hint(net, ts.branch, activeMeas, r), extra_notice = [get(tapExtraNotice, (ts.branch, c), "") for c in eachindex(ts.cols)], weak = [get(tapWeakEst, (ts.branch, c), nothing) for c in eachindex(ts.cols)], knot = [get(tapKnotCheck, (ts.branch, c), nothing) for c in eachindex(ts.cols)]))
       end
     end
     for ts in tapFrozenStates
@@ -7957,7 +8309,7 @@ end
   # unestimated island of the island-wise path; without merges the working
   # net is the caller's net
   Vout = prep.snet === onet ? VestModel : (V0 = buildVoltageVector(onet); ComplexF64[(s = get(prep.busmap, prep.reps[b], 0); s == 0 ? V0[b] : VestModel[s]) for b in eachindex(onet.nodeVec)])
-  return SEResult(Vout, converged, iteDone, norm(r), r, jval, ν, _j_within_3sigma_band(jval, ν), withVaOffset ? rad2deg(x[end]) : nothing, shuntEstimates, robustRows, nothing, tapEstimates, tapFixation, nothing, activeObjective, linkCircEst, conditioning, ziMultipliers, flatstart ? :flat : :stored, nothing, nothing, nothing, copy(activeOrig), sort!(unusedRows; by = u -> u.index), converged ? :converged : seStopReason)
+  return SEResult(Vout, converged, iteDone, norm(r), r, jval, ν, _j_within_3sigma_band(jval, ν), withVaOffset ? rad2deg(x[end]) : nothing, shuntEstimates, robustRows, nothing, tapEstimates, tapFixation, nothing, activeObjective, linkCircEst, conditioning, ziMultipliers, flatstart ? :flat : :stored, nothing, nothing, nothing, copy(activeOrig), sort!(unusedRows; by = u -> u.index), converged ? :converged : seStopReason, robustMode === :replacement ? (keptPairs = replKeptPairs, fallbacks = replFallbacks) : nothing)
 end
 
 # hysteresis of the Ia gate inside one solve (gate cycle guard):
@@ -7989,6 +8341,172 @@ function _se_stalled(jHist::Vector{Float64}, sHist::Vector{Float64})::Bool
   recent >= before * (1 - _SE_STALL_EPS) || return false
   sRecent = minimum(@view sHist[end-n+1:end])
   return sRecent >= 0.5 * minimum(@view sHist[1:end-n]) && maximum(@view sHist[end-n+1:end]) < _SE_STALL_STEP_MAX
+end
+
+## --- hold at a kink of the impedance table ---------------------------------
+## A table tap held on a support point of its impedance table (see the hold
+## block in the solve loop) is released at most this many times in one
+## solve; held again after that, it stays held to the end of the solve.
+## Measured on 185 runs of a net with table taps: with three releases every
+## run converged by the step tolerance, none needed the finer FD step.
+const _TAP_KNOT_MAX_RELEASE = 3
+
+## The step (in tap steps) by which the knot check (_tap_knot_check) moves a
+## held column off its support point in each direction. Far below one step,
+## so both trial points lie on the two linear pieces next to the point.
+const _TAP_KNOT_CHECK_STEP = 0.1
+
+## (column, inner support points in s) of every released table changer
+## whose impedance follows its table and has a kink there: one of the
+## slopes of r, x, g, b differs between the interval left and right of the
+## point (relative 1e-12). Ratio and angle columns of the table, and a
+## per-step impedance table of the branch (TapStepImpedance), are not looked at.
+function _tap_knot_columns(map::TapStateMap)::Vector{Tuple{Int,Vector{Float64}}}
+  out = Tuple{Int,Vector{Float64}}[]
+  for ts in map.trafos, c in eachindex(ts.cols)
+    col = ts.cols[c]
+    (col == 0 || !ts.impedance) && continue
+    ch = ts.set.changers[c]
+    (ch.impedance === :table && ch.table !== nothing) || continue
+    pts = ch.table
+    n = length(pts)
+    n >= 3 || continue
+    vals(p) = (p.r, p.x, p.g, p.b)
+    kv = Float64[]
+    for j in 2:n-1
+      a, b, cc = vals(pts[j-1]), vals(pts[j]), vals(pts[j+1])
+      hl = Float64(pts[j].step - pts[j-1].step)
+      hr = Float64(pts[j+1].step - pts[j].step)
+      kink = any(i -> abs((cc[i] - b[i]) / hr - (b[i] - a[i]) / hl) > 1e-12 * max(abs((cc[i] - b[i]) / hr), abs((b[i] - a[i]) / hl), 1e-300), 1:4)
+      kink && push!(kv, Float64(pts[j].step) - ch.neutral)
+    end
+    isempty(kv) || push!(out, (col, kv))
+  end
+  return out
+end
+
+## The measurement prediction at the state `x` of a solve (the call of the
+## solve loop, for the one-sided columns and the knot check).
+function _tap_knot_predict(x::Vector{Float64}, activeMeas, net::Net, slackIdx::Int, nbus::Int, Ybus, withVaOffset::Bool, shuntMap, tapMap)
+  refRad = deg2rad(_se_slack_ref_deg(net, slackIdx))
+  return _predict_measurements(activeMeas, net, _state_to_voltage(x, slackIdx, nbus), Ybus; vaOffsetRad = _va_offset_from_state(x, withVaOffset, refRad), shuntB = shuntMap === nothing ? nothing : _shunt_b_override(x, shuntMap), tapOverlay = _tap_overlay(x, tapMap, net), linkCirc = _se_link_circ(x, net, withVaOffset))
+end
+
+## `H` with the columns `cols` replaced by a one-sided difference of the
+## exact model at `x` (prediction `h`): `dir = -1` the backward difference
+## (the left slope on a support point), `dir = +1` the forward difference
+## (the right slope). Step fdEps / stepScale per column, as in the FD Jacobian.
+function _tap_knot_side_columns(H, h, x, cols, dir::Int, stepScale, fdEps, activeMeas, net, slackIdx, nbus, Ybus, withVaOffset, shuntMap, tapMap)
+  Hs = copy(H)
+  for col in cols
+    xk = copy(x)
+    ec = fdEps / stepScale[col]
+    xk[col] += dir * ec
+    hk = _tap_knot_predict(xk, activeMeas, net, slackIdx, nbus, Ybus, withVaOffset, shuntMap, tapMap)
+    Hs[:, col] = sparse(dir > 0 ? (hk .- h) ./ ec : (h .- hk) ./ ec)
+  end
+  return Hs
+end
+
+## Gain and right-hand side of the WLS step for the Jacobian `Hm`, built as
+## in the solve loop: the row set `gainRows` (nothing = all rows), the pins
+## of the pinned buses and the parallel-pair prior.
+function _tap_knot_gain(Hm, wSolve, r, gainRows, sym, pinPairs, priorCols, priorInit, col0, x)
+  if gainRows === nothing
+    G = _se_gain_matrix(Hm, wSolve, sym)
+    g = Hm' * (wSolve .* r)
+  else
+    Hs = Hm[gainRows, :]
+    ws = wSolve[gainRows]
+    G = _se_gain_matrix(Hs, ws, sym)
+    g = Hs' * (ws .* r[gainRows])
+  end
+  isempty(pinPairs) || ((G, g) = _se_pin_steps(G, g, pinPairs))
+  for c0 in priorCols
+    λ = 1e-3 * abs(G[c0, c0])
+    G[c0, c0] += λ
+    g[c0] += λ * (priorInit[c0-col0+1] - x[c0])
+  end
+  return G, g
+end
+
+## WLS step with the steps `pins` held (column, step), the constraint rows
+## of `conIdx` in the KKT block. Returns (step, nothing) without
+## constraint rows, else (step, (multipliers, fell back)).
+function _tap_knot_solve(seSolver, G, g, pins, conIdx, Hm, r)
+  Gp, gp = isempty(pins) ? (G, g) : _se_pin_steps(G, g, pins)
+  isempty(conIdx) && return (_se_solve_normal_equations!(seSolver, Gp, gp), nothing)
+  C = Hm[conIdx, :]
+  rc = r[conIdx]
+  isempty(pins) || ((C, rc) = _se_pin_constraint(C, rc, pins))
+  dx, lam, fell = _se_solve_constrained!(seSolver, Gp, gp, C, rc)
+  return (dx, (lam, fell))
+end
+
+## J of the residuals `r` with the weights of the solve: the rows of the
+## gain (`gainRows`, nothing = all), without the constraint rows.
+function _tap_knot_j(r::Vector{Float64}, wSolve::Vector{Float64}, gainRows, conIdx)::Float64
+  rows = gainRows === nothing ? eachindex(r) : gainRows
+  return sum(wSolve[i] * r[i]^2 for i in rows if !(i in conIdx); init = 0.0)
+end
+
+## Knot check at the end of a converged solve: is each held support point a
+## minimum of J? For every held column and each direction the column is
+## moved by _TAP_KNOT_CHECK_STEP off its point, with the slope of that side
+## (one-sided difference at `x`), the other held columns and the held side
+## columns stay, and the other states follow by one Gauss-Newton step from
+## `x`. J at that point is compared with J at `x`: J must not fall in either
+## direction (tolerance 1e-9 relative). The step of the other states makes
+## the comparison one of the reduced J, which a column moved alone would
+## miss. Returns column => (minimum, dj_down, dj_up), the changes of J for
+## the move down and up.
+function _tap_knot_check(x::Vector{Float64}, held::Dict{Int,Float64}, sideCols, H, z, wSolve, gainRows, conIdx, sym, pinPairs, priorCols, priorInit, seSolver, stepScale, fdEps, activeMeas, net, slackIdx, nbus, Ybus, withVaOffset, shuntMap, tapMap)
+  out = Dict{Int,NamedTuple{(:minimum, :dj_down, :dj_up),Tuple{Bool,Float64,Float64}}}()
+  isempty(held) && return out
+  resid(xs) = begin
+    rs = z - _tap_knot_predict(xs, activeMeas, net, slackIdx, nbus, Ybus, withVaOffset, shuntMap, tapMap)
+    _wrap_angle_residuals!(rs, activeMeas)
+    rs
+  end
+  r0 = resid(x)
+  j0 = _tap_knot_j(r0, wSolve, gainRows, conIdx)
+  h0 = z - r0
+  cols = collect(keys(held))
+  side = Dict(-1 => _tap_knot_side_columns(H, h0, x, cols, -1, stepScale, fdEps, activeMeas, net, slackIdx, nbus, Ybus, withVaOffset, shuntMap, tapMap), 1 => _tap_knot_side_columns(H, h0, x, cols, 1, stepScale, fdEps, activeMeas, net, slackIdx, nbus, Ybus, withVaOffset, shuntMap, tapMap))
+  tolJ = 1e-9 * max(j0, 1.0)
+  for col in cols
+    dj = Dict{Int,Float64}()
+    for d in (-1, 1)
+      Hd = side[d]
+      G, g = _tap_knot_gain(Hd, wSolve, r0, gainRows, sym, pinPairs, priorCols, priorInit, tapMap.col0, x)
+      pins = Tuple{Int,Float64}[(c, c == col ? d * _TAP_KNOT_CHECK_STEP : 0.0) for c in cols]
+      for c in sideCols
+        push!(pins, (c, 0.0))
+      end
+      dx = first(_tap_knot_solve(seSolver, G, g, pins, conIdx, Hd, r0))
+      x1 = x .+ dx
+      x1[col] = x[col] + d * _TAP_KNOT_CHECK_STEP
+      dj[d] = _tap_knot_j(resid(x1), wSolve, gainRows, conIdx) - j0
+    end
+    out[col] = (minimum = dj[-1] >= -tolJ && dj[1] >= -tolJ, dj_down = dj[-1], dj_up = dj[1])
+  end
+  return out
+end
+
+## Record the knot check of a converged solve by (branch, changer) in
+## `store`: every changer with a knot column in this solve loses its old
+## entry, a held one gets (step, minimum, dj_down, dj_up), the step in s
+## (relative to neutral). Entries of changers that were no column of this
+## solve stay (a later solve with a reduced state map, the fixation run).
+function _tap_knot_record!(store::Dict{Tuple{Int,Int},NamedTuple}, tapMap::TapStateMap, knotCols, held::Dict{Int,Float64}, check)
+  for ts in tapMap.trafos, c in eachindex(ts.cols)
+    col = ts.cols[c]
+    (col != 0 && any(k -> first(k) == col, knotCols)) || continue
+    key = (ts.branch, c)
+    delete!(store, key)
+    haskey(check, col) && (store[key] = (step = held[col], minimum = check[col].minimum, dj_down = check[col].dj_down, dj_up = check[col].dj_up))
+  end
+  return store
 end
 
 ## iteration trace: J at the start of a step without the gated
@@ -8154,7 +8672,7 @@ function _se_dead_row_bus(net::Net, m::Measurement, energized::Set{Int})::Int
   elseif m.branchIdx !== nothing
     1 <= m.branchIdx <= length(net.branchVec) || return 0
     br = net.branchVec[m.branchIdx]
-    st = _branch_terminal_state(br)
+    st = branch_terminal_state(br)
     measured = m.direction === :to ? Int(br.toBus) : Int(br.fromBus)
     ends = st === :open_to ? (Int(br.fromBus), measured) : st === :open_from ? (Int(br.toBus), measured) : (Int(br.fromBus), Int(br.toBus))
     for b in ends
@@ -8279,7 +8797,7 @@ end
 ## one text line per row of the range check; the library log and run.log of
 ## the SE service carry the same text
 function _se_range_check_lines(net::Net, rows::AbstractVector)::Vector{String}
-  names = _bus_name_by_idx(net)
+  names = bus_name_by_idx(net)
   lines = String[]
   for r in rows
     bus = get(names, r.bus, string(r.bus))
@@ -9556,7 +10074,7 @@ function se_view(net::Net)
   end
 
   # shunts: classification of the estimation releases
-  name_by_idx = _bus_name_by_idx(net)
+  name_by_idx = bus_name_by_idx(net)
   busname(b) = get(name_by_idx, b, string(b))
   activeMeas = _active_measurements(Measurement[m for m in net.measurements])
   shunts = NamedTuple[]
@@ -9595,7 +10113,7 @@ function se_view(net::Net)
   taps = NamedTuple[]
   for (k, br) in enumerate(net.branchVec)
     br.tap_est_mode == :none && continue
-    set = _effective_tap_changers(br)
+    set = effective_tap_changers(br)
     regs = NamedTuple[]
     if set !== nothing
       for ch in set.changers
@@ -9603,7 +10121,7 @@ function se_view(net::Net)
         push!(regs, (changer = ch.name, kind = ch.kind, role = ch.role, side = ch.side, alpha_deg = ch.alpha_deg, du = ch.du, dphi_deg = ch.dphi_deg, neutral = ch.neutral, low = ch.low, high = ch.high))
       end
     end
-    push!(taps, (branch = k, name = getCompName(br.comp), mode = br.tap_est_mode, regulators = regs, closed = _branch_terminal_state(br) == :closed))
+    push!(taps, (branch = k, name = getCompName(br.comp), mode = br.tap_est_mode, regulators = regs, closed = branch_terminal_state(br) == :closed))
   end
 
   return (controllers = controllers, shunts = shunts, taps = taps, links = (closed_clusters = closed_clusters, open_links = open_links), excluded_measurements = prep.notes)
@@ -9793,7 +10311,7 @@ bus rows and of buses not estimated.
 function writeSEStateCSV(net::Net; file::AbstractString, format = result_csv_format())
   st = _se_start_state(net)
   st === nothing && error("writeSEStateCSV: no state-estimation result registered for this net; run runse! with state_estimation.update_net = true first")
-  name_by_idx = _bus_name_by_idx(net)
+  name_by_idx = bus_name_by_idx(net)
   label(i) = isempty(st.island_label) ? "" : st.island_label[i]
   # a result artifact (issue #386): output.csv_format like every other CSV of
   # the run; readSEStateCSV! accepts both delimiters
@@ -9870,7 +10388,7 @@ function readSEStateCSV!(net::Net; file::AbstractString)
   notBranches = Int[]
   if partial
     for (k, br) in enumerate(net.branchVec)
-      _branch_terminal_state(br) == :closed || continue
+      branch_terminal_state(br) == :closed || continue
       f = Int(br.fromBus)
       t = Int(br.toBus)
       (estimated[f] && estimated[t] && labels[f] == labels[t]) && continue
@@ -9936,7 +10454,7 @@ function runpf_from_se!(net::Net, maxIte::Int, tolerance::Float64 = 1e-8, verbos
     # difference is carried by one temporary delta load prosumer per bus,
     # appended at the tail and removed in the finally block below.
     savedLoads = [(n._pƩLoad, n._qƩLoad) for n in net.nodeVec]
-    name_by_idx = _bus_name_by_idx(net)
+    name_by_idx = bus_name_by_idx(net)
     iso = Set(net.isoNodes)
     for (i, n) in enumerate(net.nodeVec)
       i in iso && continue

@@ -22,7 +22,7 @@
 #          the case's own <stem>.config.yaml through resolve_config, so
 #          the pegase cases run with their documented rad/-1.0 convention.
 #
-# usage: julia --project=. tools/matpower_adapter_diff.jl [case files...]
+# usage: julia --project=lib/SparlectraAdapters tools/matpower_adapter_diff.jl [case files...]
 #        without arguments the bundled default list runs; missing files are
 #        reported loudly and skipped.
 
@@ -32,17 +32,18 @@ using Sparlectra
 # against THE repository checkout it lives in, never a stale worktree or
 # another depot copy picked up through a wrong --project
 let expected = normpath(joinpath(@__DIR__, "..", "src")), actual = normpath(String(pathof(Sparlectra)))
-  startswith(actual, expected) || error("tools guard: Sparlectra loaded from " * actual * ", expected under " * expected * "; start julia with --project=" * normpath(joinpath(@__DIR__, "..")))
+  startswith(actual, expected) || error("tools guard: Sparlectra loaded from " * actual * ", expected under " * expected * "; start julia with --project=" * normpath(joinpath(@__DIR__, "..", "lib", "SparlectraAdapters")))
 end
+using SparlectraAdapters
 using Printf
 
 function _diff_one(case_path::AbstractString)
   cfgfile = Sparlectra.DEFAULT_SPARLECTRA_CONFIG_PATH
   resolved = Sparlectra.resolve_config(cfgfile, case_path)
   cfg = resolved.config
-  mpc = Sparlectra.MatpowerIO.read_case(case_path; legacy_compat = true)
+  mpc = SparlectraAdapters.MatpowerIO.read_case(case_path; legacy_compat = true)
 
-  netA = Sparlectra.createNetFromMatPowerCase(
+  netA = SparlectraAdapters.createNetFromMatPowerCase(
     mpc = mpc,
     flatstart = cfg.powerflow.start_mode.flatstart,
     enable_pq_gen_controllers = cfg.matpower.enable_pq_gen_controllers,
@@ -61,13 +62,13 @@ function _diff_one(case_path::AbstractString)
     preallocate_network = cfg.model.preallocate_network,
     preallocate_min_buses = cfg.model.preallocate_min_buses,
   )
-  Sparlectra.MatpowerIO.apply_mp_isolated_buses!(netA, mpc)
-  Sparlectra.MatpowerIO.apply_mp_bus_vmva_init!(netA, mpc; flatstart = cfg.powerflow.start_mode.flatstart)
-  Sparlectra._apply_config_net_parameters!(netA, cfg)
+  SparlectraAdapters.MatpowerIO.apply_mp_isolated_buses!(netA, mpc)
+  SparlectraAdapters.MatpowerIO.apply_mp_bus_vmva_init!(netA, mpc; flatstart = cfg.powerflow.start_mode.flatstart)
+  Sparlectra.apply_config_net_parameters!(netA, cfg)
   netA.bus_shunt_model = Sparlectra.normalize_bus_shunt_model(cfg.model.bus_shunt_model)
 
-  opts = Sparlectra.matpower_adapter_options(cfg)
-  case = Sparlectra.convert_case(MatpowerAdapter(), mpc, opts)
+  opts = SparlectraAdapters.matpower_adapter_options(cfg)
+  case = SparlectraAdapters.convert_case(SparlectraAdapters.MatpowerAdapter(), mpc, opts)
   netB = Sparlectra.build_net(case; config = cfg)
 
   ok = true
@@ -145,8 +146,10 @@ function _diff_one(case_path::AbstractString)
 end
 
 function main(args)
-  default_root = normpath(joinpath(@__DIR__, "..", "data", "mpower"))
-  webui_root = expanduser("~/.local/state/sparlectra/webui/data/mpower")
+  # downloaded cases live in the shared case cache of SparlectraAdapters
+  # (SPARLECTRA_LARGE_CASES_DIR moves it), the shipped ones in its data folder
+  default_root = SparlectraAdapters.large_cases_dir()
+  shipped_root = joinpath(pkgdir(SparlectraAdapters), "data", "mpower")
   cases = isempty(args) ? [
     joinpath(default_root, "case14.m"),
     joinpath(default_root, "case57.m"),
@@ -159,7 +162,7 @@ function main(args)
   failed = 0
   for case_path in cases
     if !isfile(case_path)
-      alt = joinpath(webui_root, basename(case_path))
+      alt = joinpath(shipped_root, basename(case_path))
       if isfile(alt)
         case_path = alt
       else

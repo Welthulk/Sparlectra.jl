@@ -1,5 +1,7 @@
 # Generic Control Framework
 
+Symbols and units follow the [Notation](notation.md) page.
+
 `runpf!` is the inner numerical solver; `run_control!` runs
 controller-driven outer iterations around repeated power-flow solves, and
 `run_sparlectra` dispatches through it whenever
@@ -286,7 +288,7 @@ controller" regulates a *power* setpoint). Sparlectra supports both:
 
 1. **One combined controller**: `mode = :voltage_and_branch_active_power`
    with `control_ratio = true` and `control_phase = true` (one status, one
-   report row; `examples/others/tap_control_demo_grid.jl`).
+   report row; [`examples/others/tap_control_demo_grid.jl`](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/examples/others/tap_control_demo_grid.jl)).
 2. **Two independent controllers on one transformer** (split combined
    regulation): a `mode = :voltage` controller owning the ratio tap and a
    `mode = :branch_active_power` controller owning the phase tap:
@@ -302,7 +304,7 @@ controller" regulates a *power* setpoint). Sparlectra supports both:
    ```
 
    Each channel keeps its own target, deadband, status, and report/trace
-   rows. Demo: `examples/others/tap_control_schraeg_two_controllers.jl`.
+   rows. Demo: [`examples/others/tap_control_schraeg_two_controllers.jl`](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/examples/others/tap_control_schraeg_two_controllers.jl).
 
 ### Per-actuator exclusivity and step sizing
 

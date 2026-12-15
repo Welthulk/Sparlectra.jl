@@ -6,10 +6,8 @@ on:
       - main
   workflow_dispatch:
 
-# contents: write — the build job pushes regenerated Literate artifacts
-# (notebooks/, docs/src/generated/) back to the branch when they are stale.
 permissions:
-  contents: write
+  contents: read
   pages: write
   id-token: write
 
@@ -22,8 +20,20 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      # docs/make.jl takes SparlectraApp (its docstrings are part of the
+      # reference pages) from a checkout next to this one, so both go side by
+      # side into the workspace; the application repository is public, no
+      # secret is needed
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          path: Sparlectra
+
+      - name: Checkout SparlectraApp next to it
+        uses: actions/checkout@v5
+        with:
+          repository: Welthulk/SparlectraApp.jl
+          path: SparlectraApp.jl
 
       - name: Setup Julia
         uses: julia-actions/setup-julia@v3
@@ -35,7 +45,7 @@ jobs:
 
       - name: Resolve and instantiate docs environment
         run: |
-          julia --project=docs -e '
+          julia --project=Sparlectra/docs -e '
             using Pkg
 
             registries = Pkg.Registry.reachable_registries()
@@ -53,35 +63,16 @@ jobs:
             Pkg.precompile()
           '
 
-      # Regenerate the Literate outputs (Documenter page + notebook)
-      # BEFORE the docs build, so the deployed page is always fresh even if a
-      # contributor edited docs/lit/*.jl without regenerating locally.
-      - name: Regenerate Literate outputs
-        run: julia --project=docs docs/generate_notebooks.jl
-
-      # The workshop installer copies notebooks/*.ipynb of the installed package, so stale
-      # committed artifacts must be pushed back, not just rebuilt. Loop-safe:
-      # pushes made with GITHUB_TOKEN do not retrigger workflows, and a rerun
-      # would find no diff anyway.
-      - name: Commit regenerated Literate artifacts
-        run: |
-          git add notebooks docs/src/generated
-          if git diff --cached --quiet; then
-            echo "Literate artifacts are up to date."
-          else
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git commit -m "Regenerate Literate artifacts (docs page + notebook)"
-            git push origin HEAD:"$GITHUB_REF_NAME"
-          fi
-
+      # the workshops have their own documentation in SparlectraWorkshops.jl;
+      # make.jl writes the environment of SparlectraApp from the checkout
+      # next to this one
       - name: Build documentation
-        run: julia --project=docs docs/make.jl
+        run: julia --project=Sparlectra/docs Sparlectra/docs/make.jl
 
       - name: Copy documentation build to Pages artifact directory
         run: |
           mkdir -p _site
-          cp -r docs/build/* _site/
+          cp -r Sparlectra/docs/build/* _site/
 
       - name: Upload GitHub Pages artifact
         uses: actions/upload-pages-artifact@v5

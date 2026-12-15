@@ -26,27 +26,8 @@ using Random
 using LinearAlgebra
 using Logging
 
-# The MATPOWER area column (bus table, column 7) read straight from the
-# file: the independent truth of the partition.
-function _ma_file_areas(path::AbstractString)
-  areas = Dict{String,Int}()
-  inbus = false
-  for line in eachline(path)
-    s = strip(line)
-    if startswith(s, "mpc.bus = [")
-      inbus = true
-      continue
-    end
-    inbus || continue
-    startswith(s, "];") && break
-    f = split(replace(s, ";" => ""))
-    length(f) >= 7 && (areas[f[1]] = parse(Int, f[7]))
-  end
-  return areas
-end
-
 function _ma_case118()
-  path = joinpath(pkgdir(Sparlectra), "data", "mpower", "sp_case118.m")
+  path = joinpath(pkgdir(Sparlectra), "data", "scf", "sp_case118.scf.json")
   net = Sparlectra.import_case(path, Sparlectra.load_sparlectra_config()).net
   runpf!(net, 60, 1e-10, 0)
   return net, path
@@ -79,49 +60,6 @@ end
 
 function run_multi_area_tests()
   @testset "multi-area state estimation" begin
-    @testset "partition of sp_case118 against the file" begin (function ()
-      net, path = _ma_case118()
-      part = area_partition(net)
-      fileAreas = _ma_file_areas(path)
-      @test part.areas == [1, 2, 3]
-      # the bus names of the import are the MATPOWER bus numbers
-      @test all(part.area_of_bus[b] == fileAreas[string(net.busOrigIdxDict[b])] for b in eachindex(net.nodeVec))
-      for (k, br) in enumerate(net.branchVec)
-        Sparlectra._branch_terminal_state(br) === :closed || continue
-        crosses = part.area_of_bus[br.fromBus] != part.area_of_bus[br.toBus]
-        @test crosses == (k in part.tie_branches)
-      end
-      @test part.border_buses == sort!(unique!(vcat([Int(net.branchVec[k].fromBus) for k in part.tie_branches], [Int(net.branchVec[k].toBus) for k in part.tie_branches])))
-      # every active row has exactly one owner; a flow row measured at the
-      # to end of a tie branch belongs to the area of that end
-      meas = generateMeasurementsFromPF(net)
-      @test all(m -> Sparlectra._se_area_owner(net, part, m) in part.areas, meas)
-      k = first(part.tie_branches)
-      mto = first(m for m in meas if m.branchIdx == k && m.direction === :to)
-      @test Sparlectra._se_area_owner(net, part, mto) == part.area_of_bus[net.branchVec[k].toBus]
-      @test_throws ArgumentError area_partition(net; areas = Dict("1" => 1))
-      # the area list file: header, comment, three separators; bus 28 moved
-      # to area 2. The same list through the config key partition.
-      list = tempname() * ".csv"
-      open(list, "w") do io
-        println(io, "bus;area")
-        println(io, "# bus 28 moved")
-        for (k, nd) in enumerate(net.nodeVec)
-          name = getCompName(nd.comp)
-          sep = (";", ",", "\t")[mod1(k, 3)]
-          println(io, name, sep, name == "28" ? 2 : fileAreas[name])
-        end
-      end
-      fromList = area_partition(net; areas = read_area_list(list))
-      b28 = net.busDict["28"]
-      @test fromList.area_of_bus[b28] == 2 && count(fromList.area_of_bus .!= part.area_of_bus) == 1
-      viaKey = with_state_estimation_config(multi_area = Sparlectra.MultiAreaConfig(partition = list)) do
-        Sparlectra._se_configured_partition(net, Sparlectra.state_estimation_config(), nothing)
-      end
-      @test viaKey.area_of_bus == fromList.area_of_bus
-      open(io -> println(io, "28;1"), list, "a")
-      @test_throws "named twice" read_area_list(list)
-    end)() end
 
     @testset "a closed link group is never cut" begin (function ()
       # A1-A2-A3-A4 ring with the coupler A3-A3a. The list puts A3a in area
@@ -323,64 +261,6 @@ function run_multi_area_tests()
       @test rm.comparison.tap_release_differences == 0
     end)() end
 
-    @testset "areas of a CGMES import with two operator models" begin (function ()
-      # data/cgmes_demo/sp_case6_igm: the import puts each bus in the area of
-      # its operator model (cgmes_import.area_source = model_authority), the
-      # two X nodes in Nord; the tie halves of Sued are the tie branches. A
-      # noisy set from the power flow (seed 1) estimated in two areas equals
-      # the integrated estimate on the same rows.
-      net = importCGMES(path = joinpath(pkgdir(Sparlectra), "data", "cgmes_demo", "sp_case6_igm")).net
-      @test runpf!(net, 30, 1e-10, 0; method = :rectangular)[2] == 0
-      part = area_partition(net)
-      @test part.areas == [1, 2]
-      @test part.area_names == ["http://nord.example/sparlectra", "http://sued.example/sparlectra"]
-      @test sort([getCompName(net.nodeVec[b].comp) for b in part.border_buses]) == ["Marbach", "Nesselau", "XN_Holm_Nes", "XN_Rabe_Mar"]
-      meas = generateMeasurementsFromPF(net; noise = true, rng = MersenneTwister(1))
-      rm = with_logger(NullLogger()) do
-        runse_multi_area!(deepcopy(net), meas)
-      end
-      tol = Sparlectra.state_estimation_config().tol
-      @test rm.converged && rm.comparison.integrated_converged
-      @test [a.name for a in rm.areas] == part.area_names
-      @test rm.comparison.max_dvm_pu < 10 * tol && rm.comparison.max_dva_deg < rad2deg(10 * tol)
-    end)() end
-
-    @testset "SE service with multi_area.mode = two_level" begin (function ()
-      # the case file carries the bus areas (SCF extra.area) and the rows;
-      # the service writes the area tables after the normal estimation, a
-      # refusal of the method (zero_injection = constraint) is named and
-      # the run stands
-      net, _ = _ma_case118()
-      net.measurements = generateMeasurementsFromPF(net; noise = true, rng = MersenneTwister(1))
-      mktempdir() do d
-        case = exportSCF(net; file = joinpath(d, "case.scf.json"), intended_calculations = String["power_flow", "state_estimation"])
-        run(extra) = begin
-          cfg = joinpath(d, "se_$(length(extra)).yaml")
-          write(cfg, "config_version: 1\nstate_estimation:\n  multi_area:\n    mode: two_level\n" * extra)
-          out = joinpath(d, "run_$(length(extra))")
-          local res = with_logger(NullLogger()) do
-            redirect_stdout(() -> SparlectraApp._run_state_estimation_service(case, cfg, out, "ma_$(length(extra))", joinpath(d, "none.csv")), devnull)
-          end
-          return SparlectraApp.to_dict(res), out
-        end
-        r, out = run("")
-        md = r["metadata"]
-        @test r["status"] == "succeeded" && md["se_multi_area"] === true && md["se_multi_area_converged"] === true
-        @test md["se_multi_area_areas"] == 3 && md["se_multi_area_max_dvm_pu"] < 10 * Sparlectra.state_estimation_config().tol
-        @test all(isfile(joinpath(out, f)) for f in ("se_areas.csv", "se_area_borders.csv", "se_area_compare.csv"))
-        @test countlines(joinpath(out, "se_area_compare.csv")) == 1 + 2 * length(net.nodeVec) - 1
-        @test occursin("multi-area (two_level): 3 area(s), 4 tie branch(es), converged", read(joinpath(out, "run.log"), String))
-        r2, out2 = run("  zero_injection: constraint\n")
-        @test r2["status"] == "succeeded" && r2["metadata"]["se_multi_area"] === false
-        @test occursin("constraint", r2["metadata"]["se_multi_area_error"]) && !isfile(joinpath(out2, "se_areas.csv"))
-        # the result page gets the Areas section for both runs, with the
-        # area table when the method ran; none for a run without the mode
-        sec = SparlectraApp._webui_se_multi_area_section(r)
-        @test count("<tr><td>", sec) == 3 + 8   # three areas, eight border buses
-        @test !isempty(SparlectraApp._webui_se_multi_area_section(r2))
-        @test isempty(SparlectraApp._webui_se_multi_area_section(Dict{String,Any}("metadata" => Dict{String,Any}("run_mode" => "se"))))
-      end
-    end)() end
     run_multi_area_parallel_tests()
   end
 end

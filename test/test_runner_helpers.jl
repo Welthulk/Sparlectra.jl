@@ -244,26 +244,6 @@ function run_csv(path::AbstractString)
   return (header = cells(first(lines)), rows = [cells(line) for line in lines[2:end]], number = number)
 end
 
-"""
-    cgmes_report_plain(output_dir) -> String
-
-The CGMES import report of a service run (`cgmes_import_report.md`) as the
-reader of the Web UI viewer sees it: rendered by the Markdown standard
-library, tags removed, one line per heading, list item, table row and
-preformatted line (table cells joined by `" | "`). Tests assert on this text,
-so they check the content and the rendering together, not the Markdown
-spelling of the file.
-"""
-function cgmes_report_plain(output_dir::AbstractString)::String
-  html = sprint(show, MIME"text/html"(), SparlectraApp.Markdown.parse(read(joinpath(output_dir, "cgmes_import_report.md"), String)))
-  html = replace(html, r"</t[dh]>" => " | ", r"</(p|li|h\d|tr)>" => "\n")
-  html = replace(html, r"<[^>]+>" => "")
-  html = replace(html, r"&#(\d+);" => m -> string(Char(parse(Int, m[3:(end - 1)]))))
-  html = replace(html, "&lt;" => "<", "&gt;" => ">", "&quot;" => "\"", "&amp;" => "&")
-  return join(filter(!isempty, rstrip.(strip.(split(html, '\n')), '|') .|> rstrip), "\n")
-end
-
-
 const _FIXTURE_NET_CACHE = Dict{String,Any}()
 
 """
@@ -274,12 +254,12 @@ with pinned packaged-default import options (so the fixture never depends
 on whatever configuration a previous testset installed) and every call
 returns a deepcopy, so testsets can mutate their copy freely.
 
-Since load_fixture_net the first-choice names are the SHIPPED
+The names are the SHIPPED
 demo cases sp_case5, sp_case6tap, sp_case14, sp_case60, sp_case188: a
-fresh install loads them without any download. The legacy names case9,
-case14, case57 resolve against the LOCAL data/mpower cache only and exist for the
-testsets that guard externally anchored MATPOWER reference values; their
-callers must gate on `fixture_net_available` and speak their skip. CGMES
+fresh install loads them without any download, and warmup_casePST, the SCF
+fixture converted once from its MATPOWER file. The MATPOWER cases case9,
+case14, case57 that guard externally anchored reference values are fixtures
+of the SparlectraAdapters suite. CGMES
 deliveries are not fixtures here on purpose: their imports exercise
 importer options and ARE the test subject, a shared cached net would test
 the cache instead.
@@ -291,64 +271,20 @@ function load_fixture_net(name::AbstractString)
   return deepcopy(net)
 end
 
-"""
-    large_case_dir() -> Union{Nothing,String}
-
-The shared large-case directory from `Sparlectra.large_cases_dir()`, or
-`nothing` when it does not exist. The package resolves it: the
-`SPARLECTRA_LARGE_CASES_DIR` override first, otherwise the Web UI user case
-directory, so a case downloaded once through the Web UI is available here too.
-
-The suite used to resolve these out of `data/mpower` in the checkout, which is
-where the package downloaded into: having used the package decided how many
-assertions ran, 7180 against 7121 on a fresh tree, and nothing said so.
-"""
-function large_case_dir()::Union{Nothing,String}
-  dir = Sparlectra.large_cases_dir()
-  return isdir(dir) ? abspath(dir) : nothing
-end
-
-"""
-    large_case_path(filename) -> Union{Nothing,String}
-
-Path of `filename` under [`large_case_dir`](@ref), or `nothing` when the
-directory is absent or the file is not in it. Callers gate on the result and
-print a spoken SKIPPED line; nothing downloads.
-"""
-function large_case_path(filename::AbstractString)::Union{Nothing,String}
-  dir = large_case_dir()
-  dir === nothing && return nothing
-  path = joinpath(dir, String(filename))
-  return isfile(path) ? path : nothing
-end
-
-"""
-    cgmes_fixture_dir(case) -> String
-
-Folder of the checked-in CGMES delivery exported from the shipped case
-`case`: `data/cgmes_demo/<case>` with the four profile files EQ, TP, SSH
-and SV, written by `tools/gen_cgmes_fixtures.jl` under a fixed header stamp.
-The CGMES tests import these folders directly and pack a zip at run time
-where the service layer needs a case file; no zip is checked in.
-"""
-cgmes_fixture_dir(case::AbstractString)::String = joinpath(dirname(@__DIR__), "data", "cgmes_demo", String(case))
-
-# legacy MATPOWER fixtures come from the shared large-case directory; callers
-# gate on this and print a spoken SKIPPED line instead of downloading
-fixture_net_available(name::AbstractString) = startswith(String(name), "sp_case") || String(name) == "warmup_casePST" || large_case_path(string(name, ".m")) !== nothing
+# the core fixtures are the shipped SCF cases and warmup_casePST (F5); the
+# MATPOWER cases case9, case14, case57 are fixtures of the SparlectraAdapters suite
+fixture_net_available(name::AbstractString) = startswith(String(name), "sp_case") || String(name) == "warmup_casePST"
 
 function _import_fixture_net(name::String)
   if startswith(name, "sp_case")
-    path = joinpath(dirname(Sparlectra.MPOWER_DIR), "scf", string(name, ".scf.json"))
+    path = pkgdir(Sparlectra, "data", "scf", string(name, ".scf.json"))
     isfile(path) || error(string("unknown fixture net: ", name, " (shipped cases: sp_case5, sp_case6tap, sp_case14, sp_case60, sp_case188)"))
     return Sparlectra.importSCF(path)
   end
-  name in ("warmup_casePST", "case9", "case14", "case57") || error(string("unknown fixture net: ", name, " (known: sp_case5, sp_case6tap, sp_case14, sp_case60, sp_case188 and warmup_casePST shipped; case9, case14, case57 from SPARLECTRA_LARGE_CASES_DIR)"))
-  # warmup_casePST is TRACKED and lives in the checkout; the legacy cases are
-  # not shipped and come from SPARLECTRA_LARGE_CASES_DIR
-  path = name == "warmup_casePST" ? joinpath(Sparlectra.MPOWER_DIR, string(name, ".m")) : large_case_path(string(name, ".m"))
-  (path === nothing || !isfile(path)) && error(string("fixture case file missing (gate on fixture_net_available): ", name, ".m; set SPARLECTRA_LARGE_CASES_DIR to a directory that holds it"))
-  return Sparlectra.createNetFromMatPowerFile(filename = path, flatstart = false, enable_pq_gen_controllers = true, bus_shunt_model = :admittance, matpower_shift_sign = 1.0, matpower_shift_unit = :deg, matpower_ratio = :normal, tap_changer_model = :ideal)
+  name == "warmup_casePST" || error(string("unknown fixture net: ", name, " (core fixtures: sp_case5, sp_case6tap, sp_case14, sp_case60, sp_case188, warmup_casePST; case9, case14, case57 are fixtures of the SparlectraAdapters suite)"))
+  # F5: warmup_casePST.m converted once with the option set of the Adapters
+  # helper and include_start_state = true (lib/SparlectraAdapters/tools/build_core_test_fixtures.jl)
+  return Sparlectra.importSCF(joinpath(@__DIR__, "fixtures", "scf", "warmup_casePST.scf.json"))
 end
 
 ## Scratch paths for the suite. `tempname()` names a file in /tmp that
@@ -671,25 +607,6 @@ function isolated_first_net()::Net
   return net
 end
 
-# The solved isolated_first_net and two CGMES snapshots of it: s1 as
-# exported, s2 with both terminals of line C - D disconnected, so C keeps
-# only its switch to B and the import types it Isolated.
-function isolated_first_cgmes_snapshots()
-  C = Sparlectra.CGMESImporter
-  net = isolated_first_net()
-  redirect_stdout(() -> runpf!(net, 30, 1e-8, 0), devnull)
-  dir = mktempdir()
-  redirect_stdout(() -> writeCGMESFiles(net; path = dir), devnull)
-  s1 = redirect_stdout(() -> C.loadCGMES(sort!(readdir(dir; join = true))), devnull)
-  s2 = deepcopy(s1)
-  tn_c = only(x for x in s2.byclass[:TopologicalNode] if s2.objects[x].attrs[:name] == "C")
-  terms = [s2.objects[t] for t in s2.byclass[:Terminal]]
-  cd = only(m for m in s2.byclass[:ACLineSegment] if any(t -> t.refs[:ConductingEquipment] == m && t.refs[:TopologicalNode] == tn_c, terms))
-  for t in terms
-    t.refs[:ConductingEquipment] == cd && (t.attrs[:connected] = "false")
-  end
-  return net, s1, s2
-end
 
 # Bus B of the solved isolated_first_net with line C - D out of service,
 # solved from its own solution (C keeps its start): the high-voltage

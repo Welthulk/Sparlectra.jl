@@ -31,6 +31,17 @@ const _SCF_CASE_DATA = normpath(joinpath(@__DIR__, "..", "data", "scf"))
 const _SCF_SERIES_DATA = normpath(joinpath(@__DIR__, "..", "data", "qsts"))
 const _SCF_SERIES_SHIPPED = joinpath(_SCF_SERIES_DATA, "sp_case14_day.qsts.zip")
 
+# the component ids of sp_case14 by their external id: the ids follow the
+# order the builder writes the components in, the external ids stay
+function _sp14_id(external_id::AbstractString)::Int
+  extra = read_scf_json(joinpath(_SCF_CASE_DATA, "sp_case14.scf.json")).sparlectra.extra
+  return parse(Int, only(k for (k, v) in extra if v isa AbstractDict && get(v, "external_id", nothing) == external_id))
+end
+# the eight loads (the first 18 MW, the second 14 MW) and two generators
+const _SP14_LD = [_sp14_id(e) for e in (raw"#Ld_110.0\_5\_#4", raw"#Ld_110.0\_8\_#5", raw"#Ld_110.0\_9\_#6", raw"#Ld_20.0\_10\_#7", raw"#Ld_20.0\_11\_#8", raw"#Ld_20.0\_12\_#9", raw"#Ld_20.0\_13\_#10", raw"#Ld_20.0\_14\_#11")]
+const _SP14_GEN_DALLWITZ = _sp14_id(raw"#Gen_110\_4\_#2")
+const _SP14_GEN_EICHLOH = _sp14_id(raw"#Gen_110\_6\_#3")
+
 # a two-step series zip on sp_case14 with `delta` as delta.csv, for the
 # checks of the reader
 function _scf_series_test_zip(dir::AbstractString, delta::AbstractString)::String
@@ -170,8 +181,8 @@ function run_scf_series_tests()
       # set ops: the reader returns the same ops, labels default to the step
       local base = read_scf_json(joinpath(_SCF_CASE_DATA, "sp_case14.scf.json"))
       local ops = [
-        [PatchOp(op = :set, target = :load, id = 32, field = :p, value = 5.25), PatchOp(op = :set, target = :generator, id = 41, field = :qmin, value = nothing),
-          PatchOp(op = :scale, target = :generator, id = 42, field = :p, factor = 0.5), PatchOp(op = :set, target = :bus, id = 1, field = :vm_start, value = 1.01)],
+        [PatchOp(op = :set, target = :load, id = _SP14_LD[1], field = :p, value = 5.25), PatchOp(op = :set, target = :generator, id = _SP14_GEN_DALLWITZ, field = :qmin, value = nothing),
+          PatchOp(op = :scale, target = :generator, id = _SP14_GEN_EICHLOH, field = :p, factor = 0.5), PatchOp(op = :set, target = :bus, id = 1, field = :vm_start, value = 1.01)],
         [PatchOp(op = :status, target = :branch, id = 26, value = 0.0)],
       ]
       local plain = SCFSeries(name = "plain", base = base, steps = [SCFSeriesStep(1, "", "1"), SCFSeriesStep(2, "", "2")], ops = ops)
@@ -179,7 +190,7 @@ function run_scf_series_tests()
       local back = read_scf_series(p1)
       @test back.ops == ops && back.step_minutes === nothing && [s.label for s in back.steps] == ["1", "2"]
       @test Sparlectra._scf_series_read_entries(write_scf_series(joinpath(dir, "d.qsts.zip"), back)) == Sparlectra._scf_series_read_entries(p1)
-      @test occursin("\n1,set,generator,41,qmin,\n", Sparlectra._scf_series_read_entries(p1)["delta.csv"])
+      @test occursin("\n1,set,generator,$(_SP14_GEN_DALLWITZ),qmin,\n", Sparlectra._scf_series_read_entries(p1)["delta.csv"])
     end)() end
 
     @testset "load-time checks name the CSV line" begin (function ()
@@ -187,22 +198,22 @@ function run_scf_series_tests()
       local head = "step,op,target,id,field,value\n"
       # (rows after the header, CSV line of the error, words of the message)
       local rows = [
-        ("1,scale,load,32,0.9\n", 2, "expected 6 fields"),
-        ("3,scale,load,32,,0.9\n", 2, "is not a step of series.json"),
-        ("2,scale,load,32,,0.9\n1,scale,load,33,,0.9\n", 3, "step 1 after step 2"),
-        ("1,drop,load,32,,1\n", 2, "op must be set, scale or status"),
+        ("1,scale,load,$(_SP14_LD[1]),0.9\n", 2, "expected 6 fields"),
+        ("3,scale,load,$(_SP14_LD[1]),,0.9\n", 2, "is not a step of series.json"),
+        ("2,scale,load,$(_SP14_LD[1]),,0.9\n1,scale,load,$(_SP14_LD[2]),,0.9\n", 3, "step 1 after step 2"),
+        ("1,drop,load,$(_SP14_LD[1]),,1\n", 2, "op must be set, scale or status"),
         ("1,scale,tap_controller,46,,1\n", 2, "target \"tap_controller\" is not one of"),
-        ("1,scale,load,32,,NaN\n", 2, "is not a finite number"),
+        ("1,scale,load,$(_SP14_LD[1]),,NaN\n", 2, "is not a finite number"),
         ("1,scale,load,99,,0.9\n", 2, "unknown component id 99"),
-        ("1,scale,load,41,,0.9\n", 2, "id 41 is a generator, not a load"),
-        ("1,scale,load,32,,0.9\n1,set,load,32,p,5\n", 3, "second write of p in step 1; the first is at delta.csv line 2"),
-        ("1,set,load,32,p,\n", 2, "set p needs a value"),
-        ("1,set,load,32,power,1\n", 2, "set field must be one of"),
+        ("1,scale,load,$(_SP14_GEN_DALLWITZ),,0.9\n", 2, "id $(_SP14_GEN_DALLWITZ) is a generator, not a load"),
+        ("1,scale,load,$(_SP14_LD[1]),,0.9\n1,set,load,$(_SP14_LD[1]),p,5\n", 3, "second write of p in step 1; the first is at delta.csv line 2"),
+        ("1,set,load,$(_SP14_LD[1]),p,\n", 2, "set p needs a value"),
+        ("1,set,load,$(_SP14_LD[1]),power,1\n", 2, "set field must be one of"),
         ("1,status,branch,26,p,0\n", 2, "status takes no field"),
         ("1,status,branch,26,,2\n", 2, "status value must be 0 or 1"),
-        ("1,set,load,32,in_service,1\n", 2, "set in_service 1 needs the parked values of id 32"),
-        ("1,set,generator,41,in_service,0\n1,set,generator,41,p,10\n", 3, "id 41 is parked in this step by set in_service 0 at delta.csv line 2"),
-        ("1,scale,load,32,,0.9\n# late\n", 3, "a comment is allowed only above the header"),
+        ("1,set,load,$(_SP14_LD[1]),in_service,1\n", 2, "set in_service 1 needs the parked values of id $(_SP14_LD[1])"),
+        ("1,set,generator,$(_SP14_GEN_DALLWITZ),in_service,0\n1,set,generator,$(_SP14_GEN_DALLWITZ),p,10\n", 3, "id $(_SP14_GEN_DALLWITZ) is parked in this step by set in_service 0 at delta.csv line 2"),
+        ("1,scale,load,$(_SP14_LD[1]),,0.9\n# late\n", 3, "a comment is allowed only above the header"),
       ]
       for (delta, line, words) in rows
         local msg = _scf_series_error_text(() -> read_scf_series(_scf_series_test_zip(dir, head * delta)))
@@ -210,7 +221,7 @@ function run_scf_series_tests()
       end
       @test occursin("delta.csv line 1: the header must be", _scf_series_error_text(() -> read_scf_series(_scf_series_test_zip(dir, "step,op,target,id,value\n"))))
       # a byte order mark and a comment above the header are fine
-      @test read_scf_series(_scf_series_test_zip(dir, "﻿# note\n" * head * "1,scale,load,32,,0.9\n")).ops[1][1].factor == 0.9
+      @test read_scf_series(_scf_series_test_zip(dir, "﻿# note\n" * head * "1,scale,load,$(_SP14_LD[1]),,0.9\n")).ops[1][1].factor == 0.9
       # the entries and the manifest
       local texts = Sparlectra._scf_series_texts(series)
       local bad = entries -> _scf_series_error_text(() -> read_scf_series(Sparlectra._scf_series_write_zip(joinpath(dir, string("m", length(readdir(dir)), ".zip")), entries)))
@@ -225,49 +236,49 @@ function run_scf_series_tests()
 
     @testset "a unit with status 0 in the base case is parked" begin (function ()
       local base = read_scf_json(joinpath(_SCF_CASE_DATA, "sp_case14.scf.json"))
-      only(filter(r -> r.id == 33, base.data.sym_load)).status = 0
-      local others = [PatchOp(op = :scale, target = :load, id = id, factor = 0.9) for id in (32, 34, 35, 36, 37, 38, 39)]
-      local back_on = [PatchOp(op = :set, target = :load, id = 33, field = :in_service, value = 1.0), PatchOp(op = :scale, target = :load, id = 33, factor = 0.5)]
+      only(filter(r -> r.id == _SP14_LD[2], base.data.sym_load)).status = 0
+      local others = [PatchOp(op = :scale, target = :load, id = id, factor = 0.9) for id in _SP14_LD[[1; 3:8]]]
+      local back_on = [PatchOp(op = :set, target = :load, id = _SP14_LD[2], field = :in_service, value = 1.0), PatchOp(op = :scale, target = :load, id = _SP14_LD[2], factor = 0.5)]
       local s = SCFSeries(name = "parked", base = base, steps = [SCFSeriesStep(k, "", string(k)) for k in 1:3], ops = [others, back_on, PatchOp[]])
-      @test s.parked == [33] && s.index.parked_values[33].pVal == 14.0
+      @test s.parked == [_SP14_LD[2]] && s.index.parked_values[_SP14_LD[2]].pVal == 14.0
       local plain = Sparlectra.build_net(base)
       local net = Sparlectra.build_net(s)
       local ref = Sparlectra.build_net(s)
-      local k33 = s.index.internal_by_id[33]
-      local bus = Sparlectra._scf_prosumer_bus(net.prosumpsVec[k33])
+      local kpark = s.index.internal_by_id[_SP14_LD[2]]
+      local bus = Sparlectra._scf_prosumer_bus(net.prosumpsVec[kpark])
       # the plain reader keeps the unit in service; the series parks it in place
-      @test (plain.prosumpsVec[k33].pVal, plain.nodeVec[bus]._pƩLoad) == (14.0, 14.0)
-      @test (net.prosumpsVec[k33].pVal, net.prosumpsVec[k33].proSumptionType, net.nodeVec[bus]._pƩLoad) == (0.0, Sparlectra.Consumption, 0.0)
+      @test (plain.prosumpsVec[kpark].pVal, plain.nodeVec[bus]._pƩLoad) == (14.0, 14.0)
+      @test (net.prosumpsVec[kpark].pVal, net.prosumpsVec[kpark].proSumptionType, net.nodeVec[bus]._pƩLoad) == (0.0, Sparlectra.Consumption, 0.0)
       @test length(net.prosumpsVec) == length(plain.prosumpsVec)
       # step 1 scales the others and leaves the parked unit parked
       local undo = apply!(net, s.ops[1], s.index)
-      @test (net.prosumpsVec[k33].pVal, net.nodeVec[bus]._pƩLoad) == (0.0, 0.0)
-      @test net.prosumpsVec[s.index.internal_by_id[32]].pVal == 18.0 * 0.9
+      @test (net.prosumpsVec[kpark].pVal, net.nodeVec[bus]._pƩLoad) == (0.0, 0.0)
+      @test net.prosumpsVec[s.index.internal_by_id[_SP14_LD[1]]].pVal == 18.0 * 0.9
       restore!(net, undo)
       @test _qsts_bitwise_diffs(ref, net) == String[]
       # step 2 brings it back with its base values, then scales it
       undo = apply!(net, s.ops[2], s.index)
-      @test (net.prosumpsVec[k33].pVal, net.prosumpsVec[k33].qVal, net.nodeVec[bus]._pƩLoad) == (7.0, 2.0, 7.0)
+      @test (net.prosumpsVec[kpark].pVal, net.prosumpsVec[kpark].qVal, net.nodeVec[bus]._pƩLoad) == (7.0, 2.0, 7.0)
       restore!(net, undo)
       @test _qsts_bitwise_diffs(ref, net) == String[]
       # status 0 stays the deletion of the N-1 vocabulary
-      undo = apply!(net, [PatchOp(op = :status, target = :load, id = 34, value = 0.0)], s.index)
+      undo = apply!(net, [PatchOp(op = :status, target = :load, id = _SP14_LD[3], value = 0.0)], s.index)
       @test length(net.prosumpsVec) == length(ref.prosumpsVec) - 1
       restore!(net, undo)
       @test _qsts_bitwise_diffs(ref, net) == String[]
       # the zip keeps the status, the reader parks again
       local back = read_scf_series(write_scf_series(joinpath(mktempdir(), "parked.qsts.zip"), s))
-      @test back.parked == [33] && back.ops == s.ops
+      @test back.parked == [_SP14_LD[2]] && back.ops == s.ops
       # a scale or status 1 on the parked unit needs set in_service 1 in the
       # same step; status 1 alone would leave it parked
       local one_step = ops -> _scf_series_error_text(() -> SCFSeries(name = "x", base = base, steps = [SCFSeriesStep(1, "", "1")], ops = [ops]))
-      @test occursin("step 1 op 1: id 33 is parked in the base case", one_step([PatchOp(op = :scale, target = :load, id = 33, factor = 0.5)]))
-      @test occursin("step 1 op 1: id 33 is parked in the base case (status 0); status 1 does not bring it back", one_step([PatchOp(op = :status, target = :load, id = 33, value = 1.0)]))
+      @test occursin("step 1 op 1: id $(_SP14_LD[2]) is parked in the base case", one_step([PatchOp(op = :scale, target = :load, id = _SP14_LD[2], factor = 0.5)]))
+      @test occursin("step 1 op 1: id $(_SP14_LD[2]) is parked in the base case (status 0); status 1 does not bring it back", one_step([PatchOp(op = :status, target = :load, id = _SP14_LD[2], value = 1.0)]))
       # a unit the step parks takes no other op: apply! parks first, so a
       # set p after it would make a load of the generator
-      local park41 = PatchOp(op = :set, target = :generator, id = 41, field = :in_service, value = 0.0)
-      @test one_step([park41]) == ""
-      @test occursin("step 1 op 2: id 41 is parked in this step by set in_service 0 at step 1 op 1", one_step([park41, PatchOp(op = :scale, target = :generator, id = 41, factor = 0.5)]))
+      local park_gen = PatchOp(op = :set, target = :generator, id = _SP14_GEN_DALLWITZ, field = :in_service, value = 0.0)
+      @test one_step([park_gen]) == ""
+      @test occursin("step 1 op 2: id $(_SP14_GEN_DALLWITZ) is parked in this step by set in_service 0 at step 1 op 1", one_step([park_gen, PatchOp(op = :scale, target = :generator, id = _SP14_GEN_DALLWITZ, factor = 0.5)]))
     end)() end
 
     @testset "every step: apply! and restore! return the base net bitwise" begin (function ()
@@ -297,12 +308,12 @@ function run_scf_series_tests()
       # the voltages of the base solution, the delta, the step configuration
       local base_net = Sparlectra.build_net(series; config = cfg)
       local solved_base = deepcopy(base_net)
-      @test redirect_stdout(() -> Sparlectra._execute_sparlectra_powerflow!(solved_base, Sparlectra._qsts_base_config(cfg)), devnull).erg == 0
+      @test redirect_stdout(() -> Sparlectra._execute_sparlectra_powerflow!(solved_base, Sparlectra.Batch._qsts_base_config(cfg)), devnull).erg == 0
       local work = deepcopy(base_net)
       Sparlectra._restore_start_voltages!(work, Sparlectra._snapshot_start_voltages(solved_base))
       apply!(work, series.ops[57], series.index)
       Sparlectra.markIsolatedBuses!(net = work, log = false, links = true)
-      local ex = redirect_stdout(() -> Sparlectra._execute_sparlectra_powerflow!(work, first(Sparlectra._qsts_step_config(cfg, true))), devnull)
+      local ex = redirect_stdout(() -> Sparlectra._execute_sparlectra_powerflow!(work, first(Sparlectra.Batch._qsts_step_config(cfg, true))), devnull)
       calcNetLosses!(work)
       @test ex.erg == 0 && ex.iterations == serial.steps[57].iterations
       @test isequal(serial.bus_values[:, 1, 57], [nd._vm_pu for nd in work.nodeVec]) && isequal(serial.bus_values[:, 2, 57], [nd._va_deg for nd in work.nodeVec])
@@ -346,7 +357,7 @@ function run_scf_series_tests()
 
     @testset "mode A: the tap controller only with qsts.snapshot_controls, a failed step" begin (function ()
       local base_net = Sparlectra.build_net(series)
-      local moorau = Sparlectra._find_trafo_branch(base_net, only(c.trafo for c in Sparlectra._tap_controllers(base_net)))
+      local moorau = Sparlectra.find_trafo_branch(base_net, only(c.trafo for c in Sparlectra.tap_controllers(base_net)))
       local j = findfirst(br -> br === moorau, base_net.branchVec)
       local tap = findfirst(==("tap_ratio"), QSTS_BRANCH_QUANTITIES)
       local plain = redirect_stdout(() -> runQsts(series; config = Sparlectra.SparlectraConfig(Dict{String,Any}("qsts" => Dict{String,Any}("mode" => "snapshots")))), devnull)
@@ -427,7 +438,7 @@ function run_scf_series_tests()
       # in step 5 cuts off three 20 kV buses without a source. Without the
       # rule steps 3 and 5 ended :solver_error and lost every value.
       local cut = [PatchOp(op = :status, target = :branch, id = id, value = 0.0) for id in (23, 28, 29)]
-      local iops = [PatchOp[], cut, vcat(cut, [PatchOp(op = :set, target = :generator, id = 42, field = :in_service, value = 0.0)]), cut,
+      local iops = [PatchOp[], cut, vcat(cut, [PatchOp(op = :set, target = :generator, id = _SP14_GEN_EICHLOH, field = :in_service, value = 0.0)]), cut,
                     [PatchOp(op = :status, target = :branch, id = 22, value = 0.0)], PatchOp[]]
       local iseries = SCFSeries(name = "islands", base = base, steps = [SCFSeriesStep(k, "", string(k)) for k in eachindex(iops)], ops = iops)
       local iq = redirect_stdout(() -> runQsts(iseries; config = Sparlectra.SparlectraConfig(Dict{String,Any}("qsts" => Dict{String,Any}("mode" => "snapshots")))), devnull)
@@ -463,14 +474,14 @@ function run_scf_series_tests()
       local cfg = load_sparlectra_config(joinpath(_SCF_SERIES_DATA, "sp_case14_day.control.yaml"); reload = true)
       local net = Sparlectra.build_net(series)
       @test (@test_logs applyConfiguredControllers!(net, cfg.control)) == 2
-      @test sort!([(c.trafo, c.target_bus, c.tap_min, c.priority) for c in Sparlectra._tap_controllers(net)]) == [("16", "Moorau_20", 1.0, 0), ("17", "Wehrden_20", nothing, 0)]
+      @test sort!([(c.trafo, c.target_bus, c.tap_min, c.priority) for c in Sparlectra.tap_controllers(net)]) == [("16", "Moorau_20", 1.0, 0), ("17", "Wehrden_20", nothing, 0)]
       local bank = only(Sparlectra._shunt_controllers(net))
       @test (bank.bus, bank.step_mvar, bank.bs_mvar, bank.bs_min_mvar, bank.bs_max_mvar, bank.target_vm_pu, bank.deadband_vm_pu, bank.priority) == ("Moorau_20", 2.5, 0.0, -5.0, 5.0, 1.01, 0.02, 1)
       local solve_step = function (ops)
         local n = deepcopy(net)
         apply!(n, ops, series.index)
         redirect_stdout(() -> run_sparlectra(net = n, config = cfg), devnull)
-        local moorau = only(c for c in Sparlectra._tap_controllers(n) if c.trafo == "16")
+        local moorau = only(c for c in Sparlectra.tap_controllers(n) if c.trafo == "16")
         return n, moorau, only(Sparlectra._shunt_controllers(n))
       end
       # step 77 (19:00, evening peak) with the outer control loop: the
@@ -498,47 +509,6 @@ function run_scf_series_tests()
       @test maximum(abs(single.nodeVec[i]._vm_pu - n.nodeVec[i]._vm_pu) for i in eachindex(n.nodeVec)) < 1e-6
     end)() end
 
-    @testset "format detection and the power flow entries run the base case" begin (function ()
-      local plain_path = joinpath(_SCF_CASE_DATA, "sp_case14.scf.json")
-      local smallgrid = joinpath(@__DIR__, "fixtures", "cgmes_smallgrid", "CGMES_v2.4.15_SmallGridTestConfiguration_BaseCase_Complete_v3.0.0.zip")
-      @test is_scf_series(_SCF_SERIES_SHIPPED) && !is_scf_series(plain_path) && !is_scf_series(smallgrid)
-      @test Sparlectra._detect_case_format(_SCF_SERIES_SHIPPED) === :scf_series
-      @test Sparlectra._detect_case_format(smallgrid) === :cgmes
-      # the content decides, not the name
-      local dir = mktempdir()
-      local renamed = joinpath(dir, "day.zip")
-      cp(_SCF_SERIES_SHIPPED, renamed)
-      @test Sparlectra._detect_case_format(renamed) === :scf_series
-      local cfg = Sparlectra.load_sparlectra_config(Sparlectra.DEFAULT_SPARLECTRA_CONFIG_PATH; reload = true)
-      local imported = Sparlectra.import_case(renamed, cfg)
-      @test imported.format === :scf_series
-      @test scf_roundtrip_field_diffs(Sparlectra.build_net(series; config = cfg), imported.net) == String[]
-      # the library entry gives the result of the plain base case
-      local on_zip = run_sparlectra(casefile = renamed, config = cfg)
-      local on_case = run_sparlectra(casefile = plain_path, config = cfg)
-      @test on_zip.final_converged && on_zip.iterations == on_case.iterations
-      @test [nd._vm_pu for nd in on_zip.net.nodeVec] == [nd._vm_pu for nd in on_case.net.nodeVec]
-      # the service run succeeds and run.log names the series
-      local rs = start_powerflow_run(Dict{String,Any}("casefile" => renamed, "config_file" => Sparlectra.DEFAULT_SPARLECTRA_CONFIG_PATH, "output_root" => joinpath(dir, "runs")))
-      @test rs["status"] == "succeeded"
-      @test occursin("SCF time series sp_case14_day: 96 steps", read(joinpath(rs["output_dir"], "run.log"), String))
-      # a flat start is a flat start on the QSTS base case too (the base
-      # solve skipped the run-level flat start and ran the DC start of the
-      # projection before), in both modes: no projection line
-      # from the solver, the flat-start line instead, the keys in the notes
-      local pf = cfg.powerflow
-      local flat = Sparlectra._copy_sparlectra_with_powerflow(cfg, Sparlectra._copy_powerflow_with(pf; start_mode = Sparlectra._copy_start_mode_with(pf.start_mode; flatstart = true, start_projection = true)))
-      flat = Sparlectra._sparlectra_config_with(flat; output = Sparlectra._struct_with(flat.output; console_diagnostics = :full))
-      local one = SCFSeries(name = "first", base = series.base, steps = series.steps[1:1], ops = series.ops[1:1], step_minutes = 15)
-      for mode in (:snapshots, :sequential)
-        local mcfg = Sparlectra._sparlectra_config_with(flat; qsts = Sparlectra._struct_with(flat.qsts; mode = mode))
-        local logs, r = Test.collect_test_logs(() -> redirect_stdout(() -> mode === :sequential ? only(runQsts([one]; config = mcfg)) : runQsts(one; config = mcfg), devnull); min_level = Logging.Info)
-        local msgs = [string(l.message) for l in logs]
-        @test r.base.status === :solved
-        @test !any(m -> startswith(m, "start projection selected"), msgs)
-        @test any(n -> startswith(n, "flat start:") && occursin("power_flow.start_mode.start_projection=false", n), r.notes)
-      end
-    end)() end
 
     @testset "mode B on the example" begin (function ()
       # the example day with the controls of sp_case14_day.control.yaml in
@@ -596,8 +566,8 @@ function run_scf_series_tests()
     @testset "mode B carry" begin (function ()
       local cfg = _qsts_example_config(:sequential)
       local input = Sparlectra._qsts_scf_input(series, cfg)
-      local opts = Sparlectra._QstsSeqOptions(false, nothing, nothing, nothing, true, false)
-      local run_to(stop, initial = nothing) = redirect_stdout(() -> Sparlectra._run_qsts_series(input, cfg, opts, initial, stop), devnull)
+      local opts = Sparlectra.Batch._QstsSeqOptions(false, nothing, nothing, nothing, true, false)
+      local run_to(stop, initial = nothing) = redirect_stdout(() -> Sparlectra.Batch._run_qsts_series(input, cfg, opts, initial, stop), devnull)
       # a restart from step 40 with the carry of step 39 gives the whole run:
       # the carry holds everything one step hands to the next
       local whole = run_to(96)
@@ -610,7 +580,7 @@ function run_scf_series_tests()
       local heavy = _qsts_load_series("heavy", [1.2, 50.0, 1.2])
       local hcfg = Sparlectra.SparlectraConfig(Dict{String,Any}("qsts" => Dict{String,Any}("mode" => "sequential")))
       local hinput = Sparlectra._qsts_scf_input(heavy, hcfg)
-      local hrun(stop) = redirect_stdout(() -> Sparlectra._run_qsts_series(hinput, hcfg, opts, nothing, stop), devnull)
+      local hrun(stop) = redirect_stdout(() -> Sparlectra.Batch._run_qsts_series(hinput, hcfg, opts, nothing, stop), devnull)
       local h1 = hrun(1)
       local h3 = hrun(3)
       @test [o.out.info.status for o in h3.outs] == [:solved, :not_converged, :solved]
@@ -621,7 +591,7 @@ function run_scf_series_tests()
       # the jumps against the step before, which a failed step leaves out
       local plain = _qsts_load_series("plain", [1.2, 1.2])
       local pinput = Sparlectra._qsts_scf_input(plain, hcfg)
-      local p2 = redirect_stdout(() -> Sparlectra._run_qsts_series(pinput, hcfg, opts, nothing, 2), devnull)
+      local p2 = redirect_stdout(() -> Sparlectra.Batch._run_qsts_series(pinput, hcfg, opts, nothing, 2), devnull)
       local o3 = h3.outs[3]
       local o2 = p2.outs[2]
       @test isequal(o3.out.bus, o2.out.bus) && isequal(o3.out.branch, o2.out.branch) && isequal(o3.ctrl, o2.ctrl)
@@ -653,7 +623,7 @@ function run_scf_series_tests()
     end)() end
 
     @testset "mode B hunting" begin (function ()
-      local h = Sparlectra._qsts_hunting
+      local h = Sparlectra.Batch._qsts_hunting
       @test h([(1, 1), (2, -1), (3, 1)], 3) == 1
       @test h([(1, 1), (2, -1), (3, 1), (4, -1)], 3) == 2
       @test (h([(1, 1), (2, -1), (4, 1)], 3), h([(1, 1), (2, -1), (4, 1)], 4)) == (0, 1)
@@ -707,17 +677,17 @@ function run_scf_series_tests()
       local base = read_scf_json(joinpath(_SCF_CASE_DATA, "sp_case14.scf.json"))
       # the action must fit the class, and the element must exist
       local series_of(rows) = qstsEventSeries(base, readQstsEvents(events(rows)))
-      @test occursin("line 2: action open does not apply to 32, a load", msg(() -> series_of("2,32,open,\n")))
+      @test occursin("line 2: action open does not apply to $(_SP14_LD[1]), a load", msg(() -> series_of("2,$(_SP14_LD[1]),open,\n")))
       @test occursin("line 2: action out does not apply to 26, a branch", msg(() -> series_of("2,26,out,\n")))
       @test occursin("line 2: unknown element_id \"99\"", msg(() -> series_of("2,99,open,\n")))
       @test occursin("line 2: step 5 lies beyond n_steps = 3", msg(() -> qstsEventSeries(base, readQstsEvents(events("5,26,open,\n")); n_steps = 3)))
       # the deltas: a state holds until the next event of its element, a
       # unit goes out by parking, an event back to the base state drops the op
-      local s = series_of("2,26,open,\n3,22,open,\n3,32,out,\n5,22,close,\n6,32,in,\n")
+      local s = series_of("2,26,open,\n3,22,open,\n3,$(_SP14_LD[1]),out,\n5,22,close,\n6,$(_SP14_LD[1]),in,\n")
       @test length(s.steps) == 6 && isempty(s.ops[1]) && s.ops[2] == [PatchOp(op = :status, target = :branch, id = 26, value = 0.0)]
       @test s.ops[3] == [PatchOp(op = :status, target = :branch, id = 22, value = 0.0), PatchOp(op = :status, target = :branch, id = 26, value = 0.0),
-                         PatchOp(op = :set, target = :load, id = 32, field = :in_service, value = 0.0)]
-      @test s.ops[5] == [PatchOp(op = :status, target = :branch, id = 26, value = 0.0), PatchOp(op = :set, target = :load, id = 32, field = :in_service, value = 0.0)]
+                         PatchOp(op = :set, target = :load, id = _SP14_LD[1], field = :in_service, value = 0.0)]
+      @test s.ops[5] == [PatchOp(op = :status, target = :branch, id = 26, value = 0.0), PatchOp(op = :set, target = :load, id = _SP14_LD[1], field = :in_service, value = 0.0)]
       @test s.ops[6] == s.ops[2] && s.provenance["event_list"]["rows"] == 5 && endswith(s.provenance["event_list"]["source"], ".csv")
       # the zip keeps the ops and the event record
       local back = read_scf_series(write_scf_series(joinpath(dir, "events.qsts.zip"), s))

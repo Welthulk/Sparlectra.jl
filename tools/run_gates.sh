@@ -30,16 +30,47 @@
 #          extended as two processes at once (profiles extended_a and
 #          extended_b), about a third less wall time. `set` is the full gate
 #          set of one commit under one lock: three strands at once (set_a;
-#          extended_b; set_c, then the docs build and the workshops), then
+#          extended_b; set_c, then the docs build), then
 #          the threads profile alone. After every test profile (and every
 #          part or strand) the gate prints "skipped/broken: <n>", the Broken
 #          count of its Test Summary (a @test_skip counts there, for example
-#          the DTF tests when data/DTF/*.DAT is missing in a worktree), and
+#          the DTF tests of a CI run without SPARLECTRA_DTF_DIR), and
 #          at the end one line with the profiles that had any. --release
 #          makes such a count fail the gate: exit 4 after all profiles ran,
 #          when nothing else failed (a failing profile keeps its own code).
+#          `adapters` runs the suite of SparlectraAdapters (lib/SparlectraAdapters/test,
+#          profile all, then profile threads with four threads) in its own environment.
+#          `app` runs the suite of SparlectraApp (own repository
+#          SparlectraApp.jl since 2.0.0, profile all) from the SparlectraApp
+#          checkout named by SPARLECTRA_APP_PATH, default the folder
+#          SparlectraApp.jl next to this checkout. The gate builds a temporary
+#          environment with tools/dev_env.jl --target of that checkout:
+#          SparlectraApp from there, the library and the adapters from this
+#          checkout. A missing SparlectraApp checkout is an error with the
+#          clone command, never a skip; it must be clean like this checkout.
+#          `workshops` runs the suite of SparlectraWorkshops (the workshops
+#          and the examples, own repository SparlectraWorkshops.jl since
+#          2.0.0, profile all) from the checkout named by
+#          SPARLECTRA_WORKSHOPS_PATH, default the folder SparlectraWorkshops.jl
+#          next to this checkout. The gate builds a temporary environment with
+#          tools/dev_env.jl --target of that checkout: SparlectraWorkshops
+#          from there, SparlectraApp from its checkout (as for `app`), the
+#          library and the adapters from this checkout. A missing checkout is
+#          an error with the clone command, never a skip; it must be clean
+#          like this checkout. The docs build stacks the environment of the
+#          application into the load path (the reference pages document it).
+#          `readonly` installs the library and the adapters of the commit and
+#          SparlectraApp at the commit of its checkout into a temporary depot,
+#          makes their folders read-only, runs a power flow, a CGMES import
+#          and a Web UI start, and fails on any file written into a package
+#          folder (tools/check_readonly_install.jl).
+#          After every test run the gate lists the files of this checkout and
+#          of the SparlectraApp and SparlectraWorkshops checkouts that were
+#          written during the run:
+#          the packages never write into their own folder, so any such file
+#          fails the gate (exit 5).
 #          Plain sh.
-# usage:   sh tools/run_gates.sh fast|pf|se|config|webui|extd|cgmes|formats|legacy|install|workshops|extended|all|threads|docs|set [--threads=N] [--strands=2] [--release] [--allow-dirty]
+# usage:   sh tools/run_gates.sh fast|pf|se|config|extd|formats|legacy|extended|all|threads|docs|set|adapters|app|workshops|readonly [--threads=N] [--strands=2] [--release] [--allow-dirty]
 #          sh tools/run_gates.sh map [--since <ref>] [<path>...]
 #          (SPARLECTRA_LARGE_CASES_DIR and other env pass through)
 #          `map` runs nothing: it prints the profiles a change to the given
@@ -58,7 +89,7 @@
 # log has no profile summary (the process crashed before it).
 broken_count() {
   awk '
-    prev ~ /^Test Summary:/ && /^Sparlectra\.jl .* [|] / {
+    prev ~ /^Test Summary:/ && /^(Sparlectra\.jl|SparlectraAdapters|SparlectraApp|SparlectraWorkshops) .* [|] / {
       nh = split(substr(prev, index(prev, "|") + 1), head, " ")
       split(substr($0, index($0, "|") + 1), vals, " ")
       count = 0
@@ -105,36 +136,35 @@ gate=$1
 # written out in docs/src/tests.md; change both together.
 map_path() {
   case "$1" in
-    src/powerflow_rectangular/rectangular_network_solver.jl | src/acpflow/entrypoint.jl | app/src/api/run_api.jl | src/controller/control_framework.jl | src/config/configuration.jl | src/Sparlectra.jl)
-      echo "fast pf legacy" ;;
-    src/stateestimation/* | src/numerics/*) echo "fast se" ;;
-    src/adapters/cgmes/*) echo "fast cgmes se" ;;
-    src/adapters/scf/* | src/adapters/pgm/* | src/adapters/matpower/*) echo "fast formats extd" ;;
-    src/adapters/dtf/* | src/adapters/powsybl/* | src/adapters/adapters.jl | src/import/*) echo "fast formats" ;;
-    src/config/*) echo "fast config" ;;
-    app/src/api/*) echo "fast extd" ;;
-    app/src/webui/*) echo "fast webui" ;;
-    app/*) echo "fast extd webui" ;;
-    src/*) echo "fast pf" ;;
-    ext/*) echo "fast pf" ;;
+    src/powerflow_rectangular/rectangular_network_solver.jl | src/acpflow/entrypoint.jl | src/controller/control_framework.jl | src/config/configuration.jl | src/Sparlectra.jl)
+      echo "fast pf legacy adapters app workshops" ;;
+    src/stateestimation/* | src/numerics/*) echo "fast se adapters app workshops" ;;
+    src/adapters/scf/*) echo "fast formats extd adapters app workshops" ;;
+    src/import/*) echo "fast formats adapters app workshops" ;;
+    src/config/*) echo "fast config adapters app workshops" ;;
+    src/*) echo "fast pf adapters app workshops" ;;
+    ext/*) echo "fast pf adapters app workshops" ;;
+    # the package in lib/, the application (SparlectraApp.jl) and the
+    # workshops with the examples (SparlectraWorkshops.jl) have suites of
+    # their own (2.0.0); the core suite does not load them. A core change
+    # (src/, ext/, data/) reaches the adapters, the application and the
+    # workshops, so it runs their suites as well; an adapters change reaches
+    # the application and the workshops
+    lib/SparlectraAdapters/*) echo "adapters app workshops" ;;
+    lib/*) echo "" ;;
     test/fast/* | test/test_docstrings.jl) echo "fast" ;;
     test/runtests.jl | test/test_runner_helpers.jl) echo "fast config" ;;
     test/test_state_estimation.jl | test/test_observability.jl | test/test_legacy_topology_validation.jl | test/test_measurement_table.jl) echo "se" ;;
-    test/test_legacy_* | test/extended/test_legacy_*) echo "legacy" ;;
+    test/test_legacy_*) echo "legacy" ;;
     test/test_configuration_* | test/test_repository_hygiene.jl) echo "config" ;;
-    test/test_cgmes_*) echo "cgmes" ;;
-    test/test_powsybl_importer.jl | test/test_scf* | test/test_matpower_* | test/test_synthetic_grids.jl | test/extended/*) echo "formats" ;;
-    test/test_api*.jl | test/test_demo_cases.jl) echo "extd" ;;
-    test/test_webui*.jl) echo "webui" ;;
-    test/test_install.jl | test/test_example_suites.jl) echo "install" ;;
-    test/test_workshops.jl) echo "workshops" ;;
-    test/fixtures/*) echo "cgmes formats pf" ;;
+    test/test_scf* | test/test_matpower_* | test/test_synthetic_grids.jl) echo "formats" ;;
+    test/test_demo_cases.jl | test/demo_case_support.jl) echo "extd" ;;
+    test/fixtures/*) echo "fast formats pf" ;;
     test/testgrid.jl) echo "pf legacy" ;;
     test/*) echo "pf" ;;
-    docs/lit/*) echo "workshops docs" ;;
-    tools/* | Project.toml | app/Project.toml | .github/*) echo "install" ;;
+    tools/* | Project.toml | .github/*) echo "fast" ;;
     docs/* | README.md | *.md) echo "docs" ;;
-    data/*) echo "pf extd formats cgmes" ;;
+    data/*) echo "pf extd formats adapters app workshops" ;;
     *) echo "" ;;
   esac
 }
@@ -168,7 +198,7 @@ $a"
     esac
   done
   out=
-  for p in fast pf se config cgmes formats extd webui install workshops legacy docs
+  for p in fast pf se config formats extd legacy adapters app workshops docs
   do
     case " $wanted " in
       *" $p "*) out="$out $p" ;;
@@ -203,11 +233,20 @@ then
   echo "run_gates: not inside a git repository" >&2
   exit 2
 fi
+# The gates build a work tree of the HEAD of the repository the working
+# directory belongs to. Started from another repository they would test a
+# foreign tree (it happened once from a checkout that uses Sparlectra), so
+# the git toplevel must be a Sparlectra checkout.
+if ! grep -q '^name = "Sparlectra"' "$repo_root/Project.toml" 2>/dev/null
+then
+  echo "run_gates: not started inside a Sparlectra worktree: $repo_root/Project.toml does not carry name = \"Sparlectra\". cd into the Sparlectra worktree and start the gate there." >&2
+  exit 2
+fi
 
 case "$gate" in
-  fast | pf | se | config | webui | extd | cgmes | formats | legacy | install | workshops | extended | all | threads | docs | set) ;;
+  fast | pf | se | config | extd | formats | legacy | extended | all | threads | docs | set | adapters | app | workshops | readonly) ;;
   *)
-    echo "usage: sh tools/run_gates.sh fast|pf|se|config|webui|extd|cgmes|formats|legacy|install|workshops|extended|all|threads|docs|set [--threads=N] [--strands=2] [--release] [--allow-dirty]" >&2
+    echo "usage: sh tools/run_gates.sh fast|pf|se|config|extd|formats|legacy|extended|all|threads|docs|set|adapters|app|workshops|readonly [--threads=N] [--strands=2] [--release] [--allow-dirty]" >&2
     exit 2
     ;;
 esac
@@ -226,11 +265,61 @@ then
   julia_threads=--threads=4
 fi
 
+# --- the SparlectraApp checkout -----------------------------------------------
+# The application has its own repository since 2.0.0. The gates that load it
+# (app, workshops, docs, set for its docs build, readonly) take it from a
+# checkout next to this one, or from SPARLECTRA_APP_PATH. A missing checkout
+# fails with the clone command: a gate that skipped the application would
+# report green for a suite it never ran.
+app_path=
+case "$gate" in
+  app | workshops | docs | set | readonly)
+    app_path=${SPARLECTRA_APP_PATH:-$(dirname "$repo_root")/SparlectraApp.jl}
+    if ! grep -q '^name = "SparlectraApp"' "$app_path/Project.toml" 2>/dev/null
+    then
+      echo "run_gates: the $gate gate needs a SparlectraApp checkout at $app_path (SPARLECTRA_APP_PATH, default SparlectraApp.jl next to this checkout). Clone it with:" >&2
+      echo "  git clone git@github.com:Welthulk/SparlectraApp.jl.git $app_path" >&2
+      exit 2
+    fi
+    app_path=$(CDPATH= cd -- "$app_path" && pwd)
+    if [ ! -f "$app_path/tools/dev_env.jl" ]
+    then
+      echo "run_gates: $app_path has no tools/dev_env.jl; update the SparlectraApp checkout" >&2
+      exit 2
+    fi
+    ;;
+esac
+
+# --- the SparlectraWorkshops checkout ------------------------------------------
+# The workshops and the examples have their own repository since 2.0.0. The
+# workshops gate runs their suite from the checkout next to this one, or
+# SPARLECTRA_WORKSHOPS_PATH. A missing checkout fails with the clone command,
+# like a missing SparlectraApp checkout.
+ws_path=
+case "$gate" in
+  workshops)
+    ws_path=${SPARLECTRA_WORKSHOPS_PATH:-$(dirname "$repo_root")/SparlectraWorkshops.jl}
+    if ! grep -q '^name = "SparlectraWorkshops"' "$ws_path/Project.toml" 2>/dev/null
+    then
+      echo "run_gates: the $gate gate needs a SparlectraWorkshops checkout at $ws_path (SPARLECTRA_WORKSHOPS_PATH, default SparlectraWorkshops.jl next to this checkout). Clone it with:" >&2
+      echo "  git clone git@github.com:Welthulk/SparlectraWorkshops.jl.git $ws_path" >&2
+      exit 2
+    fi
+    ws_path=$(CDPATH= cd -- "$ws_path" && pwd)
+    if ! grep -q -- '--target' "$ws_path/tools/dev_env.jl" 2>/dev/null
+    then
+      echo "run_gates: $ws_path/tools/dev_env.jl has no --target mode; update the SparlectraWorkshops checkout" >&2
+      exit 2
+    fi
+    export SPARLECTRA_WORKSHOPS_PATH="$ws_path"
+    ;;
+esac
+
 # --- chain guard ----------------------------------------------------------
 # The gate call must be its OWN command; the known failure mode is the
 # commit chained into the background gate start, which leaves the gate
 # testing a tree that is still being edited. Enforced
-# mechanically for the Claude harness, whose bash wrapper carries the full
+# mechanically for the agent harness, whose bash wrapper carries the full
 # user command line in the parent process args (recognizable by the
 # shell-snapshots/snapshot-bash marker). Outside that wrapper (a normal
 # terminal, CI) the guard SAYS that it is inactive instead of silently
@@ -264,22 +353,22 @@ else
       fi
       ;;
     *)
-      echo "run_gates: chain guard inactive (caller is not the Claude harness wrapper)"
+      echo "run_gates: chain guard inactive (caller is not the agent harness wrapper)"
       ;;
   esac
 fi
 
-# --- docs and workshops run on the COMMIT, not on the working tree ---------
-# Both gates build pages that read files. On the working tree they also see
+# --- docs runs on the COMMIT, not on the working tree -----------------------
+# The docs gate builds pages that read files. On the working tree it also sees
 # what is in no repository (ignored and untracked files), so a page that
 # reads such a file passes here and fails in a build on a fresh checkout.
-# These two gates therefore run in a work tree of HEAD,
+# This gate therefore runs in a work tree of HEAD,
 # which holds the tracked files and nothing else. What is not committed is
 # not part of the run, so every uncommitted change of a tracked file
 # refuses the start (with --allow-dirty it is named and left out).
 on_commit=no
 case "$gate" in
-  docs | workshops | set) on_commit=yes ;;
+  docs | set) on_commit=yes ;;
 esac
 if [ "$on_commit" = "yes" ]
 then
@@ -302,12 +391,35 @@ then
   # data/ is included: the suite READS tracked data files (the shipped demo
   # cases, the v1 format fixture), and moving one under a running gate broke
   # the v1 guard mid-run
-  dirty=$(git -C "$repo_root" status --porcelain -- src/ app/ test/ data/ Project.toml docs/make.jl docs/Project.toml)
+  dirty=$(git -C "$repo_root" status --porcelain -- src/ lib/ test/ data/ Project.toml docs/make.jl docs/Project.toml)
   if [ -n "$dirty" ]
   then
-    echo "run_gates: uncommitted changes under src/ test/ data/ or the project files; a gate on a moving tree tests a state that exists nowhere. Commit first, or pass --allow-dirty for a deliberate local check:" >&2
+    echo "run_gates: uncommitted changes under src/ lib/ test/ data/ or the project files; a gate on a moving tree tests a state that exists nowhere. Commit first, or pass --allow-dirty for a deliberate local check:" >&2
     echo "$dirty" >&2
     exit 1
+  fi
+  # the SparlectraApp checkout runs from its working tree, so it must hold
+  # its commit as well (untracked files included, ignored ones not)
+  if [ -n "$app_path" ]
+  then
+    app_dirty=$(git -C "$app_path" status --porcelain 2>&1)
+    if [ -n "$app_dirty" ]
+    then
+      echo "run_gates: the SparlectraApp checkout $app_path carries uncommitted changes; commit them first, or pass --allow-dirty for a deliberate local check:" >&2
+      echo "$app_dirty" >&2
+      exit 1
+    fi
+  fi
+  # the same for the SparlectraWorkshops checkout
+  if [ -n "$ws_path" ]
+  then
+    ws_dirty=$(git -C "$ws_path" status --porcelain 2>&1)
+    if [ -n "$ws_dirty" ]
+    then
+      echo "run_gates: the SparlectraWorkshops checkout $ws_path carries uncommitted changes; commit them first, or pass --allow-dirty for a deliberate local check:" >&2
+      echo "$ws_dirty" >&2
+      exit 1
+    fi
   fi
 fi
 
@@ -325,26 +437,8 @@ case "$git_common" in
 esac
 lockdir="$git_common/sparlectra_gate.lock"
 
-# --- data/mpower holds TRACKED fixtures and nothing else ---------------------
-# The suite gates several legs on case files being present, and that directory
-# used to double as the download cache. Whoever had once downloaded a case ran
-# more assertions than a fresh worktree or CI, and nothing said so: 7180 here
-# against 7121 there (measured). Downloads go to the user cache now
-# and the large cases reach the suite only through SPARLECTRA_LARGE_CASES_DIR,
-# so anything else in that directory is a leftover that can only skew the run.
-# An ERROR, not a warning: a warning is how the drift got in.
-stray=$(git -C "$repo_root" ls-files --others --ignored --exclude-standard --directory -- data/mpower)
-if [ -n "$stray" ]
-then
-  echo "run_gates: REFUSED: untracked files in data/mpower/. That directory holds tracked fixtures only; anything else changes which availability-gated legs run and makes the assertion count depend on this machine." >&2
-  echo "$stray" >&2
-  echo "" >&2
-  echo "Move the case files to the directory the suite reads them from, and delete the rest:" >&2
-  echo "  mkdir -p \"\${SPARLECTRA_LARGE_CASES_DIR:-\$HOME/sparlectra-cases}\"" >&2
-  echo "  mv data/mpower/*.m data/mpower/*.jl data/mpower/*.DAT \"\${SPARLECTRA_LARGE_CASES_DIR:-\$HOME/sparlectra-cases}\"/" >&2
-  echo "(keep data/mpower/README.md, warmup_casePST.m and warmup_casePST.measurements.csv: those are tracked)" >&2
-  exit 1
-fi
+# (2.0.0: the guard against untracked files in data/mpower left with that
+# folder; the MATPOWER cases are read by the SparlectraAdapters suite only)
 if ! mkdir "$lockdir" 2>/dev/null
 then
   # stale-lock takeover: the lock records the runner's PID; a lock whose
@@ -389,7 +483,7 @@ then
   # the checkout the gate was started from when that is a linked work tree
   gate_wt=$run_root
   trap 'git -C "$repo_root" worktree remove --force "$gate_wt" >/dev/null 2>&1; rm -rf "$lockdir"' EXIT INT TERM
-  for manifest in Manifest.toml app/Manifest.toml docs/Manifest.toml
+  for manifest in Manifest.toml lib/SparlectraAdapters/Manifest.toml docs/Manifest.toml
   do
     if [ -f "$repo_root/$manifest" ] && [ ! -f "$run_root/$manifest" ]
     then
@@ -398,7 +492,7 @@ then
   done
   echo "run_gates: the $gate gate runs on commit $(git -C "$repo_root" rev-parse --short HEAD) in $run_root (tracked files only)"
 fi
-# set: the docs build and the workshops run in the work tree of HEAD (above),
+# set: the docs build runs in the work tree of HEAD (above),
 # the test strands in the repository like every other test profile. The
 # dirty check below refuses uncommitted tracked files, so both trees hold
 # the same commit; the repository adds the untracked local test data (CGMES
@@ -408,8 +502,8 @@ commit_root=$run_root
 
 # --- one library image per source state, not one per environment ----------
 # The gate loads the library from the root environment (the probe below,
-# test child processes started with --project=<root>) and from app/ (the
-# application probe and the test process, which stacks app/ first); the
+# test child processes started with --project=<root>; since 2.0.0 the
+# core suite no longer stacks app/); the
 # docs build adds docs/. The manifests are not tracked and are resolved one
 # by one, so they drift apart. A package in two of them at different
 # versions gives the library two compile caches, and every src commit then
@@ -424,8 +518,8 @@ commit_root=$run_root
 manifest_hashes() {
   awk '/^\[\[deps\./ { n = $0; gsub(/^\[\[deps\.|\]\]$/, "", n) } /^git-tree-sha1 = / { print n, $3 }' "$1" | LC_ALL=C sort -k1,1
 }
-drift_envs="app"
-[ "$gate" = "docs" ] || [ "$gate" = "set" ] && drift_envs="app docs"
+drift_envs=""
+[ "$gate" = "docs" ] || [ "$gate" = "set" ] && drift_envs="docs"
 for other in $drift_envs
 do
   if [ -f "$run_root/Manifest.toml" ] && [ -f "$run_root/$other/Manifest.toml" ]
@@ -462,14 +556,51 @@ done
 export SPARLECTRA_PRECOMPILE_WORKLOAD=full
 image_probe='mode = isdefined(M, :PRECOMPILE_WORKLOAD_MODE) ? M.PRECOMPILE_WORKLOAD_MODE : "unknown"; if mode != "full"; println("run_gates: ", NAME, " image was built with workload ", repr(mode), "; rebuilding it with the full workload (about a minute, later sessions load it too)"); t = @elapsed Base.compilecache(Base.identify_package(NAME)); println("run_gates: ", NAME, " image rebuilt in ", round(Int, t), " s"); end'
 probe_roots=$run_root
-# set: the work tree of the docs build and the workshops gets its images
+# set: the work tree of the docs build gets its image
 # here as well, before the strands start, so no strand precompiles
 [ "$gate" = "set" ] && probe_roots="$run_root $commit_root"
 for probe_root in $probe_roots
 do
   julia --startup-file=no --project="$probe_root" -e "using Sparlectra; const M = Sparlectra; const NAME = \"Sparlectra\"; $image_probe" || exit 1
-  julia --startup-file=no --project="$probe_root/app" -e "using SparlectraApp; const M = SparlectraApp; const NAME = \"SparlectraApp\"; $image_probe" || exit 1
 done
+# the adapters have one workload (no mode switch); loading them here builds
+# their image once before the suite starts
+if [ "$gate" = "adapters" ]
+then
+  julia --startup-file=no --project="$run_root/lib/SparlectraAdapters" -e "using SparlectraAdapters" || exit 1
+fi
+# the environment of the application: SparlectraApp from its checkout, the
+# library and the adapters from the tree the gate runs on (the work tree of
+# the commit for docs and set, whose docs build loads them from there). It
+# lives next to the lock, outside both checkouts, and is written anew by
+# every run; the compile caches are in the depot and are found again.
+# The workshops gate builds its own environment (below), which takes
+# SparlectraApp from the same checkout.
+app_env=
+if [ -n "$app_path" ] && [ "$gate" != "readonly" ] && [ "$gate" != "workshops" ]
+then
+  app_env="$git_common/sparlectra_gate_appenv"
+  echo "run_gates: SparlectraApp from $app_path (commit $(git -C "$app_path" rev-parse --short HEAD 2>/dev/null)), environment $app_env"
+  SPARLECTRA_PATH="$commit_root" julia --startup-file=no "$app_path/tools/dev_env.jl" --target "$app_env" || exit 1
+fi
+# the same for the application, which loads the adapters as well
+if [ "$gate" = "app" ]
+then
+  julia --startup-file=no --project="$app_env" -e "using SparlectraApp" || exit 1
+fi
+# the environment of the workshops suite: SparlectraWorkshops from its
+# checkout, SparlectraApp from its checkout, the library and the adapters
+# from the tree the gate runs on, built by tools/dev_env.jl --target of the
+# SparlectraWorkshops checkout next to the lock like the application
+# environment; loading the four packages builds their images before the suite
+ws_env=
+if [ "$gate" = "workshops" ]
+then
+  ws_env="$git_common/sparlectra_gate_wsenv"
+  echo "run_gates: SparlectraWorkshops from $ws_path (commit $(git -C "$ws_path" rev-parse --short HEAD 2>/dev/null)), SparlectraApp from $app_path (commit $(git -C "$app_path" rev-parse --short HEAD 2>/dev/null)), environment $ws_env"
+  SPARLECTRA_PATH="$commit_root" SPARLECTRA_APP_PATH="$app_path" julia --startup-file=no "$ws_path/tools/dev_env.jl" --target "$ws_env" || exit 1
+  julia --startup-file=no --project="$ws_env" -e "using Sparlectra, SparlectraAdapters, SparlectraApp, SparlectraWorkshops" || exit 1
+fi
 
 # --startup-file=no: a gate is not an interactive session, and a personal
 # startup.jl usually loads Revise. Measured: loading Revise
@@ -477,16 +608,19 @@ done
 # run then has to infer again, and it buys a gate nothing. (On the Sparlectra
 # sysimage the same load costs 1530 instances; see tools/sysimage_launcher.jl.)
 # the docs build of the tree $1, with the two Web UI help checks; returns
-# the first non-zero status
+# the first non-zero status. The reference pages document SparlectraApp as
+# well, so the build finds it in the environment of the application stacked
+# into the load path.
 docs_build() {
-  julia --startup-file=no --project="$1/docs" "$1/docs/make.jl" || return $?
-  # the Web UI help registry links into the documentation by anchor; a
-  # renamed anchor or a dropped section must fail HERE, in the gate a docs
-  # change runs, not in the next extd run
-  julia --startup-file=no --project="$1/app" "$1/tools/check_webui_doc_links.jl" || return $?
-  # the help pages ship the referenced sections as generated source; an
-  # edited section that was not regenerated fails here as well
-  julia --startup-file=no --project="$1/app" "$1/tools/generate_webui_help_excerpts.jl" --check
+  JULIA_LOAD_PATH="@:$app_env:@stdlib" julia --startup-file=no --project="$1/docs" "$1/docs/make.jl" || return $?
+  # the Web UI help registry (in SparlectraApp) links into the documentation
+  # by anchor; a renamed anchor or a dropped section must fail HERE, in the
+  # gate a docs change runs, not in the next run of the application suite
+  julia --startup-file=no --project="$app_env" "$app_path/tools/check_webui_doc_links.jl" "$1/docs/src" || return $?
+  # the help pages ship the referenced sections as generated source in
+  # SparlectraApp; an edited section that was not regenerated there fails
+  # here as well
+  julia --startup-file=no --project="$app_env" "$app_path/tools/generate_webui_help_excerpts.jl" "$1/docs/src" --check
 }
 
 # the summary line of a part log: the profile line of a test run, the
@@ -505,17 +639,23 @@ if [ "$gate" = "docs" ]
 then
   docs_build "$run_root"
   status=$?
+elif [ "$gate" = "readonly" ]
+then
+  # the installation of the commit with read-only package folders, with
+  # SparlectraApp at the commit of its checkout
+  SPARLECTRA_APP_PATH="$app_path" julia --startup-file=no "$run_root/tools/check_readonly_install.jl"
+  status=$?
 elif [ "$gate" = "set" ]
 then
-  # three strands at once on one commit under this lock: set_a (cgmes, se,
-  # config), extended_b (pf, webui, extd, formats), and set_c (fast and
-  # legacy, then the docs build and the workshops in the work tree of the
+  # three strands at once on one commit under this lock: set_a (se,
+  # config), extended_b (pf, extd, formats), and set_c (fast and
+  # legacy, then the docs build in the work tree of the
   # commit); afterwards the threads profile alone with four threads, so
   # its parallel-vs-serial comparisons do not compete with the strands for
   # the cores. Every part writes into the lock directory; the logs are
   # printed after the end, then one line per part and one summary line.
   # Exit status: the first non-zero part.
-  echo "run_gates: set: strands set_a, extended_b and set_c (then docs, workshops) at once, then threads"
+  echo "run_gates: set: strands set_a, extended_b and set_c (then docs) at once, then threads"
   t0=$(date +%s)
   SPARLECTRA_TEST_PROFILE=set_a julia --startup-file=no $julia_threads --project="$run_root" "$run_root/test/runtests.jl" > "$lockdir/part_set_a.log" 2>&1 &
   pid_a=$!
@@ -526,8 +666,6 @@ then
     echo $? > "$lockdir/rc_set_c"
     docs_build "$commit_root" > "$lockdir/part_docs.log" 2>&1
     echo $? > "$lockdir/rc_docs"
-    SPARLECTRA_TEST_PROFILE=workshops julia --startup-file=no --project="$commit_root" "$commit_root/test/runtests.jl" > "$lockdir/part_workshops.log" 2>&1
-    echo $? > "$lockdir/rc_workshops"
   ) &
   pid_c=$!
   trap 'pkill -P $pid_c 2>/dev/null; kill $pid_a $pid_b $pid_c 2>/dev/null; git -C "$repo_root" worktree remove --force "$gate_wt" >/dev/null 2>&1; rm -rf "$lockdir"' INT TERM
@@ -540,27 +678,27 @@ then
   SPARLECTRA_TEST_PROFILE=threads julia --startup-file=no --threads=4 --project="$run_root" "$run_root/test/runtests.jl" > "$lockdir/part_threads.log" 2>&1
   echo $? > "$lockdir/rc_threads"
   wall=$(( $(date +%s) - t0 ))
-  for part in set_a extended_b set_c docs workshops threads
+  for part in set_a extended_b set_c docs threads
   do
     echo "===== part $part ====="
     cat "$lockdir/part_$part.log"
   done
-  for part in set_a extended_b set_c docs workshops threads
+  for part in set_a extended_b set_c docs threads
   do
     rc=$(cat "$lockdir/rc_$part" 2>/dev/null || echo 1)
     echo "run_gates: part $part rc=$rc $(part_summary "$part" "$rc")"
     [ "$status" -eq 0 ] && status=$rc
   done
   echo "run_gates: set wall ${wall} s (strands ${wall_strands} s, threads $(( wall - wall_strands )) s)"
-  for part in set_a extended_b set_c workshops threads
+  for part in set_a extended_b set_c threads
   do
     report_skips "$part" "$lockdir/part_$part.log"
   done
   # the test parts added up; nothing when a part ended without a summary
-  for part in set_a extended_b set_c workshops threads
+  for part in set_a extended_b set_c threads
   do
     grep -h "^Sparlectra.jl .* profile |" "$lockdir/part_$part.log" | tail -1
-  done | awk -v wall="$wall" '{ for (i = 1; i <= NF; i++) if ($i == "|") { p += $(i + 1); t += $(NF - 1); n++ } } END { if (n == 5) printf "Sparlectra.jl set (fast, extended, workshops, threads) | %d %d %ds\n", p, t, wall }'
+  done | awk -v wall="$wall" '{ for (i = 1; i <= NF; i++) if ($i == "|") { p += $(i + 1); t += $(NF - 1); n++ } } END { if (n == 4) printf "Sparlectra.jl set (fast, extended, threads) | %d %d %ds\n", p, t, wall }'
 else
   # without --threads a profile runs single-threaded, where each parallel
   # site takes its serial loop and a parallel-vs-serial comparison checks
@@ -603,13 +741,85 @@ else
   else
     # stdout also goes into the lock directory for the skip count; the
     # status of julia, not of tee, through a file (plain sh has no pipefail)
-    { SPARLECTRA_TEST_PROFILE=$gate julia --startup-file=no $julia_threads --project="$run_root" "$run_root/test/runtests.jl"; echo $? > "$lockdir/rc_$gate"; } | tee "$lockdir/part_$gate.log"
+    # the adapters suite runs in the environment of its package, profile all
+    test_project=$run_root
+    test_profile=$gate
+    if [ "$gate" = "adapters" ]
+    then
+      test_project="$run_root/lib/SparlectraAdapters"
+      test_profile=all
+    fi
+    test_runner="$run_root/test/runtests.jl"
+    test_load_path=${JULIA_LOAD_PATH:-}
+    # the application suite in the environment of the application, with the
+    # runner of the SparlectraApp checkout
+    if [ "$gate" = "app" ]
+    then
+      test_project=$app_env
+      test_runner="$app_path/test/runtests.jl"
+      test_profile=all
+    fi
+    # the workshops suite likewise, in its environment, with the runner of
+    # the SparlectraWorkshops checkout
+    if [ "$gate" = "workshops" ]
+    then
+      test_project=$ws_env
+      test_runner="$ws_path/test/runtests.jl"
+      test_profile=all
+    fi
+    [ "$gate" = "adapters" ] && test_runner="$test_project/test/runtests.jl"
+    if [ -n "$test_load_path" ]
+    then
+      export JULIA_LOAD_PATH="$test_load_path"
+    fi
+    { SPARLECTRA_TEST_PROFILE=$test_profile julia --startup-file=no $julia_threads --project="$test_project" "$test_runner"; echo $? > "$lockdir/rc_$gate"; } | tee "$lockdir/part_$gate.log"
     status=$(cat "$lockdir/rc_$gate" 2>/dev/null || echo 1)
     report_skips "$gate" "$lockdir/part_$gate.log"
+    # the adapters gate adds their threads profile (the parallel-vs-serial
+    # comparisons five times with four threads), like the core set
+    if [ "$gate" = "adapters" ]
+    then
+      { SPARLECTRA_TEST_PROFILE=threads julia --startup-file=no --threads=4 --project="$test_project" "$test_project/test/runtests.jl"; echo $? > "$lockdir/rc_adapters_threads"; } | tee "$lockdir/part_adapters_threads.log"
+      rc_t=$(cat "$lockdir/rc_adapters_threads" 2>/dev/null || echo 1)
+      [ "$status" -eq 0 ] && status=$rc_t
+      report_skips "adapters_threads" "$lockdir/part_adapters_threads.log"
+    fi
   fi
 fi
 if [ "$gate" != "docs" ]
 then
+  # --- the packages never write into their own folder ----------------------
+  # Every file of the checkout (and of the SparlectraApp and
+  # SparlectraWorkshops checkouts the gate used) written since the lock was
+  # taken (the test runs, the image probes)
+  # is listed; .git is left out (the work tree of the docs build lives in the
+  # git directory). An editor saving a file during the run shows up here as
+  # well, which the gate rules forbid anyway.
+  written=$(find "$repo_root" -path "$repo_root/.git" -prune -o -type f -newer "$lockdir/started" -print 2>/dev/null)
+  if [ -n "$app_path" ]
+  then
+    app_written=$(find "$app_path" -path "$app_path/.git" -prune -o -type f -newer "$lockdir/started" -print 2>/dev/null)
+    written="$written${app_written:+
+$app_written}"
+    written=${written#
+}
+  fi
+  if [ -n "$ws_path" ]
+  then
+    ws_written=$(find "$ws_path" -path "$ws_path/.git" -prune -o -type f -newer "$lockdir/started" -print 2>/dev/null)
+    written="$written${ws_written:+
+$ws_written}"
+    written=${written#
+}
+  fi
+  if [ -n "$written" ]
+  then
+    echo "run_gates: FAILED: these files of the checkout${app_path:+ or of the SparlectraApp checkout}${ws_path:+ or of the SparlectraWorkshops checkout} were written during the run; a package writes into a scratch space, tempdir() or a folder the caller names, never into its own folder:" >&2
+    echo "$written" >&2
+    [ "$status" -eq 0 ] && status=5
+  else
+    echo "run_gates: no file of the checkout${app_path:+ or of the SparlectraApp checkout}${ws_path:+ or of the SparlectraWorkshops checkout} was written during the run"
+  fi
   echo "run_gates: profiles with skipped/broken tests: ${skip_profiles:-none}"
   run_status=$status
   status=$(final_status "$run_status" "$release" "$skip_profiles")

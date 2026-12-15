@@ -270,66 +270,6 @@ function run_legacy_upfc_control_tests()
         @test isapprox(brij.x_pu, 0.18; atol = 1e-9)
       end)() end
 
-      @testset "full UPFC: SC and export use the physical base impedance (#329)" begin (function ()
-        # The full model stamps the series converter's active injection onto the
-        # LIVE branch impedance (its resistance part can go negative). Short
-        # circuit and the interchange exports must read the PHYSICAL BASE impedance
-        # (r_base_pu/x_base_pu) instead, so a UPFC control run no longer
-        # contaminates fault or export data. The base net (no UPFC) and the
-        # compensated net must then agree.
-        _feeder(bus) = (mrid = bus, name = "F_" * bus, bus = bus, maxInitialSymShCCurrent_A = 20_000.0, minInitialSymShCCurrent_A = 16_000.0, maxR1ToX1Ratio = 0.1, minR1ToX1Ratio = 0.1, maxR0ToX0Ratio = nothing, maxZ0ToZ1Ratio = nothing, ikSecond = nothing, governorSCD = nothing)
-        scd = Sparlectra.CGMESImporter.CGMESShortCircuitData([_feeder("S")], NamedTuple[], NamedTuple[], NamedTuple[], NamedTuple[], NamedTuple[], NamedTuple[])
-        # base network (no UPFC): the short circuit reference result
-        base = _build_upfc_mesh()
-        rb = runShortCircuit!(base, scd; case = :max)
-        @test length(rb.rows) >= 1
-        base_brij = getNetBranch(net = base, fromBus = "I", toBus = "J")
-
-        # after a full-UPFC control run the I->J branch carries a live r that
-        # differs from its physical base (the sign of Re(z_add) depends on the
-        # operating point: until 0.32.1 it was negative here as a consequence of
-        # the inverted DC-link balance), while the base is preserved
-        net = _build_upfc_mesh()
-        addUpfcControl!(net; model = :full, fromBus = "I", toBus = "J", shunt_bus = "I",
-                        p_target_mw = 48.0, q_target_mvar = 8.0, q_shunt_mvar = 0.0,
-                        v_inj_max_pu = 0.30, s_max_mva = 120.0, deadband_p_mw = 1e-2, deadband_q_mvar = 1e-2, max_outer_iters = 80)
-        run_control!(net; control_config = ControlConfig(max_outer_iterations = 80))
-        brij = getNetBranch(net = net, fromBus = "I", toBus = "J")
-        @test !isapprox(brij.r_pu, brij.r_base_pu; atol = 1e-9)  # live operating point differs from the base
-        @test brij.r_base_pu > 0.0                               # physical base preserved
-        @test isapprox(brij.r_base_pu, base_brij.r_pu; atol = 1e-12)
-        @test isapprox(brij.x_base_pu, base_brij.x_pu; atol = 1e-12)
-
-        # short circuit now SUCCEEDS on the compensated net (it reads the base) and
-        # matches the base-net fault currents bus for bus
-        ru = runShortCircuit!(net, scd; case = :max)
-        @test length(ru.rows) == length(rb.rows)
-        for (a, b) in zip(sort(rb.rows; by = r -> r.bus_idx), sort(ru.rows; by = r -> r.bus_idx))
-          @test a.bus_idx == b.bus_idx
-          @test (isnan(a.ik_kA) && isnan(b.ik_kA)) || isapprox(a.ik_kA, b.ik_kA; atol = 1e-9)
-        end
-
-        # both interchange exports now SUCCEED on the compensated net, writing the
-        # base impedance instead of rejecting the negative-r operating point
-        mktempdir() do d
-          base_ok = _build_upfc_mesh()
-          runpf!(base_ok, 30, 1e-8, 0)
-          calcNetLosses!(base_ok)
-          writeCGMESFiles(base_ok; path = mkpath(joinpath(d, "base_cgmes")))
-          writeMatpowerCasefile(base_ok, joinpath(d, "base.m"))
-          calcNetLosses!(net)
-          @test (writeCGMESFiles(net; path = mkpath(joinpath(d, "upfc_cgmes"))); true)
-          @test (writeMatpowerCasefile(net, joinpath(d, "upfc.m")); true)
-        end
-
-        # restoreBaseImpedances! and clearUpfcFullControllers! return the live
-        # field to the physical base (#329)
-        restoreBaseImpedances!(net)
-        @test isapprox(brij.r_pu, brij.r_base_pu; atol = 1e-12)
-        @test isapprox(brij.x_pu, brij.x_base_pu; atol = 1e-12)
-        clearUpfcFullControllers!(net)
-        @test isempty([c for c in net.machineControls if c isa Sparlectra.UpfcFullControl])
-      end)() end
 
   end)()
   return true

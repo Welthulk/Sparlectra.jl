@@ -1,5 +1,7 @@
 # Slack Bus and External Grid Sources
 
+Symbols and units follow the [Notation](notation.md) page.
+
 A power flow needs one bus with a fixed voltage; a real grid connection is a
 source behind a finite impedance. IEC 60909-0 gives that impedance from the
 declared short-circuit data, and an auxiliary-bus formulation carries it into
@@ -110,7 +112,7 @@ compensator is never the first choice, it carries no active power.
 
 The island report `ac_islands.csv` names the chosen bus and the reason
 (reference priority or strongest unit), the N-1 result names the bus that
-took over. `examples/others/exp_island_reference_priority.jl` shows it on
+took over. [`examples/others/exp_island_reference_priority.jl`](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/examples/others/exp_island_reference_priority.jl) shows it on
 the shipped two-island case `data/scf/two_islands_prio.scf.json`.
 
 ## What the ideal slack idealizes away
@@ -332,7 +334,7 @@ free injection, every other bus keeps its PQ/PV role.
 | Call | `addExternalGrid!` (ideal by default, Variant B with `internal_impedance = true`; validates the short-circuit data at add time); `convertSlackToExternalGrid!` for imported networks; `runShortCircuit!(net; buses, case, c_factor)` on a native network with the same engine as a CGMES delivery |
 | Config key | `power_flow.external_grid` ([Power-Flow Configuration](powerflow_configuration.md)) |
 | Web UI | fieldset **External grid source** |
-| Example | `examples/powerflow/exp_external_grid_comparison.jl` |
+| Example | [`examples/powerflow/exp_external_grid_comparison.jl`](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/examples/powerflow/exp_external_grid_comparison.jl) |
 
 ## Effect on the short-circuit calculation
 

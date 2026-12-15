@@ -301,15 +301,18 @@
         "status": 1
       }
     ],
-    "sym_gen": [
+    "source": [
       {
-        "id": 40,
+        "id": 32,
         "node": 10,
-        "p_specified": 0.0,
-        "q_specified": 0.0,
+        "rx_ratio": 0.1,
+        "sk": 3.0e9,
         "status": 1,
-        "type": 0
-      },
+        "u_ref": 1.02,
+        "u_ref_angle": 0.0
+      }
+    ],
+    "sym_gen": [
       {
         "id": 41,
         "node": 2,
@@ -329,7 +332,7 @@
     ],
     "sym_load": [
       {
-        "id": 32,
+        "id": 33,
         "node": 11,
         "p_specified": 1.8e7,
         "q_specified": 6.0e6,
@@ -337,7 +340,7 @@
         "type": 0
       },
       {
-        "id": 33,
+        "id": 34,
         "node": 1,
         "p_specified": 1.4e7,
         "q_specified": 4.0e6,
@@ -345,7 +348,7 @@
         "type": 0
       },
       {
-        "id": 34,
+        "id": 35,
         "node": 5,
         "p_specified": 1.0e7,
         "q_specified": 3.0e6,
@@ -353,7 +356,7 @@
         "type": 0
       },
       {
-        "id": 35,
+        "id": 36,
         "node": 8,
         "p_specified": 6.0e6,
         "q_specified": 2.0e6,
@@ -361,7 +364,7 @@
         "type": 0
       },
       {
-        "id": 36,
+        "id": 37,
         "node": 4,
         "p_specified": 5.0e6,
         "q_specified": 1.5e6,
@@ -369,7 +372,7 @@
         "type": 0
       },
       {
-        "id": 37,
+        "id": 38,
         "node": 6,
         "p_specified": 4.0e6,
         "q_specified": 1.2e6,
@@ -377,7 +380,7 @@
         "type": 0
       },
       {
-        "id": 38,
+        "id": 39,
         "node": 12,
         "p_specified": 3.0e6,
         "q_specified": 1.0e6,
@@ -385,7 +388,7 @@
         "type": 0
       },
       {
-        "id": 39,
+        "id": 40,
         "node": 14,
         "p_specified": 8.0e6,
         "q_specified": 2.5e6,
@@ -1167,60 +1170,63 @@
         "name": "Wehrden_110_20"
       },
       "32": {
+        "element_index": 1,
+        "external_id": "#Gen_110\\_1\\_#1",
+        "name": "Gen_110",
+        "prosumption_class": "Injection",
+        "prosumption_type": "ExternalNetworkInjection",
+        "reference_pri": true,
+        "regulated": true,
+        "vm_pu": 1.02
+      },
+      "33": {
         "element_index": 4,
         "external_id": "#Ld_110.0\\_5\\_#4",
         "name": "Ld_110.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "33": {
+      "34": {
         "element_index": 5,
         "external_id": "#Ld_110.0\\_8\\_#5",
         "name": "Ld_110.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "34": {
+      "35": {
         "element_index": 6,
         "external_id": "#Ld_110.0\\_9\\_#6",
         "name": "Ld_110.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "35": {
+      "36": {
         "element_index": 7,
         "external_id": "#Ld_20.0\\_10\\_#7",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "36": {
+      "37": {
         "element_index": 8,
         "external_id": "#Ld_20.0\\_11\\_#8",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "37": {
+      "38": {
         "element_index": 9,
         "external_id": "#Ld_20.0\\_12\\_#9",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "38": {
+      "39": {
         "element_index": 10,
         "external_id": "#Ld_20.0\\_13\\_#10",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
-      },
-      "39": {
-        "element_index": 11,
-        "external_id": "#Ld_20.0\\_14\\_#11",
-        "name": "Ld_20.0",
-        "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
       "4": {
         "bus_index": 11,
@@ -1229,14 +1235,11 @@
         "node_type": "PQ"
       },
       "40": {
-        "element_index": 1,
-        "external_id": "#Gen_110\\_1\\_#1",
-        "name": "Gen_110",
-        "prosumption_class": "Injection",
-        "prosumption_type": "Generator",
-        "reference_pri": true,
-        "regulated": true,
-        "vm_pu": 1.02
+        "element_index": 11,
+        "external_id": "#Ld_20.0\\_14\\_#11",
+        "name": "Ld_20.0",
+        "prosumption_class": "Consumption",
+        "prosumption_type": "EnergyConsumer"
       },
       "41": {
         "element_index": 2,
@@ -1246,7 +1249,7 @@
         "min_q_mvar": -25.0,
         "name": "Gen_110",
         "prosumption_class": "Injection",
-        "prosumption_type": "Generator",
+        "prosumption_type": "SynchronousMachine",
         "regulated": true
       },
       "42": {
@@ -1257,7 +1260,7 @@
         "min_q_mvar": -15.0,
         "name": "Gen_110",
         "prosumption_class": "Injection",
-        "prosumption_type": "Generator",
+        "prosumption_type": "SynchronousMachine",
         "regulated": true
       },
       "43": {
@@ -1296,7 +1299,386 @@
         "node_type": "PQ"
       }
     },
-    "format_version": "1.3",
+    "format_version": "1.4",
+    "layout": {
+      "diagrams": [
+        {
+          "items": [
+            {
+              "id": 10,
+              "kind": "node",
+              "points": [
+                [383.0, 390.0],
+                [447.0, 390.0]
+              ]
+            },
+            {
+              "id": 9,
+              "kind": "node",
+              "points": [
+                [383.0, 510.0],
+                [447.0, 510.0]
+              ]
+            },
+            {
+              "id": 7,
+              "kind": "node",
+              "points": [
+                [533.0, 390.0],
+                [597.0, 390.0]
+              ]
+            },
+            {
+              "id": 2,
+              "kind": "node",
+              "points": [
+                [533.0, 270.0],
+                [597.0, 270.0]
+              ]
+            },
+            {
+              "id": 11,
+              "kind": "node",
+              "points": [
+                [383.0, 150.0],
+                [447.0, 150.0]
+              ]
+            },
+            {
+              "id": 3,
+              "kind": "node",
+              "points": [
+                [83.0, 150.0],
+                [147.0, 150.0]
+              ]
+            },
+            {
+              "id": 13,
+              "kind": "node",
+              "points": [
+                [233.0, 270.0],
+                [297.0, 270.0]
+              ]
+            },
+            {
+              "id": 1,
+              "kind": "node",
+              "points": [
+                [83.0, 270.0],
+                [147.0, 270.0]
+              ]
+            },
+            {
+              "id": 5,
+              "kind": "node",
+              "points": [
+                [233.0, 150.0],
+                [297.0, 150.0]
+              ]
+            },
+            {
+              "id": 8,
+              "kind": "node",
+              "points": [
+                [683.0, 390.0],
+                [747.0, 390.0]
+              ]
+            },
+            {
+              "id": 4,
+              "kind": "node",
+              "points": [
+                [833.0, 390.0],
+                [897.0, 390.0]
+              ]
+            },
+            {
+              "id": 6,
+              "kind": "node",
+              "points": [
+                [833.0, 510.0],
+                [897.0, 510.0]
+              ]
+            },
+            {
+              "id": 12,
+              "kind": "node",
+              "points": [
+                [533.0, 510.0],
+                [597.0, 510.0]
+              ]
+            },
+            {
+              "id": 14,
+              "kind": "node",
+              "points": [
+                [383.0, 270.0],
+                [447.0, 270.0]
+              ]
+            },
+            {
+              "id": 26,
+              "kind": "branch",
+              "points": [
+                [410.67, 390.0],
+                [410.67, 510.0]
+              ]
+            },
+            {
+              "id": 27,
+              "kind": "branch",
+              "points": [
+                [432.33, 390.0],
+                [432.33, 510.0]
+              ]
+            },
+            {
+              "id": 25,
+              "kind": "branch",
+              "points": [
+                [441.0, 510.0],
+                [441.0, 450.0],
+                [556.33, 450.0],
+                [556.33, 390.0]
+              ]
+            },
+            {
+              "id": 21,
+              "kind": "branch",
+              "points": [
+                [582.33, 390.0],
+                [582.33, 270.0]
+              ]
+            },
+            {
+              "id": 16,
+              "kind": "branch",
+              "points": [
+                [539.0, 270.0],
+                [539.0, 222.0],
+                [441.0, 222.0],
+                [441.0, 150.0]
+              ]
+            },
+            {
+              "id": 28,
+              "kind": "branch",
+              "points": [
+                [389.0, 150.0],
+                [389.0, 108.0],
+                [141.0, 108.0],
+                [141.0, 150.0]
+              ]
+            },
+            {
+              "id": 17,
+              "kind": "branch",
+              "points": [
+                [89.0, 150.0],
+                [89.0, 192.0],
+                [239.0, 192.0],
+                [239.0, 270.0]
+              ]
+            },
+            {
+              "id": 29,
+              "kind": "branch",
+              "points": [
+                [147.0, 270.0],
+                [233.0, 270.0]
+              ]
+            },
+            {
+              "id": 15,
+              "kind": "branch",
+              "points": [
+                [141.0, 270.0],
+                [141.0, 324.0],
+                [389.0, 324.0],
+                [389.0, 390.0]
+              ]
+            },
+            {
+              "id": 24,
+              "kind": "branch",
+              "points": [
+                [389.0, 510.0],
+                [389.0, 450.0],
+                [340.0, 450.0],
+                [340.0, 210.0],
+                [291.0, 210.0],
+                [291.0, 150.0]
+              ]
+            },
+            {
+              "id": 19,
+              "kind": "branch",
+              "points": [
+                [297.0, 150.0],
+                [383.0, 150.0]
+              ]
+            },
+            {
+              "id": 23,
+              "kind": "branch",
+              "points": [
+                [539.0, 390.0],
+                [539.0, 342.0],
+                [291.0, 342.0],
+                [291.0, 270.0]
+              ]
+            },
+            {
+              "id": 22,
+              "kind": "branch",
+              "points": [
+                [747.0, 390.0],
+                [833.0, 390.0]
+              ]
+            },
+            {
+              "id": 18,
+              "kind": "branch",
+              "points": [
+                [891.0, 390.0],
+                [891.0, 510.0]
+              ]
+            },
+            {
+              "id": 20,
+              "kind": "branch",
+              "points": [
+                [839.0, 510.0],
+                [839.0, 438.0],
+                [565.0, 438.0],
+                [565.0, 510.0]
+              ]
+            },
+            {
+              "id": 30,
+              "kind": "branch",
+              "points": [
+                [591.0, 390.0],
+                [591.0, 324.0],
+                [689.0, 324.0],
+                [689.0, 390.0]
+              ]
+            },
+            {
+              "id": 30,
+              "kind": "branch",
+              "points": [
+                [591.0, 357.0]
+              ]
+            },
+            {
+              "id": 31,
+              "kind": "branch",
+              "points": [
+                [273.67, 270.0],
+                [273.67, 210.0],
+                [415.0, 210.0],
+                [415.0, 270.0]
+              ]
+            },
+            {
+              "id": 31,
+              "kind": "branch",
+              "points": [
+                [273.67, 240.0]
+              ]
+            },
+            {
+              "id": 32,
+              "kind": "unit",
+              "points": [
+                [466.0, 390.0]
+              ]
+            },
+            {
+              "id": 41,
+              "kind": "unit",
+              "points": [
+                [616.0, 270.0]
+              ]
+            },
+            {
+              "id": 42,
+              "kind": "unit",
+              "points": [
+                [166.0, 150.0]
+              ]
+            },
+            {
+              "id": 33,
+              "kind": "unit",
+              "points": [
+                [449.0, 165.0]
+              ]
+            },
+            {
+              "id": 34,
+              "kind": "unit",
+              "points": [
+                [149.0, 285.0]
+              ]
+            },
+            {
+              "id": 35,
+              "kind": "unit",
+              "points": [
+                [299.0, 165.0]
+              ]
+            },
+            {
+              "id": 36,
+              "kind": "unit",
+              "points": [
+                [749.0, 405.0]
+              ]
+            },
+            {
+              "id": 37,
+              "kind": "unit",
+              "points": [
+                [899.0, 405.0]
+              ]
+            },
+            {
+              "id": 38,
+              "kind": "unit",
+              "points": [
+                [899.0, 525.0]
+              ]
+            },
+            {
+              "id": 39,
+              "kind": "unit",
+              "points": [
+                [599.0, 525.0]
+              ]
+            },
+            {
+              "id": 40,
+              "kind": "unit",
+              "points": [
+                [449.0, 285.0]
+              ]
+            },
+            {
+              "id": 43,
+              "kind": "shunt",
+              "points": [
+                [759.0, 404.0]
+              ]
+            }
+          ],
+          "name": "sp_case14"
+        }
+      ],
+      "layout_version": 1,
+      "orientation": "y_down"
+    },
     "measurements": {
       "provenance": {
         "noise": true,
@@ -2178,7 +2560,7 @@
     },
     "meta": {
       "case_name": "sp_case14",
-      "created_by": "Sparlectra 1.4.1",
+      "created_by": "Sparlectra 1.5.0",
       "f_nom": 50.0,
       "intended_calculations": ["power_flow", "state_estimation", "short_circuit", "contingency", "scenarios"],
       "notes": "Self-built Sparlectra demo network; the bus count in the name does not make it the IEEE case of that size, and no data was taken from MATPOWER, DTF or any other source.",
@@ -2228,12 +2610,6 @@
           "ops": [
             {
               "factor": 1.1,
-              "id": 32,
-              "op": "scale",
-              "target": "load"
-            },
-            {
-              "factor": 1.1,
               "id": 33,
               "op": "scale",
               "target": "load"
@@ -2271,6 +2647,12 @@
             {
               "factor": 1.1,
               "id": 39,
+              "op": "scale",
+              "target": "load"
+            },
+            {
+              "factor": 1.1,
+              "id": 40,
               "op": "scale",
               "target": "load"
             }

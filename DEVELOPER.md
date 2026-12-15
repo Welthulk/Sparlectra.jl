@@ -7,7 +7,7 @@ the documentation (`docs/src`); the contribution process is in
 
 ## Documentation anchors are Web UI contracts
 
-The Web UI help (`WEBUI_HELP_TOPICS` in `app/src/webui/docs.jl`) names a
+The Web UI help (`WEBUI_HELP_TOPICS` in `src/webui/docs.jl` of SparlectraApp.jl) names a
 documentation section per topic by the Documenter label of its heading:
 `## [Text](@id page-slug)`, as `doc = "page/#page-slug"`. The label is the
 contract. Rename the heading text freely, never change or drop the `@id`;
@@ -16,14 +16,14 @@ the topic.
 
 The Web UI reads nothing from `docs/src` at run time. The sections the help
 pages (`/help/<topic>`) show are generated into
-`app/src/webui/help_excerpts.jl` by `tools/generate_webui_help_excerpts.jl`:
+`src/webui/help_excerpts.jl` of SparlectraApp.jl by its `tools/generate_webui_help_excerpts.jl`:
 the leading blocks of the section up to a character budget, without the
 `!!! details` reasoning blocks, Documenter references turned into text and
 relative page links into links to the published site. After editing a
 referenced section, run the generator and commit the result:
 
 ```sh
-julia --project=app tools/generate_webui_help_excerpts.jl
+julia --project=. tools/generate_webui_help_excerpts.jl <Sparlectra checkout>/docs/src   # in the SparlectraApp checkout
 ```
 
 The docs gate runs `tools/check_webui_doc_links.jl` (every target resolves,
@@ -34,8 +34,8 @@ was edited without regenerating fails there.
 ## Web UI job lifecycle
 
 Developer notes on the boundary between the synchronous PowerFlow service
-(`app/src/api/powerflow_service.jl`, `run_api.jl`) and the asynchronous Web
-UI job layer (`app/src/api/webui_jobs.jl`). The user-facing behaviour is in
+(`src/api/powerflow_service.jl`, `run_api.jl` of SparlectraApp.jl) and the asynchronous Web
+UI job layer (`src/api/webui_jobs.jl`). The user-facing behaviour is in
 `docs/src/powerflow_service.md` and `docs/src/webui.md`; this section holds
 the names a change must keep consistent.
 
@@ -86,7 +86,7 @@ set, or the status page will not show it. The service-side timing keys in
 `:solver`, `:postprocessing`, `:artifact_writing`, `:total`).
 
 **Operation log.** `webui_operations.jsonl` under the Web UI output root
-(`app/src/webui/operations.jl`): locked appends, rotated to `.1` above
+(`src/webui/operations.jl` of SparlectraApp.jl): locked appends, rotated to `.1` above
 1 MiB, pruned to the newest 1000 entries above 5000, entries older than
 `webui.operation_log_retention_days` (default 10) dropped; the environment
 variables `SPARLECTRA_WEBUI_OPERATION_LOG_RETENTION_DAYS`, `_MAX_BYTES`,

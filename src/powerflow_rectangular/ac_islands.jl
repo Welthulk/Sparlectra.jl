@@ -294,7 +294,7 @@ function detect_ac_islands(net::Net; promote_generators::Bool = false)
     # the open-side bus is isolated or lives elsewhere
     branches = [
       i for (i, br) in enumerate(net.branchVec) if begin
-        st = _branch_terminal_state(br)
+        st = branch_terminal_state(br)
         if st == :closed
           Int(br.fromBus) in busset && Int(br.toBus) in busset
         elseif st == :open_to
@@ -431,7 +431,7 @@ function _validate_single_reference_per_island!(net::Net, report)
   isempty(bad) && return nothing
   # user-facing bus names (busDict), not the internal component names: the
   # message must name the buses the user modelled (error path only)
-  name_by_idx = _bus_name_by_idx(net)
+  name_by_idx = bus_name_by_idx(net)
   parts = String[]
   for row in bad
     refs = [bus for bus in row.buses if getNodeType(net.nodeVec[bus]) == Slack]
@@ -509,8 +509,8 @@ function _prepare_island_net(net::Net, row; base::Union{Nothing,Net} = nothing)
     # this island (isolated or elsewhere); remap it onto the closed bus.
     # This is safe because no consumer reads the open-side index of a
     # partial branch (createYBUS stamps only the closed diagonal, the flow
-    # and loss paths read the closed side, see _branch_terminal_state).
-    st = _branch_terminal_state(br)
+    # and loss paths read the closed side, see branch_terminal_state).
+    st = branch_terminal_state(br)
     if st == :open_to
       br.fromBus = busmap[Int(br.fromBus)]
       br.toBus = get(busmap, Int(br.toBus), Int(br.fromBus))

@@ -1,5 +1,7 @@
 # HVDC Back-to-Back and the Pairing Controller
 
+Symbols and units follow the [Notation](notation.md) page.
+
 An HVDC link enters the power flow as two converter injections without
 angle coupling. The optional pairing controller makes the link steerable
 without changing the solver.
@@ -108,5 +110,5 @@ unchanged as a parallel PQ path: the link carries its ordered transfer,
 the AC tie the rest. `mode = :island_feed` is out of scope in a
 synchronous grid; the controller reports `invalid_topology` once its
 reference bus was demoted. Walkthrough:
-`examples/others/exp_hvdc_meshed_ac_tie.jl` and "Meshed operation" in
+[`examples/others/exp_hvdc_meshed_ac_tie.jl`](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/examples/others/exp_hvdc_meshed_ac_tie.jl) and "Meshed operation" in
 chapter 2 of the advanced workshop tour.

@@ -28,9 +28,7 @@ module Sparlectra
 
 using AnalyticLoadFlow
 using Dates
-using DelimitedFiles
-import EzXML                      # IIDM reader of the PowSyBl adapter (the CGMES submodule imports it on its own)
-import ZipArchives                # SCF time series zips (the CGMES submodule imports it on its own)
+import ZipArchives                # SCF time series zips
 using LinearAlgebra
 using Logging
 using Printf
@@ -39,7 +37,6 @@ using SparseArrays
 using TOML
 
 const SPARLECTRA_ROOT = normpath(joinpath(@__DIR__, ".."))
-const MPOWER_DIR = normpath(joinpath(SPARLECTRA_ROOT, "data", "mpower"))
 
 """
 The square root of three, the line-to-line factor of three-phase power.
@@ -191,8 +188,6 @@ export
   ObservabilityConfig,
   TapEstimationConfig,                    # state_estimation.tap_estimation settings (enabled, fallback, impedance_correction).
   StateEstimationConfig,
-  MatpowerImportConfig,
-  MatpowerExportConfig,                   # MATPOWER export settings (write_solution).
   ModelConfig,                            # Model-construction settings (shunt model, tap-changer model, auto profile, cache, preallocation).
   PerformanceConfig,
   BenchmarkConfig,
@@ -209,6 +204,8 @@ export
   SparlectraConfig,
   load_sparlectra_config,                 # Load a configuration file without activating it.
   load_sparlectra_config!,                # Load and activate a configuration file.
+  with_config_value_fallback,             # Run f with invalid user values falling back to their defaults.
+  config_value_notices,                   # The keys of a user file that fell back, one line each.
   refresh_sparlectra_config_file,        # Check or explicitly refresh a user YAML configuration file.
   refresh_sparlectra_config_text,        # Dry-run refresh for uploaded/browser YAML text.
   set_sparlectra_config!,                 # Replace the active global configuration.
@@ -216,10 +213,7 @@ export
   with_state_estimation_config,           # Run f with state-estimation settings replaced.
   active_sparlectra_config,               # Return the currently active configuration.
   powerflow_config,                       # Access the active power-flow settings.
-  matpower_import_config,                 # Access MATPOWER import settings.
-  matpower_export_config,                 # Access MATPOWER export settings.
   model_config,                           # Access model-construction settings.
-  configured_matpower_cases,              # Resolve configured MATPOWER batch order.
   state_estimation_config,
   diagnostics_config,
   output_config,
@@ -228,7 +222,8 @@ export
   runtime_config,
   print_effective_config,                 # Print the resolved effective configuration.
   configuration_path_from_inputs,         # Resolve the configuration file path.
-  run_matpower_case,                      # Run a MATPOWER case through the high-level workflow.
+  user_config_path,                       # The user configuration file of the active project.
+  user_config_folder,                     # Its folder, with a clear error when unusable.
   run_synthetic_tiled_grid_pf_perf,       # Run synthetic-grid PF performance tests.
   run_voltage_dependent_control_demo,
 
@@ -385,6 +380,14 @@ export
   setNetLinkStatus!,
   setSwitchStatus!,                       # Open or close a retained switch by its mRID (online switching).
   listSwitches,                           # Retained switches with mRID and status.
+  # single-line diagram layout (1.5.0): the layout of a CGMES DL profile or
+  # an SCF sparlectra.layout block; a renderer package draws it
+  NetLayout,                              # Diagrams of a network with their drawn objects.
+  NetDiagram,                             # One diagram of a layout.
+  LayoutItem,                             # One drawn object of a diagram.
+  register_layout_renderer!,                # Register the renderer of net.layout (a renderer package calls it).
+  layout_renderer,                         # The registered renderer, nothing without one.
+  layout_item_info,                         # Network data of one drawn object for a renderer.
   getNetLinks,
   calcLinkFlowsKCL!,                      # Compute bus-link flows from KCL.
   calcLinkFlowsSE!,                       # W2 link-flow allocation with link measurements (SE phase 3).
@@ -433,21 +436,6 @@ export
   clearIsolatedBuses!,                    # Remove isolated imported buses.
 
   # import.jl
-  createNetFromMatPowerFile,              # Import a MATPOWER case file as Net.
-  DTFImporter,                            # Native DTF parser and Net builder.
-  createNetFromDTFFile,                   # Import a legacy DTF file as Net.
-  CGMESImporter,                          # Lean CGMES reader and diagnostics (Stage 0).
-  summarizeCGMES,                         # Diagnose a CGMES delivery without building a Net.
-  analyzeCGMES,                           # Explain why a delivery cannot import (missing dependencies, unresolved refs).
-  createNetFromCGMES,                     # Import a CGMES delivery as Net (Stage 1).
-  importCGMES,                            # CGMES import with full result (Net + SC data + report).
-  compareWithSV,                          # Compare a solved CGMES import against its SV profile.
-  shortCircuitCoverage,                   # Completeness of harvested short-circuit data (#277 input).
-  writeCGMESFiles,                        # Export a Net as CGMES EQ+TP+SSH profile files.
-  CGMESLineShortCircuit,                  # Optional per-line zero-sequence data for the CGMES export.
-  cgmesLineShortCircuitData,              # Harvested zero-sequence line data as writeCGMESFiles input.
-  printShortCircuitCoverage,              # Readable rendering of the coverage rows.
-  dynamicsReportLines,                    # DY section of the CGMES import report (cgmes_import.read_dynamics).
   runShortCircuit!,                       # IEC 60909 balanced Ik'' max/min per fault bus (#277).
   exportSCF,                              # Write a Net as a Sparlectra Case Format file (PGM-compatible, #342).
   net_to_scf,                             # Build the SCF root object of a Net without writing it (#342).
@@ -458,52 +446,17 @@ export
   write_scf_json,                         # Serialize an SCFCase to its canonical file bytes.
   build_net,                              # The one network constructor of the run path over an SCFCase (or the base net of an SCFSeries).
   net_to_scfcase,                         # The typed case a Net exports as (same keywords as exportSCF).
-  FormatAdapter,                          # Abstract input-format adapter contract.
-  MatpowerAdapter,                        # MATPOWER adapter: convert_case(mpc) -> SCFCase.
-  MatpowerAdapterOptions,                 # Adapter-scope options of the MATPOWER conversion.
-  convert_case,                           # Adapter contract: source -> SCFCase.
-  matpower_adapter_options,               # MatpowerAdapterOptions from an effective run configuration.
-  DTFAdapter,                             # DTF adapter: convert_case(DTFCase) -> SCFCase.
-  DTFAdapterOptions,                      # Adapter-scope options of the DTF conversion.
-  dtf_adapter_options,                    # DTFAdapterOptions from an effective run configuration.
-  CGMESAdapter,                           # CGMES adapter: configured import captured as SCFCase.
-  CGMESAdapterOptions,                    # Adapter-scope options of the CGMES conversion.
-  cgmes_adapter_options,                  # CGMESAdapterOptions from an effective run configuration.
-  cgmes_enrich_case!,                     # Attach the mRID registry and per-component mRIDs to a typed case.
-  PGMAdapter,                             # power-grid-model adapter: plain dataset through the shared pipeline.
-  PGMAdapterOptions,                      # Contract options of the PGM conversion (none).
-  PowsyblAdapter,                         # PowSyBl adapter: IIDM files (.xiidm) read in Julia.
-  PowsyblAdapterOptions,                  # Adapter-scope options of the PowSyBl import.
-  powsybl_adapter_options,                # PowsyblAdapterOptions from an effective run configuration.
-  PowsyblTables,                          # A PowSyBl table bundle in memory (one NamedTuple of columns per table).
-  read_powsybl_bundle,                    # Read a .powsybl bundle directory.
-  write_powsybl_bundle,                   # Write a .powsybl bundle directory.
-  build_net_from_powsybl,                 # Build a Net from PowSyBl tables, with the import report.
-  PowsyblImportReport,                    # Counts, skipped elements, slack decisions and notices of a PowSyBl import.
-  format_powsybl_report,                  # The console block of a PowSyBl import report.
   PatchOp,                                # One scenario patch operation on an SCF component id.
   Scenario,                               # Named, weighted, ordered patch list.
   ScenarioSet,                            # Scenario vector plus N-1 mode, exclusions and event classes.
-  scenario_from_case,                     # The scenario form of a contingency case (one status op per element).
   ScenarioIndex,                          # SCF id to component class and internal index, from the typed case.
   validate_scenarios,                     # Load-time validation with scenario name and op index in every error.
-  expand_scenarios,                       # Expand the N-1 modes and event classes through the generators.
   scf_case_scenarios,                     # The scenario set a typed case carries (the scenarios block).
   scenario_set_dict,                      # Document form of a scenario set.
   scenario_set_from_dict,                 # Read a sparlectra.scenarios block.
   UndoLog,                                # Reversible record of one apply!.
   apply!,                                 # Apply patch operations to a working copy with an undo log.
   restore!,                               # Replay the undo log in reverse; the copy returns to the base bitwise.
-  runScenarios!,                          # Evaluate a scenario set on the engine; N-1 status ops match runContingencies! exactly.
-  ScenarioResult,                         # ContingencyResult surface plus screened flag and screening estimate.
-  InjectionScenarios,                     # N load-scaling scenarios of one network (factor per bus and scenario).
-  random_load_scenarios,                  # Seeded random load factors per bus, uniform in a band around 1.
-  load_ramp_scenarios,                    # One load factor for all buses, rising over N steps (QSTS stand-in).
-  runInjectionBatch,                      # Solve N injection scenarios, Q limits off, on the CPU threads or the GPU.
-  InjectionBatchResult,                   # States, convergence, iterations and Q-limit report per scenario.
-  start_batch_processes!,                 # Start the worker processes of the process batch (pool lives across batches).
-  stop_batch_processes!,                  # Stop the worker processes of the process batch.
-  batch_process_ids,                      # Process ids of the running batch workers.
   with_gc_paused,                         # Run a function with the GC paused as a run (runtime.gc_pause).
   gc_pause_status,                        # Active runs, guard limit and collections of the GC pause.
 
@@ -521,8 +474,8 @@ export
   scf_fault_nodes,                        # The buses a case file's PGM fault rows point at (#342).
   ShortCircuitResult,                     # Result type of runShortCircuit! (safety-flagged rows).
 
-  # qsts_snapshots.jl, qsts_metrics.jl, qsts_sequential.jl (QSTS: mode A every step on its own,
-  # mode B the steps in order with the controller state carried; long result format)
+  # qsts_snapshots.jl, qsts_events.jl (QSTS series source contract and result format; the
+  # engine is in Sparlectra.Batch: mode A every step on its own, mode B the steps in order)
   runQsts,                                # Run an SCF series or a CGMES series union (qsts.mode = snapshots), or SCF series in order (qsts.mode = sequential).
   QstsResult,                             # Result of runQsts: base and step infos, elements, values per bus, branch, controller and step, switching, metrics, notes.
   QstsStepInfo,                           # One solve of a snapshot run: status, controller status, iterations, frozen buses, references.
@@ -532,48 +485,15 @@ export
   QSTS_BRANCH_QUANTITIES,                 # Quantity names per branch of the long format, in array order.
   QSTS_STEP_QUANTITIES,                   # Quantity names per step of the long format, in array order.
   QSTS_CONTROLLER_QUANTITIES,             # Quantity names per tap and bank controller of a sequential run, in array order.
-  qstsSwitching,                          # Tap and bank moves of a sequential run (step, element, old, new, steps, trigger) as a column table.
-  qstsMetrics,                            # Metrics of a sequential run (switch counts, hunting, violations, loss energy) as a column table.
   QstsEventList,                          # The events of a sequential run (step, element, open/close/in/out) with their CSV lines.
   readQstsEvents,                         # Read an event list CSV step,element_id,action,value with the line in every error.
   qstsEventSeries,                        # A series from an event list, on an SCF case or a CGMES union, for a sequential run.
-  CGMESEventSeries,                       # An event series on a CGMES union (template, full delta per step, event source).
-  qstsChart,                              # One quantity of one element of a QSTS result as an SVG time series chart with its band.
-  QstsChart,                              # The chart of qstsChart: values, band and the SVG text; shows as image/svg+xml.
-  qstsLongTable,                          # Long format (step, element_id, quantity, value) as a column table.
-  qstsValues,                             # One quantity of one element over all steps, NaN in gaps.
-  writeQstsResults,                       # Write values, steps and elements as CSV plus the manifest of a snapshot run.
 
-  # contingency.jl, names.jl, events.jl (N-1 batch, correlated events, N-2 pairs)
-  ContingencyCase,                        # One outage case: name, kind, the outaged elements, weight.
-  ContingencyResult,                      # Outcome of one case: kind, elements, convergence, envelope, overloads, shed load, weight.
-  ContingencyNames,                       # Display names of the outage elements (file names of an SCF case).
-  contingency_names,                      # The display-name map of a net, optionally with the file names of its SCF case.
-  generateDoubleCircuits,                 # Events: branches with the same two endpoints.
-  generateBusbarEvents,                   # Events: one busbar section with its branches and couplers.
-  generateSubstationEvents,               # Events: a whole station (buses joined by closed links).
-  generateLinkOutages,                    # One case per closed bus link (busbar coupler).
-  generateNameGroups,                     # Events: branches whose file names share a stem.
-  generateBranchPairs,                    # N-2 pairs of closed branches, with a cap.
-  generateCorrelatedEvents,               # The union of the event classes, duplicates removed.
-  OverloadRecord,                         # One overloaded branch under a case (name + loading %).
-  ContingencyReport,                      # Aggregate over a batch (counts, load shed, worst loading, top overloads).
-  runContingencies!,                      # Evaluate a case batch on template copies, optionally threaded.
-  generateN1Branches,                     # One case per in-service branch (transformer/voltage/rating/name filters).
-  generateN1Generators,                   # One case per in-service generator (kind = :gen; Pg/name filters).
-  generateContingenciesFromFOR001,        # Cases from imported MATPOWER FOR001 metadata.
-  applyContingencyWeights,                # Attach per-case weights (by name) to a case list.
-  readContingencyWeightsCSV,              # Read case name -> outage weight from a two-column CSV.
-  printContingencyResults,                # Fixed-width result table (style of printShortCircuitResult).
-  writeContingencyResultsCSV,             # CSV writer for the result batch (output.csv_format).
-  buildContingencyReport,                 # Aggregate a result batch into a ContingencyReport.
-  printContingencyReport,                 # Print the aggregate report summary block.
+  # short circuit: native source container and printer
   NativeShortCircuitData,                 # Native SC source container on Net (filled by addExternalGrid!, #299).
   printShortCircuitResult,                # Pretty-printer for ShortCircuitResult (CSV via the service run).
-  _createDict,
 
   # exportMatPower.jl
-  writeMatpowerCasefile,                  # Export a network as MATPOWER case file.
 
   # equicircuit.jl
   calcComplexRatio,
@@ -651,12 +571,10 @@ export
 
   # Configuration-driven framework runner.
   run_sparlectra,                         # Preferred public import/control/solve/output workflow.
-  run_sparlectra_cases,                   # Run configured MATPOWER cases sequentially.
   run_acpflow,                            # Thin AC power-flow alias for run_sparlectra.
   SparlectraRunResult,                    # Stable typed framework-run result.
   GUI_EDITABLE_CONFIG_KEYS,               # Controlled allowlist for GUI configuration overrides.
   validate_gui_config_overrides,          # Validate and nest dotted GUI configuration overrides.
-  run_matpower_case,                      # Run a MATPOWER case through the high-level workflow.
 
   # solver_core.jl
   calc_injections,                        # Compute complex bus injections.
@@ -713,26 +631,12 @@ export
   importMeasurementTable,                 # Resolve table rows into one MeasurementSet per timestamp.
   applyMeasurementSet!,                   # Put a MeasurementSet into net.measurements.
   measurementImportReport,                # Plain-text import report (counts per set and every problem row).
-  cgmesMeasurementKeys,                   # Key index of a CGMES import for importMeasurementTable.
   nameMeasurementKeys,                    # Key index of element names (bus, <branch>:from/:to, prosumer, shunt) for a case without CGMES.
-  generateMeasurementTableFromSV,         # Synthetic measurement table from the SV profile of a CGMES delivery.
   generateMeasurementTableFromPF,         # Synthetic measurement table (name keys) from a solved power flow of any net.
   generatePseudoMeasurementTable,         # Pseudo rows (source pseudo;ssh) for loads and generators a measurement table does not observe.
   convertMeasurementsV1,                  # Write the measurement table of a measurement CSV v1 file and its case (same measurements, comments carried over).
   # QSTS series check of CGMES snapshot deliveries (qsts.series.*)
-  CGMESSeriesInput,                       # One snapshot (source, model key, time, label) for checkCGMESSeries.
-  CGMESSeriesClassDiff,                   # One class compared between two snapshots (only a, only b, common, renamed, ambiguous, drifted).
-  CGMESSeriesPair,                        # Two consecutive snapshots: overlap, churn, time step, split reason.
-  CGMESSeriesReport,                      # Snapshots, pairs and series of a series check.
-  checkCGMESSeries,                       # Group snapshots by model and time; split where the structure differs.
-  printCGMESSeriesReport,                 # Plain-text series report.
-  writeCGMESSeriesReport,                 # Series report as CSV.
   # QSTS union network of one series: template plus one delta per snapshot
-  CGMESSeriesError,                       # A series that cannot become a union network (named reason).
-  CGMESSnapshotDelta,                     # One snapshot as patch ops against the union template.
-  CGMESSeriesUnion,                       # Union template, its index, the deltas and the node identity of a series.
-  buildCGMESSeriesUnion,                  # Build the union network and the delta of every snapshot.
-  compareSnapshotReproduction,            # Check that template plus delta reproduces the direct import of a snapshot.
   QstsConfig,                             # Configuration block qsts.* (run mode, base step, snapshot controls, series check).
   QstsSeriesConfig,                       # Configuration block qsts.series.*.
   runpf_from_se!,                         # Power flow starting from the last SE result (:se_state or :se_snapshot).
@@ -787,17 +691,39 @@ export
   solvePf,                                # Solve through an external solver interface.
   runpf_external!,                        # Run PF via external solver interface.
   apslf_solver,                           # Constructor for the AnalyticLoadFlow.jl-backed analytic power-series solver.
-  ApslfSolver,                            # The solver type itself (analytic power series with optional Pade evaluation and NR polishing).
-  ensure_casefile                         # Resolve or fetch a case file.
+  ApslfSolver                             # The solver type itself (analytic power series with optional Pade evaluation and NR polishing).
+
+# Public API that `using Sparlectra` does not bring into scope: documented,
+# covered by semantic versioning, reached as `Sparlectra.name`. The format
+# adapters (SparlectraAdapters), the application (SparlectraApp) and user
+# code build on these names.
+public
+  # case import: the entry point, the importer registry and the adapter contract
+  import_case, ImportedCase, detect_case_format, CaseImporter, register_case_importer!, registered_case_formats,
+  can_import_case, case_import_options_type,
+  # configuration: section registry, the run-path resolution, file locations
+  register_config_section!, resolve_config, case_config_path, DEFAULT_SPARLECTRA_CONFIG_PATH, load_case_config, write_case_config,
+  # values of the exported enums (component, node and measurement types)
+  AsynchronousMachine, EnergyConsumer, ExternalNetworkInjection, Generator, LinearShuntCompensator, Load,
+  PowerElectronicsConnection, StaticVarCompensator, SynchronousMachine, Isolated, PQ, PV, Slack,
+  IaMeas, ImagMeas, PflowMeas, PinjMeas, QflowMeas, QinjMeas, ShuntQMeas, VaMeas, VmMeas,
+  # types user code names: exceptions of exported calls, configuration parts
+  ApslfStartConfig, ApslfConfig, DistributedSlackConfig, PowerFlowAborted, SENoActiveMeasurementsError,
+  SENotObservableError, SESigmaLevel, BranchTapData,
+  # branch, bus, tap and status accessors
+  apply_config_net_parameters!, branch_terminal_state, bus_name_by_idx, effective_bus_name, effective_tap_changers,
+  find_trafo_branch, machine_controllers, measurement_key, tap_controllers, tap_s_from_branch, tap_set_ratio_shift,
+  rectangular_pf_status,
+  # the SCF JSON dialect
+  scf_json_parse, scf_json_string
 
 
 # ---------------------------------------------------------------------------
-# Include order: four blocks with a fixed direction of
-# dependency, core -> adapters -> api -> webui. No file of an earlier
-# block references a later block at DEFINITION time; runtime calls flow
-# forward only through function names resolved at call time. Within each
-# block the relative order of the previous layout is preserved, and the
-# load-bearing adjacency comments travel with their lines.
+# Include order: the core in a fixed direction of dependency. No file
+# references a later one at DEFINITION time; runtime calls flow forward only
+# through function names resolved at call time. The format adapters
+# (SparlectraAdapters), the service layer and the Web UI (SparlectraApp) are
+# packages of their own that build on this module.
 # ---------------------------------------------------------------------------
 
 # --- core: types, configuration, network model, solvers, SE, SC, N-1 ------
@@ -831,6 +757,9 @@ include("shortcircuit/native_sc_data.jl")
 # HVDC link record: must precede network.jl for the same reason (typed
 # hvdcLinks field); the pair controller itself loads later.
 include("hvdc_link.jl")
+include("netlayout.jl")
+# structural identity keys of net.cgmes_ids (importer capture, exporter reuse)
+include("element_keys.jl")
 include("network.jl")
 include("synthetic/synthetic_grids.jl")
 include("controller/tap_control.jl")
@@ -850,6 +779,7 @@ include("busdata.jl")
 include("equicircuit.jl")
 include("limits.jl")
 include("losses.jl")
+include("netlayout_renderer.jl")
 include("numerics/condition_number.jl")
 include("results.jl")
 include("adapters/scf/scf.jl")
@@ -914,47 +844,39 @@ include("stateestimation/topology_validation.jl")
 # Net + the CGMES short-circuit harvest; reuses the equicircuit branch
 # helpers and the AC-island decomposition, the PF solver stays untouched.
 include("shortcircuit/short_circuit.jl")
-# N-1 contingency batch API (multi-core Phase 4): needs the rectangular
-# solver, remove functions, island detection, and the parallel runtime
-# helpers included above.
-include("contingency/names.jl")
-include("contingency/contingency.jl")
-include("contingency/events.jl")
+# the contingency vocabulary the core needs (case kinds, transformer test,
+# three-winding star points, start-value ladder check); the N-1 batch itself
+# lives in Sparlectra.Batch
+include("contingency_support.jl")
 # model flow at a branch terminal and per-island angle alignment against an
 # SV state: shared by compareWithSV and the QSTS snapshot comparison
 include("sv_compare_core.jl")
 include("scenario/patch.jl")
 include("scenario/apply.jl")
-include("scenario/engine.jl")
-include("scenario/process_pool.jl")
-# the injection batch (load scaling scenarios, CPU and GPU path)
-include("scenario/injection_batch.jl")
+# the input record of the GPU injection batch (read by the CUDA extension)
+include("scenario/injection_batch_gpu.jl")
 include("adapters/scf/scf_series.jl")
-# QSTS mode A and the result format; before the adapters, whose series union holds the SV reference type
+# the QSTS series source contract and result format; before the adapters,
+# whose series union holds the SV reference type
 include("qsts/qsts_snapshots.jl")
-# QSTS mode B: metrics, the sequential run and the event list
-include("qsts/qsts_metrics.jl")
-include("qsts/qsts_sequential.jl")
 include("qsts/qsts_events.jl")
-include("qsts/qsts_chart.jl")
+# N-1, scenarios, the injection and process batch and the QSTS engine:
+# the provisional submodule Sparlectra.Batch (SparlectraBatch from 2.1.0)
+include("batch/Batch.jl")
 
-# --- adapters: format readers, converters, the registry --------------------
-include("adapters/matpower/MatpowerIO.jl")
-include("adapters/matpower/createnet_powermat.jl")
-include("adapters/dtf/DTFImporter.jl")
-include("adapters/cgmes/CGMESImporter.jl")
-import .CGMESImporter: summarizeCGMES, createNetFromCGMES, importCGMES, compareWithSV, cgmesMeasurementKeys, generateMeasurementTableFromSV, CGMESSeriesInput, CGMESSeriesClassDiff, CGMESSeriesPair, CGMESSeriesReport, checkCGMESSeries, printCGMESSeriesReport, writeCGMESSeriesReport, CGMESSeriesError, CGMESSnapshotDelta, CGMESSeriesUnion, buildCGMESSeriesUnion, compareSnapshotReproduction, analyzeCGMES, shortCircuitCoverage, printShortCircuitCoverage, writeCGMESFiles, CGMESLineShortCircuit, cgmesLineShortCircuitData, dynamicsReportLines
-include("adapters/cgmes/glue.jl")
-include("adapters/cgmes/qsts_glue.jl")
-include("adapters/matpower/exportMatPower.jl")
-include("adapters/adapters.jl")
+# --- the case import entry point and the importer registry ------------------
+# the core reads SCF and SCF series; MATPOWER, DTF, PowSyBl and CGMES come
+# from SparlectraAdapters, which registers its importers here
 include("import/case_import.jl")
-include("adapters/matpower/FetchMatpowerCase.jl")
-using .FetchMatpowerCase: ensure_casefile, large_cases_dir
-include("adapters/matpower/matpower_runner.jl")
+# the performance report and runtime status of a run (phase timings, thread
+# status, output capture), shared by run_sparlectra and the MATPOWER runner
+include("performance_report.jl")
+# the names that left Sparlectra in 2.0.0 and the package that has them now
+include("moved_names.jl")
 
 # the service layer, the Web UI and the sysimage build live in the
-# application package under app/; the core knows nothing of them
+# application package SparlectraApp, which has its own repository since
+# 2.0.0; the core knows nothing of them
 include("build/precompile.jl")
 
 # Runs on every load, native session and sysimage alike. The one check here
@@ -964,6 +886,10 @@ include("build/precompile.jl")
 # environment before it computes anything.
 function __init__()
   check_apslf_version()
+  # a moved name names its new package in the UndefVarError
+  Base.Experimental.register_error_hint(_moved_name_hint, UndefVarError)
+  # the QSTS engine of the Batch area registers behind the core hook
+  Batch._register!()
   return nothing
 end
 #! format: on

@@ -492,7 +492,7 @@ function _apply_qsts!(net::Net, ops::Vector{PatchOp}, index::ScenarioIndex)::Und
     elseif kind === :bus
       iso = _qsts_bus!(log, net, internal, op, iso)
     elseif kind === :tap_controller
-      ctrls === nothing && (ctrls = _tap_controllers(net))
+      ctrls === nothing && (ctrls = tap_controllers(net))
       _qsts_tap_controller!(log, ctrls, internal, op)
     elseif kind === :branch || kind === :transformer
       _qsts_branch!(log, net, internal, op, index)
@@ -599,7 +599,9 @@ end
 # identically (bitwise, because the primary fields are bitwise equal)
 function _scenario_refresh_derived!(net::Net)
   # a node without generators keeps `nothing` (the constructors never
-  # touch its sums); only generator-carrying nodes hold Float sums
+  # touch its sums); the sums are rebuilt with the rule of the constructors
+  # (`addGenPower!`): a unit without P or Q (an external grid, a source
+  # with only a voltage target) adds nothing, so its node keeps `nothing`
   for node in net.nodeVec
     node._pƩGen = nothing
     node._qƩGen = nothing
@@ -608,9 +610,7 @@ function _scenario_refresh_derived!(net::Net)
     isGenerator(ps) || continue
     bus = _scf_prosumer_bus(ps)
     (1 <= bus <= length(net.nodeVec)) || continue
-    node = net.nodeVec[bus]
-    node._pƩGen = something(node._pƩGen, 0.0) + something(ps.pVal, 0.0)
-    node._qƩGen = something(node._qƩGen, 0.0) + something(ps.qVal, 0.0)
+    addGenPower!(node = net.nodeVec[bus], p = ps.pVal, q = ps.qVal)
   end
   refreshBusTypesFromProsumers!(net)
   _buildQLimits!(net)

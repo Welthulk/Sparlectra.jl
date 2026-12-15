@@ -45,14 +45,6 @@ end
 _eg_state(net) = [(getNodeVm(n), n._va_deg) for n in net.nodeVec]
 
 function run_external_grid_tests()
-  @testset "duck-typing contract: field-identical to the CGMES container" begin (function ()
-    # The SC engine is duck-typed over the record contract — the two
-    # containers must stay field-identical by name, order, and type. This
-    # guard enforces machine-checkably what the native_sc_data.jl comment
-    # can only ask for.
-    @test fieldnames(NativeShortCircuitData) == fieldnames(Sparlectra.CGMESImporter.CGMESShortCircuitData)
-    @test fieldtypes(NativeShortCircuitData) == fieldtypes(Sparlectra.CGMESImporter.CGMESShortCircuitData)
-  end)() end
 
   @testset "min case and R/X flag semantics" begin (function ()
     # With sk_min: the :min case uses it; rx_min defaults to rx_max

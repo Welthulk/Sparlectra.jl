@@ -433,7 +433,7 @@ with `nameMeasurementKeys(net)` (or the `index` given, for example
 `cgmesMeasurementKeys(result)`) and `applyMeasurementSet!` in one call and
 returns the set.
 
-The example `examples/state_estimation/state_estimation_measurement_table.jl`
+The example [`examples/state_estimation/state_estimation_measurement_table.jl`](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/examples/state_estimation/state_estimation_measurement_table.jl)
 runs the generator and the estimation on `sp_case14` and the bad-data
 elimination on the SmallGrid fixture.
 
@@ -453,7 +453,7 @@ print(res.report)
 
 From the command line: `sparlectra convert-measurements <case> <v1.csv>`
 in the built application, or
-`julia --project=app tools/convert_measurements.jl <case> <v1.csv> [<out.csv>]`
+`julia --project=. tools/convert_measurements.jl <case> <v1.csv> [<out.csv>]` in a SparlectraApp checkout
 in a checkout; both key the table like the SE service.
 
 - Every v1 row becomes one row with the same measurement. `Vm` becomes `U`

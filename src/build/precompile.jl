@@ -15,7 +15,7 @@
 # file: src/build/precompile.jl
 # purpose: PrecompileTools workload covering the RUN PATHS so first
 #          interactive runs skip most JIT compilation (issue #288). Four
-#          paths are warmed: the file-based import (MATPOWER, SCF, PGM)
+#          paths are warmed: the file-based import (SCF, PGM; MATPOWER in SparlectraAdapters)
 #          with the rectangular solve and loss postprocessing; the
 #          programmatic path of the workshop notebooks (builder API,
 #          run_sparlectra with the rectangular and the APSLF solver, the
@@ -24,8 +24,7 @@
 #          the standalone DC power flow.
 
 # Warmed:
-# - MATPOWER: data/mpower/warmup_casePST.m (tracked), through import_case,
-#   then the config-form rectangular solve and the loss postprocessing.
+# - MATPOWER: warmed by SparlectraAdapters (its own workload), not here.
 # - SCF: data/scf/sp_casePST.scf.json (tracked), through import_case, and
 #   again through importSCF for the state estimation (the fixture ships
 #   59 measurements, so runse! runs on the file alone).
@@ -74,22 +73,21 @@ const PRECOMPILE_WORKLOAD_MODE = get(ENV, "SPARLECTRA_PRECOMPILE_WORKLOAD", "off
 # compiled only when the function is called.
 function _precompile_workload(full::Bool)
     _pc_full = full
-    _pc_mpower = normpath(joinpath(@__DIR__, "..", "..", "data", "mpower", "warmup_casePST.m"))
     _pc_scf = normpath(joinpath(@__DIR__, "..", "..", "data", "scf", "sp_casePST.scf.json"))
     _pc_pgm = normpath(joinpath(@__DIR__, "..", "..", "data", "scf", "pgm_interop.json"))
     Logging.with_logger(Logging.NullLogger()) do
         redirect_stdout(devnull) do
             # --- file-based import + rectangular solve ------------------------
             _pc_cfg = load_sparlectra_config(DEFAULT_SPARLECTRA_CONFIG_PATH; reload=true)
-            if isfile(_pc_mpower)
-                _pc_imported = import_case(_pc_mpower, _pc_cfg)
+            # the SCF import is the fixture format of the tests and the
+            # shipped cases: one import here saves every session eight
+            # seconds on its first case for a few seconds of precompile; the
+            # MATPOWER import of the same case is warmed by SparlectraAdapters
+            if isfile(_pc_scf)
+                _pc_imported = import_case(_pc_scf, _pc_cfg)
                 runpf!(_pc_imported.net; config=_pc_imported.config)
                 calcNetLosses!(_pc_imported.net)
             end
-            # the SCF import is the fixture format of the tests and the
-            # shipped cases: one import here saves every session eight
-            # seconds on its first case for a few seconds of precompile
-            isfile(_pc_scf) && import_case(_pc_scf, _pc_cfg)
             _pc_full && isfile(_pc_pgm) && import_case(_pc_pgm, _pc_cfg)
 
             # --- state estimation on the tracked SCF fixture ------------------
@@ -162,7 +160,7 @@ end
     # a machine where the compile cache is expensive to write (a virus
     # scanner on the cache directory turns every image write into minutes,
     # a two-core notebook machine pays minutes for the image itself).
-    # "core" warms what every session needs: one MATPOWER and one SCF import,
+    # "core" warms what every session needs: one SCF import,
     # the rectangular solve with losses, and run_sparlectra on the workshop
     # ring. Everything else (PGM import, state estimation, APSLF and the
     # hybrid start, DC power flow, the tap control loop) is "full": it costs

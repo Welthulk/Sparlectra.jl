@@ -1,5 +1,7 @@
 # Observability
 
+Symbols and units follow the [Notation](notation.md) page.
+
 Observability answers one question before any estimate exists: does the
 measurement set determine the network state, and if not, where does it
 fail? The checks run standalone, before and independently of `runse!`.
@@ -118,8 +120,8 @@ kind)` adds one meter per step, within a network island, up to
 end) or `pmu` (an angle; the first one may only fix the PMU offset). For
 `injection` and `pmu` the steps equal the deficit (plus the offset step),
 the minimum; `flow` is greedy and not guaranteed minimal. Examples 13 to 16
-of the [state-estimation workshop](generated/workshop_state_estimation.md)
-and `examples/state_estimation/state_estimation_observable_islands.jl`.
+of the [state-estimation workshop](https://welthulk.github.io/SparlectraWorkshops.jl/generated/workshop_state_estimation/)
+and [`examples/state_estimation/state_estimation_observable_islands.jl`](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/examples/state_estimation/state_estimation_observable_islands.jl).
 
 ## What the local check answers
 
@@ -244,8 +246,8 @@ flow row has the location `link <k>`) and named state columns (`Va(bus)`,
 measured coupler rings, plus `alpha` when PMU angle measurements activate
 the reference-offset state). It shows which rows touch which columns
 before any SVD runs. The example suite
-`examples/run_state_estimation_suite.jl` writes such a measurement-matrix
+[`examples/run_state_estimation_suite.jl`](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/examples/run_state_estimation_suite.jl) writes such a measurement-matrix
 page with a stability verdict from rank, redundancy and `cond(H)` with
 the columns of `H` scaled to unit norm; the
-[state estimation workshop](generated/workshop_state_estimation.md)
+[state estimation workshop](https://welthulk.github.io/SparlectraWorkshops.jl/generated/workshop_state_estimation/)
 walks the same matrix on a small network.

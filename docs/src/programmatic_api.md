@@ -14,8 +14,8 @@ and may change between versions.
 - [`load_sparlectra_config`](@ref): load a YAML configuration file into a
   [`SparlectraConfig`](@ref).
 - [`createNetFromMatPowerFile`](@ref): the network from a MATPOWER
-  `.m`/`.jl` case file; [`Sparlectra.MatpowerIO.read_case`](@ref) and
-  [`Sparlectra.createNetFromMatPowerCase`](@ref) split parsing and
+  `.m`/`.jl` case file; [`SparlectraAdapters.MatpowerIO.read_case`](@ref) and
+  [`SparlectraAdapters.createNetFromMatPowerCase`](@ref) split parsing and
   construction.
 - [`run_sparlectra_api`](@ref): the service contract below.
 - [`runContingencies!`](@ref) / [`runScenarios!`](@ref): the N-1 and
@@ -31,7 +31,7 @@ reads from stdin or asks for confirmation.
 
 ```julia
 using Sparlectra
-using SparlectraApp   # service API: environment app/, or app/ on the load path
+using SparlectraApp   # service API: Pkg.add("SparlectraApp"), or a SparlectraApp checkout
 
 casefile = ensure_casefile("case5.m")
 result = run_sparlectra_api(
@@ -104,4 +104,4 @@ Every transport form, `result.json` included, carries `run_id` and
 `schema_version` (check it before decoding fields added later);
 `raw_result` is omitted unless `include_raw_result=true`.
 
-Runnable example: `examples/powerflow/exp_programmatic_api.jl`.
+Runnable example: [`examples/powerflow/exp_programmatic_api.jl`](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/examples/powerflow/exp_programmatic_api.jl).

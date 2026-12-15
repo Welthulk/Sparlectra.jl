@@ -156,34 +156,7 @@ const GUI_EDITABLE_CONFIG_KEYS = Set([
   "power_flow.islands.enabled",
   "power_flow.islands.reference_policy",
   "power_flow.islands.diagnostic_continue_after_failure",
-  "cgmes_import.start_values",
-  "cgmes_import.require_boundary",
-  "cgmes_import.infer_base_voltages",
-  "cgmes_import.map_energy_source",
-  "cgmes_import.map_power_electronics",
-  "cgmes_import.shunt_control",
-  "cgmes_import.read_dynamics",
-  "cgmes_import.equivalent_injection_as_source",
-  "model.auto_profile",
-  "matpower_import.ratio",
-  "matpower_import.shift_sign",
-  "matpower_import.shift_unit",
   "model.bus_shunt_model",
-  "matpower_import.pv_voltage_source",
-  "matpower_import.compare_voltage_reference",
-  "matpower_import.apply_bus_names",
-  "matpower_import.apply_branch_names",
-  "matpower_import.apply_branch_kind",
-  "matpower_import.import_for001_contingencies",
-  "matpower_import.matpower_dcline_mode",
-  "cgmes_import.hvdc_mode",
-  "cgmes_import.area_source",
-  "powsybl_import.base_mva",
-  "powsybl_import.hvdc_mode",
-  "powsybl_import.slack_ids",
-  "powsybl_import.multi_slack",
-  "powsybl_import.remote_regulation",
-  "matpower_export.write_solution",
   "model.tap_changer_model",
   # a property of the case (50 Hz Europe, 60 Hz North America), so a case
   # sidecar or an API override can carry it
@@ -277,7 +250,7 @@ function _validate_override_type(key::String, value, expected::Type)
 end
 
 function _validate_gui_override_value(key::String, value)
-  if key in ("power_flow.autodamp", "power_flow.flatstart", "power_flow.start_mode.ratio_profile", "power_flow.start_mode.rotate_behind_pst", "power_flow.start_mode.start_projection", "power_flow.start_mode.try_dc_start", "power_flow.start_mode.try_blend_scan", "power_flow.start_mode.dc_seed_unconditional", "power_flow.qlimits.enabled", "power_flow.start_current_iteration.enabled", "power_flow.start_current_iteration.accept_only_if_improved", "power_flow.start_current_iteration.only_for_large_cases", "power_flow.merit.enabled", "power_flow.merit.fallback_max_mismatch", "power_flow.trust_region.enabled", "power_flow.apslf.nr_polish", "power_flow.apslf.convergence_radius", "power_flow.apslf_start.enabled", "power_flow.islands.enabled", "power_flow.islands.diagnostic_continue_after_failure", "power_flow.rescue", "power_flow.dc.fallback", "power_flow.auto_slack", "cgmes_import.require_boundary", "cgmes_import.infer_base_voltages", "cgmes_import.map_energy_source", "cgmes_import.map_power_electronics", "cgmes_import.shunt_control", "cgmes_import.read_dynamics", "cgmes_import.equivalent_injection_as_source", "powsybl_import.multi_slack", "benchmark.enabled", "matpower_import.apply_bus_names", "matpower_import.apply_branch_names", "matpower_import.apply_branch_kind", "matpower_import.import_for001_contingencies", "matpower_export.write_solution", "output.console_live", "output.console_summary", "output.startup_latency_hint", "state_estimation.flatstart", "state_estimation.start_mode.rotate_behind_pst", "state_estimation.robust", "state_estimation.topology_precheck", "state_estimation.report_residual_correlation", "state_estimation.symmetric_gain", "state_estimation.tap_estimation.enabled", "state_estimation.tap_estimation.fallback", "state_estimation.tap_estimation.include_machine_transformers", "power_flow.qlimits.guard.enabled", "power_flow.qlimits.guard.accept_bounded_violations", "power_flow.qlimits.guard.freeze_after_repeated_switching", "power_flow.qlimits.guard.log")
+  if key in ("power_flow.autodamp", "power_flow.flatstart", "power_flow.start_mode.ratio_profile", "power_flow.start_mode.rotate_behind_pst", "power_flow.start_mode.start_projection", "power_flow.start_mode.try_dc_start", "power_flow.start_mode.try_blend_scan", "power_flow.start_mode.dc_seed_unconditional", "power_flow.qlimits.enabled", "power_flow.start_current_iteration.enabled", "power_flow.start_current_iteration.accept_only_if_improved", "power_flow.start_current_iteration.only_for_large_cases", "power_flow.merit.enabled", "power_flow.merit.fallback_max_mismatch", "power_flow.trust_region.enabled", "power_flow.apslf.nr_polish", "power_flow.apslf.convergence_radius", "power_flow.apslf_start.enabled", "power_flow.islands.enabled", "power_flow.islands.diagnostic_continue_after_failure", "power_flow.rescue", "power_flow.dc.fallback", "power_flow.auto_slack", "benchmark.enabled", "output.console_live", "output.console_summary", "output.startup_latency_hint", "state_estimation.flatstart", "state_estimation.start_mode.rotate_behind_pst", "state_estimation.robust", "state_estimation.topology_precheck", "state_estimation.report_residual_correlation", "state_estimation.symmetric_gain", "state_estimation.tap_estimation.enabled", "state_estimation.tap_estimation.fallback", "state_estimation.tap_estimation.include_machine_transformers", "power_flow.qlimits.guard.enabled", "power_flow.qlimits.guard.accept_bounded_violations", "power_flow.qlimits.guard.freeze_after_repeated_switching", "power_flow.qlimits.guard.log")
     _validate_override_type(key, value, Bool)
   elseif key in ("power_flow.max_iter", "contingency.max_iter", "power_flow.start_current_iteration.max_iter", "power_flow.apslf.order", "power_flow.apslf_start.order", "benchmark.samples", "output.detailed_result_csv_direct_threshold_buses", "output.detailed_result_csv_buffer_initial_bytes", "output.detailed_result_csv_buffer_max_bytes", "output.detailed_result_csv_streaming_threshold_rows", "output.console_max_rows", "output.result_table_max_rows", "output.result_table_large_case_threshold_buses")
     _validate_override_type(key, value, Int)
@@ -383,13 +356,9 @@ function _validate_gui_override_value(key::String, value)
   elseif key in ("state_estimation.k_eliminate", "state_estimation.k_suppress", "state_estimation.zero_injection_sigma_mva")
     _validate_override_type(key, value, Float64)
     isfinite(value) && value > 0 || throw(ArgumentError("Override $(key) must be finite and positive; got $(value)."))
-  elseif key in ("power_flow.tol", "power_flow.tol_MW", "power_flow.autodamp_min", "power_flow.start_current_iteration.tol", "power_flow.start_current_iteration.damping", "power_flow.start_current_iteration.min_improvement_factor", "power_flow.start_current_iteration.vm_min_pu", "power_flow.start_current_iteration.vm_max_pu", "power_flow.start_current_iteration.max_angle_step_deg", "power_flow.merit.armijo_c1", "power_flow.trust_region.initial_radius", "power_flow.trust_region.eta_accept", "benchmark.seconds", "matpower_import.shift_sign")
+  elseif key in ("power_flow.tol", "power_flow.tol_MW", "power_flow.autodamp_min", "power_flow.start_current_iteration.tol", "power_flow.start_current_iteration.damping", "power_flow.start_current_iteration.min_improvement_factor", "power_flow.start_current_iteration.vm_min_pu", "power_flow.start_current_iteration.vm_max_pu", "power_flow.start_current_iteration.max_angle_step_deg", "power_flow.merit.armijo_c1", "power_flow.trust_region.initial_radius", "power_flow.trust_region.eta_accept", "benchmark.seconds")
     _validate_override_type(key, value, Float64)
-    if key == "matpower_import.shift_sign"
-      isfinite(value) && value in (-1.0, 1.0) || throw(ArgumentError("Override $(key) must be -1.0 or 1.0; got $(value)."))
-    else
-      isfinite(value) && value > 0 || throw(ArgumentError("Override $(key) must be finite and positive; got $(value)."))
-    end
+    isfinite(value) && value > 0 || throw(ArgumentError("Override $(key) must be finite and positive; got $(value)."))
     key == "power_flow.autodamp_min" && value > 1 && throw(ArgumentError("Override power_flow.autodamp_min must be <= 1; got $(value)."))
     key == "power_flow.start_current_iteration.damping" && value > 1 && throw(ArgumentError("Override $(key) must be <= 1; got $(value)."))
     key == "power_flow.merit.armijo_c1" && value >= 0.5 && throw(ArgumentError("Override power_flow.merit.armijo_c1 must be < 0.5; got $(value)."))
@@ -438,18 +407,8 @@ function _validate_gui_override_value(key::String, value)
     _validate_allowed_symbol(key, _as_symbol_cfg(value), TRUST_REGION_STEP_MODE_VALUES)
   elseif key == "power_flow.islands.reference_policy"
     _validate_allowed_symbol(key, _as_symbol_cfg(value), POWERFLOW_ISLAND_REFERENCE_POLICY_VALUES)
-  elseif key == "model.auto_profile"
-    _validate_allowed_symbol(key, _as_auto_profile_symbol_cfg(value), MATPOWER_AUTO_PROFILE_VALUES)
-  elseif key == "matpower_import.ratio"
-    _validate_allowed_symbol(key, _as_symbol_cfg(value), MATPOWER_RATIO_VALUES)
-  elseif key == "matpower_import.shift_unit"
-    _validate_allowed_symbol(key, _as_symbol_cfg(value), MATPOWER_SHIFT_UNIT_VALUES)
   elseif key == "model.bus_shunt_model"
     _validate_allowed_symbol(key, _as_symbol_cfg(value), MATPOWER_BUS_SHUNT_MODEL_VALUES)
-  elseif key == "matpower_import.pv_voltage_source"
-    _validate_allowed_symbol(key, _as_symbol_cfg(value), MATPOWER_PV_VOLTAGE_SOURCE_VALUES)
-  elseif key == "matpower_import.compare_voltage_reference"
-    _validate_allowed_symbol(key, _as_symbol_cfg(value), MATPOWER_COMPARE_VOLTAGE_REFERENCE_VALUES)
   elseif key == "state_estimation.robust_mode"
     _validate_allowed_symbol(key, _as_symbol_cfg(value), STATE_ESTIMATION_ROBUST_MODE_VALUES)
   elseif key == "state_estimation.zero_injection"
@@ -468,16 +427,6 @@ function _validate_gui_override_value(key::String, value)
     (value isa AbstractString || (value isa AbstractVector && all(v -> v isa AbstractString, value))) || throw(ArgumentError("Override $(key) must be a list of transformer names or mRIDs; got $(repr(value))."))
   elseif key == "state_estimation.tap_estimation.impedance_correction"
     _validate_allowed_symbol(key, _as_symbol_cfg(value), STATE_ESTIMATION_TAP_IMPEDANCE_CORRECTION_VALUES)
-  elseif key == "matpower_import.matpower_dcline_mode"
-    _validate_allowed_symbol(key, _as_symbol_cfg(value), MATPOWER_DCLINE_MODE_VALUES)
-  elseif key == "cgmes_import.hvdc_mode"
-    _validate_allowed_symbol(key, _as_symbol_cfg(value), CGMES_HVDC_MODE_VALUES)
-  elseif key == "cgmes_import.area_source"
-    _validate_allowed_symbol(key, _as_symbol_cfg(value), CGMES_AREA_SOURCE_VALUES)
-  elseif key == "powsybl_import.hvdc_mode"
-    _validate_allowed_symbol(key, _as_symbol_cfg(value), POWSYBL_HVDC_MODE_VALUES)
-  elseif key == "powsybl_import.remote_regulation"
-    _validate_allowed_symbol(key, _as_symbol_cfg(value), POWSYBL_REMOTE_REGULATION_VALUES)
   elseif key == "short_circuit.sweep_method"
     _validate_allowed_symbol(key, _as_symbol_cfg(value), SHORT_CIRCUIT_SWEEP_METHOD_VALUES)
   elseif key == "model.tap_changer_model"
@@ -507,6 +456,10 @@ function _validate_gui_override_value(key::String, value)
   elseif key == "output.export_significant_digits"
     _validate_override_type(key, value, Int)
     _validate_export_significant_digits(Int(value))
+  else
+    # keys of a configuration section a package registered
+    # (register_config_section!): its validator checks them
+    _validate_registered_section_value(key, value)
   end
   return nothing
 end
@@ -833,10 +786,11 @@ function resolve_config(config_file::AbstractString, case_path::AbstractString, 
       key = String(k)
       (haskey(scf_level, key) || haskey(case_level, key) || haskey(merged, key)) && continue
       if key in config.user_set_keys
-        # same rule as apply_auto_profile_level: presence in a fully
-        # written YAML is not a choice, a NON-DEFAULT value is
-        field = findfirst(==(key), _AUTO_PROFILE_FIELD_KEYS)
-        field !== nothing && _auto_profile_current_value(config, field) != _auto_profile_template_default(field) && continue
+        # same rule as the adapter's apply_auto_profile_level: presence in a
+        # fully written YAML is not a choice, a NON-DEFAULT value is. Generic
+        # over dotted keys: the effective raw value against the packaged
+        # default of the same key
+        _config_raw_equal(_dotted_config_value(effective_raw, key), _config_template_default(key)) || continue
       end
       auto_level[key] = v
     end
@@ -849,65 +803,28 @@ function resolve_config(config_file::AbstractString, case_path::AbstractString, 
   return (config = config, effective_raw = effective_raw, merged_overrides = merged, nested_overrides = nested, scf_config = scf_level, case_config = case_level, auto_profile_config = auto_level, scf_dropped_keys = scf_dropped)
 end
 
-# The auto-profile recommendations form their own
-# precedence level, the WEAKEST user-facing one. The mapping names the
-# dotted key of every field the MATPOWER auto profile may apply; the level
-# helper enforces that an explicitly set key (YAML, case file, sidecar, or
-# override; the typed config carries them in user_set_keys) always wins.
-const _AUTO_PROFILE_FIELD_KEYS = Dict{Symbol,String}(
-  :shift_sign => "matpower_import.shift_sign",
-  :shift_unit => "matpower_import.shift_unit",
-  :ratio => "matpower_import.ratio",
-  :bus_shunt_model => "model.bus_shunt_model",
-  :compare_voltage_reference => "matpower_import.compare_voltage_reference",
-)
-
-# the five level keys with their template defaults, read once from a
-# defaults-only config: a refresh-written YAML carries EVERY key, so
-# "explicitly set" cannot mean mere presence; the level yields when the
-# user's value actually DIFFERS from the template default (a key set to
-# its default is not a choice the auto profile must respect), and always
-# when the key arrives through a case level or an explicit override
-# (resolve_config handles those levels)
-function _auto_profile_current_value(cfg::SparlectraConfig, field::Symbol)
-  field in fieldnames(MatpowerImportConfig) && return getfield(cfg.matpower, field)
-  return getfield(cfg.model, field)
-end
-const _AUTO_PROFILE_TEMPLATE_DEFAULTS = Dict{Symbol,Any}()
-function _auto_profile_template_default(field::Symbol)
-  isempty(_AUTO_PROFILE_TEMPLATE_DEFAULTS) && for f in keys(_AUTO_PROFILE_FIELD_KEYS)
-    _AUTO_PROFILE_TEMPLATE_DEFAULTS[f] = _auto_profile_current_value(SparlectraConfig(Dict{String,Any}()), f)
+# the packaged default of one dotted key, read once from the template (the
+# raw form, as the effective raw dictionary carries it)
+const _CONFIG_TEMPLATE_RAW = Ref{Union{Nothing,Dict{String,Any}}}(nothing)
+function _config_template_default(key::AbstractString)
+  raw = _CONFIG_TEMPLATE_RAW[]
+  if raw === nothing
+    raw = load_yaml_dict(DEFAULT_SPARLECTRA_CONFIG_PATH)
+    _CONFIG_TEMPLATE_RAW[] = raw
   end
-  return _AUTO_PROFILE_TEMPLATE_DEFAULTS[field]
+  return _dotted_config_value(raw, key)
 end
 
-"""
-    apply_auto_profile_level(cfg, applied_pairs) -> (config, applied, skipped)
-
-Applies auto-profile recommendations as their own precedence level:
-each pair lands only when the user did not set its key explicitly;
-explicitly set keys are returned in `skipped` so the caller can report
-the yield. The copy helpers resolve at call time (they live with the
-MATPOWER engine), so this stays the single application site without a
-definition-time dependency on the adapters block.
-"""
-function apply_auto_profile_level(cfg::SparlectraConfig, applied_pairs)
-  applied = Pair{Symbol,Any}[]
-  skipped = Pair{Symbol,Any}[]
-  for pair in applied_pairs
-    field = first(pair)
-    key = get(_AUTO_PROFILE_FIELD_KEYS, field, nothing)
-    key === nothing && throw(ArgumentError("auto profile applied unknown field $(field); add it to _AUTO_PROFILE_FIELD_KEYS."))
-    explicit = key in cfg.user_set_keys && _auto_profile_current_value(cfg, field) != _auto_profile_template_default(field)
-    explicit ? push!(skipped, pair) : push!(applied, pair)
-  end
-  isempty(applied) && return (config = cfg, applied = applied, skipped = skipped)
-  mat_updates = Pair{Symbol,Any}[pair for pair in applied if first(pair) in fieldnames(MatpowerImportConfig)]
-  model_updates = Pair{Symbol,Any}[pair for pair in applied if first(pair) in fieldnames(ModelConfig)]
-  mat2 = isempty(mat_updates) ? cfg.matpower : _copy_matpower_with(cfg.matpower; mat_updates...)
-  model2 = isempty(model_updates) ? cfg.model : _copy_model_with(cfg.model; model_updates...)
-  return (config = _copy_config_with(cfg; matpower = mat2, model = model2), applied = applied, skipped = skipped)
+# two raw configuration values mean the same setting: equal numbers, or the
+# same text up to case and surrounding blanks (`Degrees` and `degrees` are
+# one choice, as the typed parsers read them)
+function _config_raw_equal(a, b)::Bool
+  isequal(a, b) && return true
+  a isa Number && b isa Number && return a == b
+  (a === nothing || b === nothing) && return false
+  return lowercase(strip(string(a))) == lowercase(strip(string(b)))
 end
+
 
 const CONFIG_OVERRIDE_REPORT_KEYS = String[
   "model.auto_profile",

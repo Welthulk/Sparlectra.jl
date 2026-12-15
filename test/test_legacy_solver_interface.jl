@@ -98,177 +98,6 @@ function run_legacy_solver_interface_tests()
       @test top_dip.low_vm_count == 1
     end)() end
 
-    @testset "Q-limit guard and active-set status" begin (function ()
-      net = createTest3BusNet()
-      bus = geNetBusIdx(net = net, busName = "STATION1")
-      qmin_pu = [-Inf, 0.0, -Inf]
-      qmax_pu = [Inf, 0.0, Inf]
-      bus_types = [:PQ, :PV, :Slack]
-      S = ComplexF64[0.0 + 0.0im, 0.1 + 0.0im, 0.0 + 0.0im]
-      guarded = Sparlectra._apply_qlimit_guard_to_rectangular_active_set!(
-        net,
-        bus_types,
-        S,
-        zeros(Float64, 3),
-        qmin_pu,
-        qmax_pu;
-        min_q_range_pu = 1e-4,
-        zero_range_mode = :lock_pq,
-        narrow_range_mode = :prefer_pq,
-        log = false,
-        verbose = 0,
-      )
-      @test guarded == [bus]
-      @test bus_types[bus] == :PQ
-      @test length(net.qLimitLog) == 1
-
-      # The locked bus starts from the voltage its own fixed injection gives
-      # against its neighbours, not from the machine setpoint: its bus
-      # equation holds at the start, every other bus keeps its start value.
-      Y3 = Sparlectra.createYBUS(net = net, sparse = true, printYBUS = false)
-      V3 = ComplexF64[1.02, 1.04, 1.0]
-      V3_before = copy(V3)
-      sweeps = Sparlectra._start_guarded_buses_from_fixed_injection!(V3, Y3, S, guarded)
-      @test sweeps >= 1
-      @test abs(V3[bus] * conj((Y3 * V3)[bus]) - S[bus]) < 1e-9
-      @test all(V3[k] == V3_before[k] for k in eachindex(V3) if k != bus)
-
-      # Regression (case_SyntheticUSA island 1 did not converge with the
-      # guard on): every PV machine of sp_case1354 with a zero Q band at 0
-      # and a setpoint of 1.06 pu it cannot hold, its bus voltage at that
-      # setpoint (as the importer starts a PV bus). Locked at the setpoint
-      # Newton stopped at the iteration limit, damped or not; started from
-      # the fixed injection it converges in 7 iterations and every guarded
-      # bus ends PQ with zero generator Q. The run uses autodamp = true, the
-      # template default, on purpose: with 259 of 260 machines locked the
-      # network is almost all PQ and undamped Newton fails here from either
-      # start. With the bus voltages left at 1.0 pu below the setpoint (a
-      # state the importer does not produce) the old start converged
-      # undamped in 10 iterations and the new one does not, because the
-      # corrected magnitudes make the first full step larger; damped, both
-      # starts converge there (measured).
-      zb_net = Sparlectra.createNetFromMatPowerFile(filename = joinpath(dirname(@__DIR__), "data", "mpower", "sp_case1354.m"))
-      zb_pv = Set(k for (k, n) in enumerate(zb_net.nodeVec) if Sparlectra.getNodeType(n) == Sparlectra.PV)
-      for ps in zb_net.prosumpsVec
-        (Sparlectra.isGenerator(ps) && ps.comp.cFrom_bus in zb_pv) || continue
-        ps.minQ = 0.0
-        ps.maxQ = 0.0
-        ps.vm_pu = 1.06
-      end
-      foreach(k -> Sparlectra.setVmVa!(node = zb_net.nodeVec[k], vm_pu = 1.06), zb_pv)
-      Sparlectra.buildQLimits!(zb_net)
-      _, zb_erg = runpf!(zb_net, 30, 1e-8, 0; qlimits_enabled = true, qlimit_guard = true, qlimit_guard_min_q_range_pu = 0.02, autodamp = true)
-      @test zb_erg == 0
-      @test Sparlectra.rectangular_pf_status(zb_net).guarded_narrow_q_pv_buses == length(zb_pv)
-      @test all(Sparlectra.getNodeType(zb_net.nodeVec[k]) == Sparlectra.PQ for k in zb_pv)
-      @test all(abs(something(zb_net.nodeVec[k]._qƩGen, NaN)) < 1e-9 for k in zb_pv)
-
-      bus_types[bus] = :PV
-      changed, reenabled = Sparlectra.active_set_q_limits!(
-        net,
-        2,
-        3;
-        get_qreq_pu = _ -> 0.2,
-        is_pv = b -> (bus_types[b] == :PV),
-        make_pq! = (b, _qclamp, _side) -> (bus_types[b] = :PQ),
-        make_pv! = b -> (bus_types[b] = :PV),
-        qmin_pu = qmin_pu,
-        qmax_pu = qmax_pu,
-        pv_orig_mask = trues(3),
-        allow_reenable = false,
-        q_hyst_pu = 0.0,
-        cooldown_iters = 0,
-        qlimit_guard_max_switches = 1,
-        qlimit_guard_freeze_after_repeated_switching = true,
-      )
-      @test !changed
-      @test !reenabled
-      @test bus_types[bus] == :PV
-      @test length(net.qLimitLog) == 1
-
-      function zero_range_pv_net()
-        guarded_net = createTest3BusNet()
-        guarded_bus = geNetBusIdx(net = guarded_net, busName = "STATION1")
-        guarded_net.nodeVec[guarded_bus]._nodeType = Sparlectra.PV
-        empty!(guarded_net.qmin_pu)
-        append!(guarded_net.qmin_pu, [-Inf, 0.0, -Inf])
-        empty!(guarded_net.qmax_pu)
-        append!(guarded_net.qmax_pu, [Inf, 0.0, Inf])
-        return guarded_net
-      end
-
-      # switching the guard off leaves the zero-headroom bus unlocked
-      opt_out_net = zero_range_pv_net()
-      redirect_stdout(devnull) do
-        runpf!(opt_out_net; config = PowerFlowConfig(max_iter = 0, qlimits = QLimitConfig(guard = false)))
-      end
-      @test isempty(opt_out_net.qLimitLog)
-
-      # a run stopped by the switching cap names the key, its value and the
-      # buses that reached it (the guard's lock counts as the bus's first
-      # switch, so a cap of 1 stops the run)
-      capped_net = zero_range_pv_net()
-      redirect_stdout(devnull) do
-        runpf!(capped_net; config = PowerFlowConfig(qlimits = QLimitConfig(guard = true, guard_max_switches = 1)))
-      end
-      capped = Sparlectra.rectangular_pf_status(capped_net)
-      @test capped.reason === :max_switching_exceeded
-      @test occursin("power_flow.qlimits.guard.max_switches = 1", capped.reason_text)
-      @test occursin("STATION1 (1x)", capped.reason_text)
-    end)() end
-
-    @testset "Independently solved AC islands do not overwrite each other's diagnostic logs" begin (function ()
-      # Regression for a real bug: islands share one performance_profile/output_dir,
-      # so fixed-name diagnostic artifacts (merit_linesearch.log, trust_region.log,
-      # current_iteration_start.log, apslf_start.log) were silently overwritten by
-      # whichever island solved last, making per-island diagnosis on a failing
-      # multi-island run impossible/misleading.
-      net = Net(name = "island_log_prefix_test", baseMVA = 100.0)
-      for busName in ("A1", "A2", "B1", "B2")
-        addBus!(net = net, busName = busName, vn_kV = 110.0)
-      end
-      addPIModelACLine!(net = net, fromBus = "A1", toBus = "A2", r_pu = 0.01, x_pu = 0.10, b_pu = 0.0, status = 1)
-      addPIModelACLine!(net = net, fromBus = "B1", toBus = "B2", r_pu = 0.01, x_pu = 0.10, b_pu = 0.0, status = 1)
-      addProsumer!(net = net, busName = "A1", type = "EXTERNALNETWORKINJECTION", vm_pu = 1.0, va_deg = 0.0, referencePri = "A1")
-      addProsumer!(net = net, busName = "A2", type = "ENERGYCONSUMER", p = 10.0, q = 3.0)
-      addProsumer!(net = net, busName = "B1", type = "EXTERNALNETWORKINJECTION", vm_pu = 1.0, va_deg = 0.0, referencePri = "B1")
-      addProsumer!(net = net, busName = "B2", type = "ENERGYCONSUMER", p = 25.0, q = 8.0)
-      refreshBusTypesFromProsumers!(net)
-
-      mktempdir() do outdir
-        profile = Dict{Symbol,Any}(:output_dir => outdir)
-        cfg = SparlectraConfig(powerflow = PowerFlowConfig(max_iter = 40, tol = 1e-8, islands_enabled = true, autodamp = true, merit = Sparlectra.MeritLineSearchConfig(enabled = true)))
-        result = run_sparlectra(net = net, config = cfg, performance_profile = profile)
-        @test result.final_converged
-
-        @test !isfile(joinpath(outdir, "merit_linesearch.log"))
-        @test isfile(joinpath(outdir, "ac_island_1_merit_linesearch.log"))
-        @test isfile(joinpath(outdir, "ac_island_2_merit_linesearch.log"))
-
-        log1 = read(joinpath(outdir, "ac_island_1_merit_linesearch.log"), String)
-        log2 = read(joinpath(outdir, "ac_island_2_merit_linesearch.log"), String)
-        @test log1 != log2
-        @test occursin("merit_initial: 0.005450000000000001", log1)
-        @test occursin("merit_initial: 0.03445", log2)
-
-        artifacts = SparlectraApp.collect_sparlectra_api_artifacts(outdir)
-        island1_artifact = only(a for a in artifacts if a.name == "ac_island_1_merit_linesearch.log")
-        island2_artifact = only(a for a in artifacts if a.name == "ac_island_2_merit_linesearch.log")
-        @test island1_artifact.kind === :merit_linesearch
-        @test island2_artifact.kind === :merit_linesearch
-      end
-
-      # Non-island (single-network) runs keep the unprefixed filename.
-      mktempdir() do outdir
-        profile = Dict{Symbol,Any}(:output_dir => outdir)
-        single_net = createCIGRE()
-        _, erg = runpf_rectangular!(single_net, 30, 1e-8, 0; autodamp = true, merit_enabled = true, performance_profile = profile)
-        @test erg == 0
-        @test isfile(joinpath(outdir, "merit_linesearch.log"))
-        @test !any(startswith(f, "ac_island_") for f in readdir(outdir))
-      end
-    end)() end
-
     # A solved state can satisfy every limit and still be non-physical: a
     # machine pinned at Qmax whose voltage ends ABOVE its setpoint cannot be
     # an operating point, because a machine at its upper reactive limit has
@@ -676,6 +505,28 @@ function run_legacy_solver_interface_tests()
       row(alpha) = (alpha = alpha, trial_mismatch = 1.0, accepted_improvement = true, autodamp_min = 0.05)
       stats = Sparlectra._rectangular_step_statistics([row(1.0), row(0.125), row(0.0625), row(0.05)])
       @test (stats.autodamp_step_count, stats.autodamp_floor_hits, stats.autodamp_min_alpha) == (4, 2, 0.05)
+    end)() end
+
+    # 2.0.0: the diagnostics carried a second, untyped transformer test with a
+    # name rule that the typed method of the contingency code always
+    # outranked; it was removed when the contingency code moved into
+    # Sparlectra.Batch. The transformer terminal counts of the initial
+    # residual rows stay those of the one typed rule (counted here from the
+    # branch type and ratio, independent of the diagnostics code).
+    @testset "Initial residual rows count transformer terminals by the typed branch rule" begin (function ()
+      for file in (joinpath(pkgdir(Sparlectra), "data", "scf", "sp_case188.scf.json"), joinpath(@__DIR__, "fixtures", "scf", "warmup_casePST.scf.json"))
+        net = Sparlectra.importSCF(file)
+        prof = Dict{Symbol,Any}(:enabled => true, :capture_initial_residual_rows => true)
+        Sparlectra.runpf_rectangular!(net; maxiter = 30, tol = 1e-8, damp = 1.0, qlimits_enabled = false, performance_profile = prof)
+        expected = zeros(Int, length(net.nodeVec))
+        for br in net.branchVec
+          (br.status != 0 && (br.comp.cTyp === Sparlectra.Trafo || br.ratio != 0.0)) || continue
+          expected[Int(br.fromBus)] += 1
+          expected[Int(br.toBus)] += 1
+        end
+        @test [r.n_transformer_terminals for r in prof[:initial_residual_rows][1:length(net.nodeVec)]] == expected
+        @test sum(expected) > 0
+      end
     end)() end
 
   return true

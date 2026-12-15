@@ -117,7 +117,7 @@ end
     Scenario
 
 A named, weighted, ordered list of patch operations with a `kind` from the
-vocabulary of [`ContingencyCase`](@ref): `:explicit` for a user scenario
+vocabulary of [`ContingencyCase`](@ref Sparlectra.Batch.ContingencyCase): `:explicit` for a user scenario
 (the default), a single-element kind for an expanded N-1 outage, an event
 class for a generated correlated event, `:pair` for an N-2 pair. The
 positional constructor `Scenario(name, weight, ops)` sets `:explicit`.
@@ -140,7 +140,7 @@ expansion honors, and the correlated event classes `events` (any of
 `:double_circuits`, `:busbars`, `:substations`, `:links`, `:name_groups`,
 `:pairs`) generated next to the listed scenarios. The N-1 modes and the
 event classes expand to explicit scenarios at load time
-([`expand_scenarios`](@ref)), so the engine sees one kind of input.
+([`expand_scenarios`](@ref Sparlectra.Batch.expand_scenarios)), so the engine sees one kind of input.
 """
 Base.@kwdef struct ScenarioSet
   scenarios::Vector{Scenario} = Scenario[]
@@ -191,10 +191,10 @@ The id map of one network: component id to component class (`kind_by_id`)
 and the INTERNAL index the built network uses (`internal_by_id`: branch
 vector position for branches and transformers, prosumer position for
 appliances, shunt position for shunts, link position for links, bus number
-for `:bus`, position in `_tap_controllers(net)` for `:tap_controller`), so
+for `:bus`, position in `tap_controllers(net)` for `:tap_controller`), so
 a patch resolves without name lookups, plus the display name of every
 component (`name_by_id`, the SCF `extra[<id>].name`), the source of the
-display names of contingency output ([`contingency_names`](@ref)).
+display names of contingency output ([`contingency_names`](@ref Sparlectra.Batch.contingency_names)).
 
 Four fields serve the series (QSTS):
 - `id_by_mrid`: mRID to component id (CGMES series union);
@@ -305,34 +305,6 @@ function ScenarioIndex(case::SCFCase; origin::Symbol = :scf)
   return ScenarioIndex(kinds, internals, names, Dict{String,Int}(), Dict{Int,ProSumer}(), origin)
 end
 
-function contingency_names(net::Net, index::ScenarioIndex)::ContingencyNames
-  generated = contingency_names(net)
-  branch_raw = copy(generated.branch_raw)
-  gen_raw = copy(generated.gen_raw)
-  link_raw = copy(generated.link_raw)
-  applied = false
-  for (id, kind) in index.kind_by_id
-    name = get(index.name_by_id, id, nothing)
-    internal = get(index.internal_by_id, id, nothing)
-    (name === nothing || internal === nothing) && continue
-    if kind === :branch || kind === :transformer
-      1 <= internal <= length(branch_raw) || continue
-      branch_raw[internal] = name
-    elseif kind === :generator || kind === :external_grid
-      (1 <= internal <= length(gen_raw) && !isempty(gen_raw[internal])) || continue
-      gen_raw[internal] = name
-    elseif kind === :link
-      1 <= internal <= length(link_raw) || continue
-      link_raw[internal] = name
-    else
-      continue
-    end
-    applied = true
-  end
-  return _contingency_names(net, branch_raw, gen_raw, link_raw, !applied)
-end
-
-contingency_names(net::Net, case::SCFCase)::ContingencyNames = contingency_names(net, ScenarioIndex(case))
 
 _scenario_error(scenario::AbstractString, opidx::Int, msg::AbstractString) = throw(ArgumentError(string("scenario ", repr(String(scenario)), " op ", opidx, ": ", msg)))
 
@@ -481,67 +453,6 @@ function _scenario_ids_by_internal(index::ScenarioIndex)
   return (; branch, appliance, link)
 end
 
-"""
-    scenario_from_case(case, net, index; names = contingency_names(net, index)) -> Union{Nothing,Scenario}
-
-The scenario form of a [`ContingencyCase`](@ref): one status-0 operation
-per outaged element (every leg of a three-winding transformer), with the
-case's name, weight and kind. Returns `nothing` when an element does not
-resolve to a component of the case (a case list built for another
-network).
-"""
-function scenario_from_case(case::ContingencyCase, net::Net, index::ScenarioIndex; names::ContingencyNames = contingency_names(net, index), ids = _scenario_ids_by_internal(index))::Union{Nothing,Scenario}
-  members = _contingency_case_members(net, names, case)
-  members isa AbstractString && return nothing
-  ops = PatchOp[]
-  for (mkind, internal) in members
-    id = mkind === :branch ? get(ids.branch, internal, nothing) : mkind === :gen ? get(ids.appliance, internal, nothing) : get(ids.link, internal, nothing)
-    id === nothing && return nothing
-    push!(ops, PatchOp(op = :status, target = index.kind_by_id[id], id = id, value = 0.0))
-  end
-  return Scenario(name = case.name, weight = case.weight, ops = ops, kind = case.kind)
-end
-
-"""
-    expand_scenarios(set, net, index; events = ContingencyEventsConfig(), pairs = ContingencyPairsConfig()) -> Vector{Scenario}
-
-Expand a scenario set to the scenarios the engine runs. The N-1 modes
-expand through the EXISTING generators (`generateN1Branches`,
-`generateN1Generators`), honoring `exclusions` by element string or case
-name; every expanded scenario carries one status patch (a three-winding
-transformer one per leg) and the kind of its case. The event classes of
-`set.events` add the generated correlated events and N-2 pairs
-([`generateCorrelatedEvents`](@ref), [`generateBranchPairs`](@ref)); the
-generator options (`max_members`, `name_stem_pattern`, the pair rule and
-cap) come from `events` and `pairs`. Explicit scenarios come first, then
-the N-1 list, then the events. Case names and elements use the file names
-of the case ([`contingency_names`](@ref)).
-"""
-function expand_scenarios(set::ScenarioSet, net::Net, index::ScenarioIndex; events = ContingencyEventsConfig(), pairs = ContingencyPairsConfig())::Vector{Scenario}
-  set.mode in (:explicit, :n1_branches, :n1_generators, :n1_all) || throw(ArgumentError(string("unknown scenario mode ", set.mode)))
-  (set.mode === :explicit && isempty(set.events)) && return set.scenarios
-  names = contingency_names(net, index)
-  ids = _scenario_ids_by_internal(index)
-  excluded = Set(set.exclusions)
-  out = copy(set.scenarios)
-  cases = ContingencyCase[]
-  set.mode in (:n1_branches, :n1_all) && append!(cases, generateN1Branches(net; names = names))
-  set.mode in (:n1_generators, :n1_all) && append!(cases, generateN1Generators(net; names = names))
-  if !isempty(set.events)
-    classes = Set(set.events)
-    append!(cases, generateCorrelatedEvents(net; names = names,
-      double_circuits = :double_circuits in classes, busbars = :busbars in classes, substations = :substations in classes,
-      links = :links in classes, name_groups = :name_groups in classes,
-      max_members = events.max_members, name_stem_pattern = events.name_stem_pattern,
-      pairs = :pairs in classes, pair_rule = pairs.rule, max_pairs = pairs.max_pairs))
-  end
-  for case in cases
-    (case.name in excluded || any(in(excluded), case.elements)) && continue
-    sc = scenario_from_case(case, net, index; names = names, ids = ids)
-    sc === nothing || push!(out, sc)
-  end
-  return out
-end
 
 ## --- the sparlectra.scenarios block ------------------------------------------
 

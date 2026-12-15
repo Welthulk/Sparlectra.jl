@@ -13,7 +13,7 @@
 # limitations under the License.
 
 # file: test/test_repository_hygiene.jl
-# purpose: scans tracked source, docs, test, and example files for forbidden
+# purpose: scans tracked source, docs and test files for forbidden
 #          terminology tokens and fails with a bounded hit report; also
 #          asserts that every src/ Julia file is listed on exactly one
 #          reference page or on the explicit exclusion list below
@@ -21,8 +21,8 @@ using Test
 using Unicode
 import SHA
 
-const _HYGIENE_ROOTS = ("docs/src", "src", "test", "examples")
-const _HYGIENE_EXCLUDED_PARTS = Set(["docs/build", "examples/_out", "results", "coverage", ".git", ".julia", "node_modules"])
+const _HYGIENE_ROOTS = ("docs/src", "src", "test")
+const _HYGIENE_EXCLUDED_PARTS = Set(["docs/build", "results", "coverage", ".git", ".julia", "node_modules"])
 const _HYGIENE_EXTENSIONS = Set([".jl", ".md", ".toml", ".yaml", ".yml", ".json"])
 
 function _repository_root()
@@ -100,32 +100,20 @@ function _bounded_hygiene_failure(hits::Vector{String}; limit::Int=20)::String
     return sizeof(msg) > 16 * 1024 ? String(take!(IOBuffer(codeunits(msg)[1:(16*1024)]))) : msg
 end
 
-# Source files that deliberately appear on no reference page: the Web UI
-# server and the build tools have no pages of their own; their exported entry
-# points render on reference_api.md (Application entry points section).
+# Source files that deliberately appear on no reference page. The files of
+# SparlectraApp (own repository since 2.0.0) are checked by its own suite
+# against the same pages.
 const _REFERENCE_PAGE_EXCLUDED_SRC = Set([
     "src/build/precompile.jl",
-    "app/src/precompile.jl",
-    "app/src/SparlectraApp.jl",
-    "app/src/sysimage_builder.jl",
-    "app/src/webui/docs.jl",
-    "app/src/webui/forms.jl",
-    "app/src/webui/handlers.jl",
-    "app/src/webui/help_excerpts.jl",  # generated from docs/src by tools/generate_webui_help_excerpts.jl
-    "app/src/webui/help_math.jl",
-    "app/src/webui/operations.jl",
-    "app/src/webui/options.jl",
-    "app/src/webui/remote.jl",
-    "app/src/webui/routes.jl",
-    "app/src/webui/sysimage.jl",
-    "app/src/webui/update.jl",
-    "app/src/webui/views.jl",
-    "app/src/webui/webui.jl",
+    "src/moved_names.jl",  # the table of names that left in 2.0.0, behind the UndefVarError hint
+    "lib/SparlectraAdapters/src/precompile.jl",
 ])
 
 # Collect every src/ file named in a reference page Pages list, mapped to the
 # pages naming it. A page lists each file twice (Public API and Internals
-# blocks share one Pages list), so pages are deduplicated per file.
+# blocks share one Pages list), so pages are deduplicated per file. The
+# @autodocs blocks of SparlectraApp (Modules = [SparlectraApp]) name files of
+# that repository and are left to its suite.
 function _reference_page_src_entries(repo::AbstractString)::Dict{String,Vector{String}}
     docsdir = joinpath(repo, "docs", "src")
     out = Dict{String,Vector{String}}()
@@ -135,7 +123,8 @@ function _reference_page_src_entries(repo::AbstractString)::Dict{String,Vector{S
         # "\r"; every Pages entry then went unseen and every tracked file was
         # reported as "on no reference page"
         text = replace(read(joinpath(docsdir, name), String), "\r\n" => "\n")
-        for m in eachmatch(r"^\s*\"((?:app/)?src/[^\"]+\.jl)\",$"m, text)
+        text = replace(text, r"```@autodocs\nModules\s*=\s*\[SparlectraApp\].*?```"s => "")
+        for m in eachmatch(r"^\s*\"((?:lib/SparlectraAdapters/)?src/[^\"]+\.jl)\",$"m, text)
             pages = get!(out, String(m.captures[1]), String[])
             name in pages || push!(pages, name)
         end
@@ -148,7 +137,7 @@ end
 # a moved or deleted file cannot silently keep a dead reference.
 function _reference_page_coverage_violations(repo::AbstractString)::Vector{String}
     entries = _reference_page_src_entries(repo)
-    tracked = filter(f -> endswith(f, ".jl"), split(chomp(read(`git -C $repo ls-files src app/src`, String)), "\n"))
+    tracked = filter(f -> endswith(f, ".jl"), split(chomp(read(`git -C $repo ls-files src lib/SparlectraAdapters/src`, String)), "\n"))
     violations = String[]
     for rel in tracked
         listed = get(entries, rel, String[])
@@ -171,7 +160,8 @@ function _reference_page_coverage_violations(repo::AbstractString)::Vector{Strin
 end
 
 # The detached-docstring check moved to test/test_docstrings.jl (fast
-# profile, parser based, all of src/, app/src/, ext/, test/, examples/).
+# profile, parser based, all of src/, lib/SparlectraAdapters/src/, ext/,
+# test/).
 
 function run_repository_hygiene_tests()
     @testset "repository hygiene" begin (function ()
@@ -189,25 +179,23 @@ function run_repository_hygiene_tests()
         if !isempty(hits)
             error(_bounded_hygiene_failure(hits))
         end
-        # the library must not know the application package: no SparlectraApp
-        # symbol below src/, the dependency points one way only
+        # the library must not depend on the application or the adapters: no
+        # `using`/`import` of them and no qualified access below src/, the
+        # dependency points one way only. Since 2.0.0 the core names both
+        # packages as text (the hints of moved names, the owner of a
+        # configuration section), which is no dependency.
         boundary = String[]
+        dependency = r"(?<!`)(?:using|import)\s+(?:SparlectraApp|SparlectraAdapters)\b|\b(?:SparlectraApp|SparlectraAdapters)\.[A-Za-z_]"
         for f in filter(f -> endswith(f, ".jl"), split(chomp(read(`git -C $repo ls-files src`, String)), "\n"))
-            occursin("SparlectraApp", read(joinpath(repo, f), String)) && push!(boundary, f)
+            occursin(dependency, read(joinpath(repo, f), String)) && push!(boundary, f)
         end
-        isempty(boundary) || error(join(["library files that name SparlectraApp:"; boundary], "\n"))
+        isempty(boundary) || error(join(["library files that load SparlectraApp or SparlectraAdapters:"; boundary], "\n"))
         coverage = _reference_page_coverage_violations(repo)
         if !isempty(coverage)
             error(join(["reference page coverage violated:"; coverage], "\n"))
         end
-        # every file the Web UI serves from its static directory is tracked:
-        # an asset that exists only on the machine it was created on (an
-        # ignore rule such as *.png catches it without a word) is served
-        # here and answers 404 on every other checkout
-        static_rel = "app/src/webui/static"
-        static_tracked = split(chomp(read(`git -C $repo ls-files $static_rel`, String)), "\n")
-        static_missing = String[string(static_rel, "/", name) for name in readdir(joinpath(repo, static_rel)) if !(string(static_rel, "/", name) in static_tracked)]
-        isempty(static_missing) || error(join(["Web UI static files that are not tracked (check .gitignore):"; static_missing], "\n"))
+        # (the check that every Web UI static file is tracked moved with the
+        # application to the SparlectraApp suite, 2.0.0)
         # additional check files next to this one (name pattern private_*.jl)
         # are included when present and named in the group report
         extra = sort(filter(f -> startswith(f, "private_") && endswith(f, ".jl"), readdir(@__DIR__)))
@@ -226,15 +214,27 @@ function run_repository_hygiene_tests()
         end
         @test true
     end)() end
+    # the hint of a renamed name: every new spelling exists, and a call of an
+    # old internal name (as a dependent project used them before 2.0.0) names
+    # the new one
+    @testset "renamed names hint" begin (function ()
+        @test all(new -> isdefined(Sparlectra, new), values(Sparlectra.RENAMED_NAMES))
+        for (old, new) in (:_branch_terminal_state => :branch_terminal_state, :_effective_tap_changers => :effective_tap_changers,
+                           :_measurement_key => :measurement_key, :_tap_s_from_branch => :tap_s_from_branch,
+                           :_tap_set_ratio_shift => :tap_set_ratio_shift)
+            text = sprint(showerror, UndefVarError(old, Sparlectra))
+            @test occursin("was renamed to `$(new)`", text)
+        end
+        # a name that moved to SparlectraAdapters or to Sparlectra.Batch,
+        # called after `using Sparlectra` as in 1.x, names its new place
+        @test occursin("it is provided by SparlectraAdapters", sprint(showerror, UndefVarError(:importCGMES, Main)))
+        @test occursin("is in the submodule Sparlectra.Batch", sprint(showerror, UndefVarError(:runContingencies!, Main)))
+    end)() end
     # an own testset, so an error in the checks above does not skip these
-    @testset "Web UI layering and demo case files" begin (function ()
+    # the Web UI layering check moved with the application to the
+    # SparlectraApp suite (2.0.0)
+    @testset "demo case files" begin (function ()
         repo = _repository_root()
-        # layering: the Web UI reaches the solver only through the service
-        # layer, so no file under app/src/webui calls a power-flow entry point
-        webui_src = filter(f -> endswith(f, ".jl"), split(chomp(read(`git -C $repo ls-files app/src/webui`, String)), "\n"))
-        solver_calls = ["run" * "pf!", "run" * "pf_rectangular!", "run_complex_nr_" * "rectangular"]
-        layering = String[f for f in webui_src if any(name -> occursin(name, read(joinpath(repo, f), String)), solver_calls)]
-        @test isempty(layering)
         # the shipped demo cases: provenance in the file, a case config that
         # pins the tolerance (machine-neutral), the bad-data twin, and the
         # size budget (420 kB per bundle since the place names; 950 kB total
@@ -252,6 +252,69 @@ function run_repository_hygiene_tests()
           baddata = joinpath(scf_dir, "$(name).measurements.baddata.csv")
           @test isfile(baddata) && occursin("baddata", read(baddata, String))
         end
-        @test sum(filesize(joinpath(scf_dir, f)) for f in filter(f -> startswith(f, "sp_case"), readdir(scf_dir))) < 950_000
+        # 2.0.0: the SCF test cases sp_case9 and sp_case118 of the core tests
+        # (converted from MATPOWER, 267 kB together) raised the cap from 950 kB
+        @test sum(filesize(joinpath(scf_dir, f)) for f in filter(f -> startswith(f, "sp_case"), readdir(scf_dir))) < 1_250_000
+    end)() end
+
+    @testset "Gate script refuses a foreign repository" begin (function ()
+        # run_gates.sh builds a work tree of the HEAD of the repository its
+        # working directory belongs to; started from another checkout it would
+        # test a foreign tree. The gate name `none` is unknown, so a run that
+        # passes the check stops at the usage message before any lock, work
+        # tree or Julia process. Needs sh, git and a git checkout.
+        script = joinpath(Sparlectra.SPARLECTRA_ROOT, "tools", "run_gates.sh")
+        if Sys.which("sh") === nothing || Sys.which("git") === nothing || !ispath(joinpath(Sparlectra.SPARLECTRA_ROOT, ".git"))
+            @test_skip "sh, git or a git checkout of Sparlectra missing"
+            return
+        end
+        function gate_output(dir)
+            err = IOBuffer()
+            proc = run(pipeline(Cmd(`sh $script none`; dir = dir, ignorestatus = true); stdout = devnull, stderr = err))
+            return proc.exitcode, String(take!(err))
+        end
+        mktempdir() do foreign
+            write(joinpath(foreign, "Project.toml"), "name = \"OtherProject\"\n")
+            run(pipeline(Cmd(`git init -q`; dir = foreign); stdout = devnull, stderr = devnull))
+            code, msg = gate_output(foreign)
+            @test code == 2
+            @test occursin("not started inside a Sparlectra worktree", msg)
+            @test isempty(filter(n -> startswith(n, "sparlectra_gate"), readdir(joinpath(foreign, ".git"))))
+        end
+        code, msg = gate_output(Sparlectra.SPARLECTRA_ROOT)
+        @test code == 2
+        @test !occursin("not started inside a Sparlectra worktree", msg)
+        @test occursin("usage:", msg)
+    end)() end
+
+    @testset "SBOM script dry run parses" begin (function ()
+        # same mechanism as the sysimage smoke: the dry-run flag keeps the
+        # script side-effect free (no build environment, no PkgToSoftwareBOM,
+        # no network); the full generation runs only in the release workflow
+        script = joinpath(Sparlectra.SPARLECTRA_ROOT, "tools", "generate_sbom.jl")
+        @test isfile(script)
+        ENV["SPARLECTRA_SBOM_DRY_RUN"] = "1"
+        # the script reads the process-global ARGS for its output path; when
+        # the test runner itself was invoked with a CLI profile argument
+        # (`runtests.jl all`), that argument would leak in as the outfile
+        # ("would write: .../all") and break the filename assertion below
+        prev_args = copy(ARGS)
+        empty!(ARGS)
+        try
+            sandbox = Module()
+            text = mktemp() do path, io
+                redirect_stdout(io) do
+                    Base.include(sandbox, script)
+                end
+                flush(io)
+                read(path, String)
+            end
+            @test occursin("dry run", text)
+            @test occursin("Sparlectra.spdx.json", text)
+            @test occursin("dry run finished", text)
+        finally
+            append!(ARGS, prev_args)
+            delete!(ENV, "SPARLECTRA_SBOM_DRY_RUN")
+        end
     end)() end
 end

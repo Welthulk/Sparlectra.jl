@@ -32,8 +32,40 @@ catch err
     Pkg.resolve()
 end
 Pkg.instantiate()
+
+# SparlectraApp has its own repository, SparlectraApp.jl, and is not part of
+# docs/Project.toml. Its pages (webui.md, webui_reference.md) are in this
+# folder; its docstrings come from a checkout of it. An environment on the
+# load path that already has it is used as it is (`sh tools/run_gates.sh
+# docs` stacks one). Otherwise the checkout named by SPARLECTRA_APP_PATH,
+# default the folder SparlectraApp.jl next to this checkout, is written into
+# docs/app_env/ (ignored by Git) by its tools/dev_env.jl --target, with
+# Sparlectra and SparlectraAdapters from this checkout, and that environment
+# is stacked right behind the docs environment. The docs workflow checks the
+# public repository out next to this checkout.
+function ensure_sparlectra_app()
+  Base.find_package("SparlectraApp") === nothing || return nothing
+  repo_root = normpath(joinpath(@__DIR__, ".."))
+  default = joinpath(dirname(rstrip(repo_root, ['/', '\\'])), "SparlectraApp.jl")
+  app = abspath(expanduser(get(ENV, "SPARLECTRA_APP_PATH", default)))
+  dev_env = joinpath(app, "tools", "dev_env.jl")
+  isfile(dev_env) || error("no SparlectraApp checkout with tools/dev_env.jl at $(app) (SPARLECTRA_APP_PATH, default SparlectraApp.jl next to this checkout). Clone it with\n  git clone https://github.com/Welthulk/SparlectraApp.jl.git $(app)")
+  env = joinpath(@__DIR__, "app_env")
+  run(addenv(`$(Base.julia_cmd()) --startup-file=no $(dev_env) --target $(env)`, "SPARLECTRA_PATH" => repo_root))
+  # behind "@" (the docs environment), ahead of the user's default environment
+  insert!(LOAD_PATH, 2, env)
+  Base.find_package("SparlectraApp") === nothing && error("SparlectraApp is not loadable from $(env)")
+  return nothing
+end
+
+ensure_sparlectra_app()
+
 using Documenter
 using Sparlectra
+using SparlectraAdapters
+# the provisional Batch area: its names are not exported by Sparlectra, the
+# pages refer to them unqualified
+using Sparlectra.Batch
 using SparlectraApp
 using TOML
 
@@ -57,9 +89,9 @@ the way the README does on GitHub.
 The README addresses images and pages relative to the repository ROOT, and on
 the built site those targets mean two different things. A `docs/src/...`
 target is a page of this very site and becomes a page-relative link;
-everything else (`LICENSE`, `CONTRIBUTING.md`, `tools/install_webui.sh`,
-`docs/lit/`) is a repository file that the site does not contain at all, so it
-becomes an absolute GitHub URL. Those seven links used to render as dead
+everything else (`LICENSE`, `CONTRIBUTING.md`, `SECURITY.md`) is a repository
+file that the site does not contain at all, so it becomes an absolute GitHub
+URL. Those seven links used to render as dead
 relative links, which nothing noticed because `Markdown.parse` output never
 reached Documenter's cross-reference check. Raw HTML `img`/`a` attributes are
 rewritten as well: the Markdown-link pattern does not see an `<img>` tag.
@@ -128,10 +160,18 @@ end
 
 generate_index_page()
 
+# The workshops have their own documentation in the repository
+# SparlectraWorkshops.jl (https://welthulk.github.io/SparlectraWorkshops.jl/);
+# the page workshops.md links there. Builds before that copied the workshop
+# pages into docs/src/generated/; a leftover copy would be built as pages
+# outside the navigation, so it goes.
+rm(joinpath(@__DIR__, "src", "generated"); recursive = true, force = true)
+
 # warn=false: repeated include("docs/make.jl") in one REPL session re-sets an
 # identical DocTestSetup; the "already set, overwriting" warning is noise.
 DocMeta.setdocmeta!(Sparlectra, :DocTestSetup, :(using Sparlectra); recursive = true, warn = false)
-DocMeta.setdocmeta!(SparlectraApp, :DocTestSetup, :(using Sparlectra, SparlectraApp); recursive = true, warn = false)
+DocMeta.setdocmeta!(SparlectraAdapters, :DocTestSetup, :(using Sparlectra, SparlectraAdapters); recursive = true, warn = false)
+DocMeta.setdocmeta!(SparlectraApp, :DocTestSetup, :(using Sparlectra, SparlectraAdapters, SparlectraApp); recursive = true, warn = false)
 
 makedocs(
   # Discoverability: the sitename doubles as the <title> suffix on every
@@ -140,7 +180,7 @@ makedocs(
   # short disambiguation form is used (task 2.1 fallback).
   sitename = "Sparlectra.jl v$(sparlectra_version), Julia power flow",
   repo = "https://github.com/Welthulk/Sparlectra.jl/blob/{commit}{path}#L{line}",
-  modules = [Sparlectra, SparlectraApp],
+  modules = [Sparlectra, Sparlectra.Batch, SparlectraAdapters, SparlectraApp],
   clean = true,
   doctest = true,
   # every exported docstring must be rendered somewhere, or the build fails;
@@ -163,14 +203,17 @@ makedocs(
     # became too small in 0.60.0 (reference_core at 304 KiB).
     size_threshold_warn = 150 * 1024,
     size_threshold = 400 * 1024,
-    # 700 KiB left only ~0.5 KiB headroom; the Literate-generated workshop
-    # page pushed the index to ~706 KiB.
+    # The search index is above this limit as well (reference pages and
+    # tests.md); the workshop pages, which once raised it to 800 KiB, are
+    # no longer part of the build.
     search_size_threshold_warn = 800 * 1024,
   ),
   pages = [
     "Home" => "index.md",
     "Feature Matrix" => "feature_matrix.md",
     "Changelog" => "changelog.md",
+    "Moving from 1.x to 2.0" => "migration_2_0.md",
+    "Notation" => "notation.md",
     # The groups are navigation only: a page's URL follows its file name,
     # so links and the Web UI help anchors do not change when a page moves.
     "Using Sparlectra" => [
@@ -179,6 +222,7 @@ makedocs(
       "Local PowerFlow Service" => "powerflow_service.md",
       "Local PowerFlow Web UI" => "webui.md",
       "Web UI Reference" => "webui_reference.md",
+      "Line Diagram Drawing" => "line_diagram_drawing.md",
       "Sysimage" => "sysimage.md",
       "Shipped Demo Cases" => "demo_cases.md",
       "Examples Overview" => "examples_overview.md",
@@ -237,25 +281,8 @@ makedocs(
       "Short-Circuit Compendium" => "short_circuit.md",
     ],
     "Tests" => "tests.md",
-    # Literate.jl-generated pages (committed output of docs/generate_notebooks.jl,
-    # not rebuilt here — edit docs/lit/*.jl and regenerate). New notebooks get
-    # a nav entry inside this group.
-    "Notebooks" => [
-      "Workshop Tour (basic)" => "generated/workshop_tour.md",
-      "Workshop Tour (advanced)" => "generated/workshop_tour_advanced.md",
-      "Workshop Tour (part 3: coordinated control)" => "generated/workshop_tour_control.md",
-      "Workshop Tour (foreign formats: CGMES, PowSyBl IIDM, DTF)" => "generated/workshop_tour_cgmes.md",
-      "Slack Types and Short Circuit" => "generated/workshop_slack_short_circuit.md",
-      "Distributed Slack" => "generated/workshop_distributed_slack.md",
-      "Transformer Taps" => "generated/workshop_transformers.md",
-      "State Estimation Basics" => "generated/workshop_state_estimation.md",
-      "State Estimation Diagnostics" => "generated/workshop_se_diagnostics.md",
-      "Taps, Phasors and Topology" => "generated/workshop_se_taps.md",
-      "TCSC Flow Steering" => "generated/workshop_series_compensation.md",
-      "Scenarios and Screening" => "generated/workshop_scenarios.md",
-      "QSTS in Two Modes" => "generated/workshop_qsts.md",
-      "APSLF in Sparlectra" => "generated/workshop_apslf.md",
-    ],
+    # the workshops have their own documentation; this page links to it
+    "Workshops" => "workshops.md",
     "Reference" => [
       # one page per source directory; surviving pages keep their position
       "Overview" => "reference.md",
@@ -290,8 +317,7 @@ site, collect every rendered page (`index.html` per directory in
 prettyurls mode, every non-asset `*.html` otherwise), and write
 `sitemap.xml` at the build root with `<loc>` entries under the canonical
 URL and `<lastmod>` set to the build date. `search/` and `assets/` never
-carry content pages and are skipped; `generated/` pages are part of the
-nav and are included. No package dependency: the file is plain string
+carry content pages and are skipped. No package dependency: the file is plain string
 assembly, well-formedness is asserted by the acceptance check.
 """
 function write_sitemap(build_dir::AbstractString, canonical::AbstractString)

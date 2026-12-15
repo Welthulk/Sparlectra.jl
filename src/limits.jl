@@ -836,7 +836,7 @@ function qlimitStabilityReport(net::Net; locked_by::AbstractDict{Int,Symbol} = D
     [b for b in buses if b in qu_buses]
   end
   q_solved = _qlimit_stability_qgen(net, vbuses, cache, wnet, wreps, vset)
-  names = _bus_name_by_idx(net)
+  names = bus_name_by_idx(net)
   tol_u = max(QLIMIT_STABILITY_TOL_U_PU, v_hyst_pu)
   for b in buses
     node = net.nodeVec[b]
@@ -867,7 +867,7 @@ function qlimitStabilityReport(net::Net; locked_by::AbstractDict{Int,Symbol} = D
       :none
     end
     ok = end_type === :PV ? in_band : (in_band && check_6 && check_7)
-    push!(rows, (bus = b, bus_name = _effective_bus_name(names, net, b), end_type = end_type, q_MVar = q, qmin_MVar = qmin, qmax_MVar = qmax,
+    push!(rows, (bus = b, bus_name = effective_bus_name(names, net, b), end_type = end_type, q_MVar = q, qmin_MVar = qmin, qmax_MVar = qmax,
       u_pu = u, uset_pu = us, reached_limit = reached, check_6 = check_6, check_7 = check_7, in_band = in_band, ok = ok,
       locked_by = get(locked_by, b, :none), q_source = haskey(q_solved, b) ? :voltages : :report, q_report_MVar = Float64(cache[b].q_gen)))
   end

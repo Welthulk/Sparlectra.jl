@@ -435,9 +435,9 @@ breadth-first search over the in-service branches (the path with the fewest
 branches; a line contributes 1, a transformer its LIVE ratio magnitude,
 `abs(calcBranchRatio(br))`, the same complex ratio the Ybus stamps, phase
 shift ignored because the candidate keeps the angles). The ratio sits on the
-from side (`V_from / t` faces the series impedance), so no current flows
-through an unloaded branch when `|V_to| = |V_from| / |t|`: stepping from
-the from bus to the to bus divides by `|t|`, the reverse step multiplies.
+from side (`V_from / tau` faces the series impedance), so no current flows
+through an unloaded branch when `|V_to| = |V_from| / |tau|`: stepping from
+the from bus to the to bus divides by `|tau|`, the reverse step multiplies.
 Every bus of one voltage level therefore gets the same factor, and a flat
 start scaled by it carries no circulating current through the
 transformers. Buses the search does not reach (isolated buses, another
@@ -446,7 +446,7 @@ island) keep the factor 1.0, i.e. their flat value.
 Why it exists: a flat start puts the full ratio offset of every off-nominal
 transformer across its series impedance. On the CGMES MiniGrid the two
 star-equivalent 110 kV windings (r 0.00044 pu, x about 0, ratio 0.96491)
-then carry 164 pu of circulating active power on a 9 MW case, and the polar
+then push about 85 pu each into bus 2 (164 pu there, base 100 MVA) on a 9 MW case, and the polar
 Newton update diverges from that start; scaled by the ratios the start
 mismatch drops to 0.09 pu and polar Newton converges in three steps.
 """
@@ -496,8 +496,8 @@ so its start vector stays bit-identical.
 
 Why it exists: a star point has no load and starts at 1.0 pu, but its
 stiffest winding has an off-nominal ratio. On the CGMES MiniGrid the two
-110 kV star windings (r 0.00044 pu, ratio 0.96491) then carry 164 pu of
-circulating active power on a 9 MW case, and the polar Newton update
+110 kV star windings (r 0.00044 pu, ratio 0.96491) then push about 85 pu each into bus 2 (164 pu there, base 100 MVA)
+on a 9 MW case, and the polar Newton update
 diverges from that start.
 """
 function _aux_bus_flat_start!(V0::Vector{ComplexF64}, net::Net, slack_idx::Int; rotate_behind_pst::Bool = false)::Int

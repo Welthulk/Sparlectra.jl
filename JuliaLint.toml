@@ -1,7 +1,8 @@
 # Checkouts that tools create inside the repository (worktrees under .git/
-# and .claude/) carry their own JuliaLint.toml. Excluded here, their files
-# and their config files report nothing (an enclosing exclude always wins).
-exclude = [".git/**", ".claude/**"]
+# or another hidden directory) carry their own JuliaLint.toml. Excluded
+# here, their files and their config files report nothing (an enclosing
+# exclude always wins). The hidden directories hold no package code.
+exclude = [".git/**", ".*/**"]
 
 [rules]
 include_errors = "off"

@@ -248,7 +248,7 @@ function _plausibility_diagnostics(net::Net, cfg::PowerFlowPlausibilityConfig, n
     end
   end
   min_idx == 0 && return not_checked
-  bus = get(_bus_name_by_idx(net), min_idx, string(min_idx))
+  bus = get(bus_name_by_idx(net), min_idx, string(min_idx))
   low == 0 && return (plausibility_status = :ok, plausibility_vmin_warn_pu = threshold, plausibility_min_vm_pu = min_vm, plausibility_min_vm_bus = bus, plausibility_low_vm_count = 0, plausibility_warning = "")
   vn = getNodeVn(net.nodeVec[min_idx])
   warning = @sprintf("power flow plausibility: lowest voltage %.4f pu at bus %s (%.1f kV), %d energized bus(es) below power_flow.plausibility.vmin_warn = %.3g pu; the converged solution may lie on the low-voltage branch", min_vm, bus, vn, low, threshold)

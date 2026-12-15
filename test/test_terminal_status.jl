@@ -40,20 +40,20 @@ function run_terminal_status_tests()
   @testset "state helper and setters" begin (function ()
     net = _ts_line_net("ts_helper")
     br = net.branchVec[1]
-    @test Sparlectra._branch_terminal_state(br) == :closed
+    @test Sparlectra.branch_terminal_state(br) == :closed
     setBranchTerminalStatus!(br; to = false)
-    @test Sparlectra._branch_terminal_state(br) == :open_to
+    @test Sparlectra.branch_terminal_state(br) == :open_to
     @test br.status == 0
     setBranchTerminalStatus!(br; to = true)
-    @test Sparlectra._branch_terminal_state(br) == :closed
+    @test Sparlectra.branch_terminal_state(br) == :closed
     @test br.status == 1
     setBranchTerminalStatus!(br; from = false, to = false)
-    @test Sparlectra._branch_terminal_state(br) == :open
+    @test Sparlectra.branch_terminal_state(br) == :open
     setBranchStatus!(br, true)
-    @test Sparlectra._branch_terminal_state(br) == :closed
+    @test Sparlectra.branch_terminal_state(br) == :closed
     # legacy direct aggregate write without touching the flags reads :open
     br.status = 0
-    @test Sparlectra._branch_terminal_state(br) == :open
+    @test Sparlectra.branch_terminal_state(br) == :open
     setBranchStatus!(br, true)
   end)() end
 
@@ -108,7 +108,7 @@ function run_terminal_status_tests()
       @test erg == 0
       calcNetLosses!(net)
       br = net.branchVec[1]
-      st = Sparlectra._branch_terminal_state(br)
+      st = Sparlectra.branch_terminal_state(br)
       @test st == (ts == 0 ? :open_to : :open_from)
       # reference with an auxiliary zero-injection PQ bus on the open side
       ref = Net(name = "ts_trafo_ref_$(fs)$(ts)", baseMVA = 100.0)
@@ -186,67 +186,6 @@ function run_terminal_status_tests()
     report = Sparlectra.detect_ac_islands(net)
     @test length(report.rows) == 1
     @test report.rows[1].n_bus == 1
-  end)() end
-
-  @testset "MATPOWER export: partial branch as status 0 plus exact Yin shunt" begin (function ()
-    # three buses: A stays energized through A-C after the reimport turns
-    # the partial branch fully off (its Yin travels as a bus shunt at A)
-    net = Net(name = "ts_mpexport", baseMVA = 100.0)
-    for b in ("A", "B", "C")
-      addBus!(net = net, busName = b, vn_kV = 380.0)
-    end
-    addProsumer!(net = net, busName = "A", type = "EXTERNALNETWORKINJECTION", referencePri = "A", vm_pu = 1.02, va_deg = 0.0)
-    addProsumer!(net = net, busName = "C", type = "ENERGYCONSUMER", p = 25.0, q = 6.0)
-    addPIModelACLine!(net = net, fromBus = "A", toBus = "B", r_pu = 0.02, x_pu = 0.16, b_pu = 0.9, g_pu = 0.004, status = 1, to_status = 0)
-    addPIModelACLine!(net = net, fromBus = "A", toBus = "C", r_pu = 0.01, x_pu = 0.08, b_pu = 0.0, status = 1)
-    ok, _ = validate!(net = net)
-    @test ok
-    _, erg = runpf!(net, 30, 1e-12, 0)
-    @test erg == 0
-    calcNetLosses!(net)
-    vm_a = get_bus_vm_pu(net, "A")
-    vm_c = get_bus_vm_pu(net, "C")
-    dir = mktempdir()
-    path = joinpath(dir, "ts_mpexport.m")
-    writeMatpowerCasefile(net, path)
-    txt = read(path, String)
-    @test occursin("open_terminal=to", txt)
-    net2 = createNetFromMatPowerFile(filename = path)
-    _, erg2 = runpf!(net2, 30, 1e-12, 0)
-    @test erg2 == 0
-    # same voltages as the native net (shunt substitution correct); the
-    # partial state itself is lost by design (branch back as out of
-    # service plus a shunt)
-    vms2 = sort([n._vm_pu for n in net2.nodeVec if !(n.busIdx in net2.isoNodes)])
-    vms1 = sort([vm_a, vm_c])
-    @test isapprox(vms2, vms1; atol = 1e-8)
-    @test all(br -> Sparlectra._branch_terminal_state(br) in (:closed, :open), net2.branchVec)
-  end)() end
-
-  @testset "CGMES roundtrip preserves the terminal flags" begin (function ()
-    # a net with one partially open line and one partially open 2WT plus
-    # enough closed topology to stay importable
-    net = Net(name = "ts_cgmes", baseMVA = 100.0)
-    for (b, v) in (("A", 380.0), ("B", 380.0), ("C", 380.0), ("L", 110.0))
-      addBus!(net = net, busName = b, vn_kV = v)
-    end
-    addProsumer!(net = net, busName = "A", type = "EXTERNALNETWORKINJECTION", referencePri = "A", vm_pu = 1.0, va_deg = 0.0)
-    addProsumer!(net = net, busName = "C", type = "ENERGYCONSUMER", p = 15.0, q = 4.0)
-    addPIModelACLine!(net = net, fromBus = "A", toBus = "C", r_pu = 0.01, x_pu = 0.08, b_pu = 0.1, status = 1)
-    addPIModelACLine!(net = net, fromBus = "A", toBus = "B", r_pu = 0.02, x_pu = 0.16, b_pu = 0.6, status = 1, to_status = 0)
-    addPIModelTrafo!(net = net, fromBus = "C", toBus = "L", r_pu = 0.004, x_pu = 0.1, b_pu = 0.02, status = 1, ratio = 1.0, to_status = 0)
-    ok, _ = validate!(net = net)
-    @test ok
-    _, erg = runpf!(net, 30, 1e-10, 0)
-    @test erg == 0
-    calcNetLosses!(net)
-    dir = mktempdir()
-    files = writeCGMESFiles(net; path = dir)
-    res = importCGMES(path = dir, name = "ts_cgmes_rt")
-    states = sort([Sparlectra._branch_terminal_state(br) for br in res.net.branchVec])
-    @test count(==(:closed), states) == 1
-    @test count(s -> s in (:open_to, :open_from), states) == 2
-    @test any(m -> occursin("one open terminal", m), res.messages)
   end)() end
 
   @testset "result surface: report columns of an open terminal" begin (function ()

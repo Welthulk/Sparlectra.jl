@@ -3505,9 +3505,20 @@
         "status": 1
       }
     ],
+    "source": [
+      {
+        "id": 407,
+        "node": 84,
+        "rx_ratio": 0.1,
+        "sk": 2.5e10,
+        "status": 1,
+        "u_ref": 1.02,
+        "u_ref_angle": 0.0
+      }
+    ],
     "sym_gen": [
       {
-        "id": 479,
+        "id": 480,
         "node": 128,
         "p_specified": 4.0e7,
         "q_specified": 0.0,
@@ -3515,7 +3526,7 @@
         "type": 0
       },
       {
-        "id": 480,
+        "id": 481,
         "node": 136,
         "p_specified": 4.0e7,
         "q_specified": 0.0,
@@ -3523,7 +3534,7 @@
         "type": 0
       },
       {
-        "id": 481,
+        "id": 482,
         "node": 56,
         "p_specified": 4.0e7,
         "q_specified": 0.0,
@@ -3531,7 +3542,7 @@
         "type": 0
       },
       {
-        "id": 482,
+        "id": 483,
         "node": 161,
         "p_specified": 4.0e7,
         "q_specified": 0.0,
@@ -3539,7 +3550,7 @@
         "type": 0
       },
       {
-        "id": 483,
+        "id": 484,
         "node": 163,
         "p_specified": 0.0,
         "q_specified": 0.0,
@@ -3547,7 +3558,7 @@
         "type": 0
       },
       {
-        "id": 484,
+        "id": 485,
         "node": 97,
         "p_specified": 4.0e6,
         "q_specified": 500000.0,
@@ -3555,7 +3566,7 @@
         "type": 0
       },
       {
-        "id": 485,
+        "id": 486,
         "node": 162,
         "p_specified": 4.0e6,
         "q_specified": 500000.0,
@@ -3563,7 +3574,7 @@
         "type": 0
       },
       {
-        "id": 486,
+        "id": 487,
         "node": 68,
         "p_specified": 4.0e6,
         "q_specified": 500000.0,
@@ -3571,7 +3582,7 @@
         "type": 0
       },
       {
-        "id": 487,
+        "id": 488,
         "node": 69,
         "p_specified": 4.0e6,
         "q_specified": 500000.0,
@@ -3579,7 +3590,7 @@
         "type": 0
       },
       {
-        "id": 488,
+        "id": 489,
         "node": 131,
         "p_specified": 4.0e6,
         "q_specified": 500000.0,
@@ -3587,7 +3598,7 @@
         "type": 0
       },
       {
-        "id": 489,
+        "id": 490,
         "node": 13,
         "p_specified": 4.0e6,
         "q_specified": 500000.0,
@@ -3595,7 +3606,7 @@
         "type": 0
       },
       {
-        "id": 490,
+        "id": 491,
         "node": 43,
         "p_specified": 4.0e6,
         "q_specified": 500000.0,
@@ -3603,7 +3614,7 @@
         "type": 0
       },
       {
-        "id": 491,
+        "id": 492,
         "node": 7,
         "p_specified": 4.0e6,
         "q_specified": 500000.0,
@@ -3611,7 +3622,7 @@
         "type": 0
       },
       {
-        "id": 492,
+        "id": 493,
         "node": 168,
         "p_specified": 4.0e6,
         "q_specified": 500000.0,
@@ -3619,7 +3630,7 @@
         "type": 0
       },
       {
-        "id": 493,
+        "id": 494,
         "node": 104,
         "p_specified": 4.0e6,
         "q_specified": 500000.0,
@@ -3627,7 +3638,7 @@
         "type": 0
       },
       {
-        "id": 494,
+        "id": 495,
         "node": 57,
         "p_specified": 4.0e6,
         "q_specified": 500000.0,
@@ -3635,18 +3646,10 @@
         "type": 0
       },
       {
-        "id": 495,
+        "id": 496,
         "node": 89,
         "p_specified": 4.0e6,
         "q_specified": 500000.0,
-        "status": 1,
-        "type": 0
-      },
-      {
-        "id": 496,
-        "node": 84,
-        "p_specified": 0.0,
-        "q_specified": 0.0,
         "status": 1,
         "type": 0
       },
@@ -3685,7 +3688,7 @@
     ],
     "sym_load": [
       {
-        "id": 407,
+        "id": 408,
         "node": 128,
         "p_specified": 2.5e7,
         "q_specified": 8.0e6,
@@ -3693,7 +3696,7 @@
         "type": 0
       },
       {
-        "id": 408,
+        "id": 409,
         "node": 108,
         "p_specified": 2.0e7,
         "q_specified": 6.0e6,
@@ -3701,7 +3704,7 @@
         "type": 0
       },
       {
-        "id": 409,
+        "id": 410,
         "node": 173,
         "p_specified": 1.6e7,
         "q_specified": 5.0e6,
@@ -3709,7 +3712,7 @@
         "type": 0
       },
       {
-        "id": 410,
+        "id": 411,
         "node": 51,
         "p_specified": 1.2e7,
         "q_specified": 4.0e6,
@@ -3717,7 +3720,7 @@
         "type": 0
       },
       {
-        "id": 411,
+        "id": 412,
         "node": 67,
         "p_specified": 1.0e7,
         "q_specified": 3.0e6,
@@ -3725,7 +3728,7 @@
         "type": 0
       },
       {
-        "id": 412,
+        "id": 413,
         "node": 136,
         "p_specified": 2.5e7,
         "q_specified": 8.0e6,
@@ -3733,7 +3736,7 @@
         "type": 0
       },
       {
-        "id": 413,
+        "id": 414,
         "node": 4,
         "p_specified": 2.0e7,
         "q_specified": 6.0e6,
@@ -3741,7 +3744,7 @@
         "type": 0
       },
       {
-        "id": 414,
+        "id": 415,
         "node": 90,
         "p_specified": 1.6e7,
         "q_specified": 5.0e6,
@@ -3749,7 +3752,7 @@
         "type": 0
       },
       {
-        "id": 415,
+        "id": 416,
         "node": 176,
         "p_specified": 1.2e7,
         "q_specified": 4.0e6,
@@ -3757,7 +3760,7 @@
         "type": 0
       },
       {
-        "id": 416,
+        "id": 417,
         "node": 12,
         "p_specified": 1.0e7,
         "q_specified": 3.0e6,
@@ -3765,7 +3768,7 @@
         "type": 0
       },
       {
-        "id": 417,
+        "id": 418,
         "node": 56,
         "p_specified": 2.5e7,
         "q_specified": 8.0e6,
@@ -3773,7 +3776,7 @@
         "type": 0
       },
       {
-        "id": 418,
+        "id": 419,
         "node": 140,
         "p_specified": 2.0e7,
         "q_specified": 6.0e6,
@@ -3781,7 +3784,7 @@
         "type": 0
       },
       {
-        "id": 419,
+        "id": 420,
         "node": 148,
         "p_specified": 1.6e7,
         "q_specified": 5.0e6,
@@ -3789,7 +3792,7 @@
         "type": 0
       },
       {
-        "id": 420,
+        "id": 421,
         "node": 132,
         "p_specified": 1.2e7,
         "q_specified": 4.0e6,
@@ -3797,7 +3800,7 @@
         "type": 0
       },
       {
-        "id": 421,
+        "id": 422,
         "node": 167,
         "p_specified": 1.0e7,
         "q_specified": 3.0e6,
@@ -3805,7 +3808,7 @@
         "type": 0
       },
       {
-        "id": 422,
+        "id": 423,
         "node": 161,
         "p_specified": 2.5e7,
         "q_specified": 8.0e6,
@@ -3813,7 +3816,7 @@
         "type": 0
       },
       {
-        "id": 423,
+        "id": 424,
         "node": 24,
         "p_specified": 2.0e7,
         "q_specified": 6.0e6,
@@ -3821,7 +3824,7 @@
         "type": 0
       },
       {
-        "id": 424,
+        "id": 425,
         "node": 49,
         "p_specified": 1.6e7,
         "q_specified": 5.0e6,
@@ -3829,7 +3832,7 @@
         "type": 0
       },
       {
-        "id": 425,
+        "id": 426,
         "node": 139,
         "p_specified": 1.2e7,
         "q_specified": 4.0e6,
@@ -3837,7 +3840,7 @@
         "type": 0
       },
       {
-        "id": 426,
+        "id": 427,
         "node": 100,
         "p_specified": 1.0e7,
         "q_specified": 3.0e6,
@@ -3845,7 +3848,7 @@
         "type": 0
       },
       {
-        "id": 427,
+        "id": 428,
         "node": 10,
         "p_specified": 2.5e6,
         "q_specified": 700000.0,
@@ -3853,7 +3856,7 @@
         "type": 0
       },
       {
-        "id": 428,
+        "id": 429,
         "node": 117,
         "p_specified": 2.5e6,
         "q_specified": 700000.0,
@@ -3861,7 +3864,7 @@
         "type": 0
       },
       {
-        "id": 429,
+        "id": 430,
         "node": 184,
         "p_specified": 2.5e6,
         "q_specified": 700000.0,
@@ -3869,7 +3872,7 @@
         "type": 0
       },
       {
-        "id": 430,
+        "id": 431,
         "node": 175,
         "p_specified": 2.5e6,
         "q_specified": 700000.0,
@@ -3877,7 +3880,7 @@
         "type": 0
       },
       {
-        "id": 431,
+        "id": 432,
         "node": 85,
         "p_specified": 2.5e6,
         "q_specified": 700000.0,
@@ -3885,7 +3888,7 @@
         "type": 0
       },
       {
-        "id": 432,
+        "id": 433,
         "node": 42,
         "p_specified": 2.5e6,
         "q_specified": 700000.0,
@@ -3893,7 +3896,7 @@
         "type": 0
       },
       {
-        "id": 433,
+        "id": 434,
         "node": 27,
         "p_specified": 2.5e6,
         "q_specified": 700000.0,
@@ -3901,7 +3904,7 @@
         "type": 0
       },
       {
-        "id": 434,
+        "id": 435,
         "node": 138,
         "p_specified": 2.5e6,
         "q_specified": 700000.0,
@@ -3909,7 +3912,7 @@
         "type": 0
       },
       {
-        "id": 435,
+        "id": 436,
         "node": 9,
         "p_specified": 2.5e6,
         "q_specified": 700000.0,
@@ -3917,7 +3920,7 @@
         "type": 0
       },
       {
-        "id": 436,
+        "id": 437,
         "node": 115,
         "p_specified": 2.5e6,
         "q_specified": 700000.0,
@@ -3925,7 +3928,7 @@
         "type": 0
       },
       {
-        "id": 437,
+        "id": 438,
         "node": 183,
         "p_specified": 2.5e6,
         "q_specified": 700000.0,
@@ -3933,7 +3936,7 @@
         "type": 0
       },
       {
-        "id": 438,
+        "id": 439,
         "node": 174,
         "p_specified": 2.5e6,
         "q_specified": 700000.0,
@@ -3941,7 +3944,7 @@
         "type": 0
       },
       {
-        "id": 439,
+        "id": 440,
         "node": 88,
         "p_specified": 2.5e6,
         "q_specified": 700000.0,
@@ -3949,7 +3952,7 @@
         "type": 0
       },
       {
-        "id": 440,
+        "id": 441,
         "node": 34,
         "p_specified": 2.5e6,
         "q_specified": 700000.0,
@@ -3957,7 +3960,7 @@
         "type": 0
       },
       {
-        "id": 441,
+        "id": 442,
         "node": 144,
         "p_specified": 2.5e6,
         "q_specified": 700000.0,
@@ -3965,7 +3968,7 @@
         "type": 0
       },
       {
-        "id": 442,
+        "id": 443,
         "node": 2,
         "p_specified": 2.5e6,
         "q_specified": 700000.0,
@@ -3973,7 +3976,7 @@
         "type": 0
       },
       {
-        "id": 443,
+        "id": 444,
         "node": 116,
         "p_specified": 2.5e6,
         "q_specified": 700000.0,
@@ -3981,7 +3984,7 @@
         "type": 0
       },
       {
-        "id": 444,
+        "id": 445,
         "node": 185,
         "p_specified": 2.5e6,
         "q_specified": 700000.0,
@@ -3989,7 +3992,7 @@
         "type": 0
       },
       {
-        "id": 445,
+        "id": 446,
         "node": 177,
         "p_specified": 2.5e6,
         "q_specified": 700000.0,
@@ -3997,7 +4000,7 @@
         "type": 0
       },
       {
-        "id": 446,
+        "id": 447,
         "node": 77,
         "p_specified": 2.5e6,
         "q_specified": 700000.0,
@@ -4005,7 +4008,7 @@
         "type": 0
       },
       {
-        "id": 447,
+        "id": 448,
         "node": 41,
         "p_specified": 2.5e6,
         "q_specified": 700000.0,
@@ -4013,7 +4016,7 @@
         "type": 0
       },
       {
-        "id": 448,
+        "id": 449,
         "node": 32,
         "p_specified": 2.5e6,
         "q_specified": 700000.0,
@@ -4021,7 +4024,7 @@
         "type": 0
       },
       {
-        "id": 449,
+        "id": 450,
         "node": 143,
         "p_specified": 2.5e6,
         "q_specified": 700000.0,
@@ -4029,7 +4032,7 @@
         "type": 0
       },
       {
-        "id": 450,
+        "id": 451,
         "node": 5,
         "p_specified": 2.5e6,
         "q_specified": 700000.0,
@@ -4037,7 +4040,7 @@
         "type": 0
       },
       {
-        "id": 451,
+        "id": 452,
         "node": 120,
         "p_specified": 2.5e6,
         "q_specified": 700000.0,
@@ -4045,7 +4048,7 @@
         "type": 0
       },
       {
-        "id": 452,
+        "id": 453,
         "node": 187,
         "p_specified": 2.5e6,
         "q_specified": 700000.0,
@@ -4053,7 +4056,7 @@
         "type": 0
       },
       {
-        "id": 453,
+        "id": 454,
         "node": 18,
         "p_specified": 2.5e6,
         "q_specified": 700000.0,
@@ -4061,7 +4064,7 @@
         "type": 0
       },
       {
-        "id": 454,
+        "id": 455,
         "node": 62,
         "p_specified": 2.5e6,
         "q_specified": 700000.0,
@@ -4069,7 +4072,7 @@
         "type": 0
       },
       {
-        "id": 455,
+        "id": 456,
         "node": 73,
         "p_specified": 2.5e6,
         "q_specified": 700000.0,
@@ -4077,7 +4080,7 @@
         "type": 0
       },
       {
-        "id": 456,
+        "id": 457,
         "node": 152,
         "p_specified": 2.5e6,
         "q_specified": 700000.0,
@@ -4085,7 +4088,7 @@
         "type": 0
       },
       {
-        "id": 457,
+        "id": 458,
         "node": 94,
         "p_specified": 2.5e6,
         "q_specified": 700000.0,
@@ -4093,7 +4096,7 @@
         "type": 0
       },
       {
-        "id": 458,
+        "id": 459,
         "node": 133,
         "p_specified": 2.5e6,
         "q_specified": 700000.0,
@@ -4101,7 +4104,7 @@
         "type": 0
       },
       {
-        "id": 459,
+        "id": 460,
         "node": 101,
         "p_specified": 2.5e6,
         "q_specified": 700000.0,
@@ -4109,7 +4112,7 @@
         "type": 0
       },
       {
-        "id": 460,
+        "id": 461,
         "node": 158,
         "p_specified": 2.5e6,
         "q_specified": 700000.0,
@@ -4117,7 +4120,7 @@
         "type": 0
       },
       {
-        "id": 461,
+        "id": 462,
         "node": 17,
         "p_specified": 2.5e6,
         "q_specified": 700000.0,
@@ -4125,7 +4128,7 @@
         "type": 0
       },
       {
-        "id": 462,
+        "id": 463,
         "node": 61,
         "p_specified": 2.5e6,
         "q_specified": 700000.0,
@@ -4133,7 +4136,7 @@
         "type": 0
       },
       {
-        "id": 463,
+        "id": 464,
         "node": 70,
         "p_specified": 2.5e6,
         "q_specified": 700000.0,
@@ -4141,7 +4144,7 @@
         "type": 0
       },
       {
-        "id": 464,
+        "id": 465,
         "node": 150,
         "p_specified": 2.5e6,
         "q_specified": 700000.0,
@@ -4149,7 +4152,7 @@
         "type": 0
       },
       {
-        "id": 465,
+        "id": 466,
         "node": 96,
         "p_specified": 2.5e6,
         "q_specified": 700000.0,
@@ -4157,7 +4160,7 @@
         "type": 0
       },
       {
-        "id": 466,
+        "id": 467,
         "node": 179,
         "p_specified": 2.5e6,
         "q_specified": 700000.0,
@@ -4165,7 +4168,7 @@
         "type": 0
       },
       {
-        "id": 467,
+        "id": 468,
         "node": 172,
         "p_specified": 2.5e6,
         "q_specified": 700000.0,
@@ -4173,7 +4176,7 @@
         "type": 0
       },
       {
-        "id": 468,
+        "id": 469,
         "node": 87,
         "p_specified": 2.5e6,
         "q_specified": 700000.0,
@@ -4181,7 +4184,7 @@
         "type": 0
       },
       {
-        "id": 469,
+        "id": 470,
         "node": 46,
         "p_specified": 2.5e6,
         "q_specified": 700000.0,
@@ -4189,7 +4192,7 @@
         "type": 0
       },
       {
-        "id": 470,
+        "id": 471,
         "node": 37,
         "p_specified": 2.5e6,
         "q_specified": 700000.0,
@@ -4197,7 +4200,7 @@
         "type": 0
       },
       {
-        "id": 471,
+        "id": 472,
         "node": 142,
         "p_specified": 2.5e6,
         "q_specified": 700000.0,
@@ -4205,7 +4208,7 @@
         "type": 0
       },
       {
-        "id": 472,
+        "id": 473,
         "node": 11,
         "p_specified": 2.5e6,
         "q_specified": 700000.0,
@@ -4213,7 +4216,7 @@
         "type": 0
       },
       {
-        "id": 473,
+        "id": 474,
         "node": 113,
         "p_specified": 2.5e6,
         "q_specified": 700000.0,
@@ -4221,7 +4224,7 @@
         "type": 0
       },
       {
-        "id": 474,
+        "id": 475,
         "node": 180,
         "p_specified": 2.5e6,
         "q_specified": 700000.0,
@@ -4229,7 +4232,7 @@
         "type": 0
       },
       {
-        "id": 475,
+        "id": 476,
         "node": 171,
         "p_specified": 2.5e6,
         "q_specified": 700000.0,
@@ -4237,7 +4240,7 @@
         "type": 0
       },
       {
-        "id": 476,
+        "id": 477,
         "node": 86,
         "p_specified": 2.5e6,
         "q_specified": 700000.0,
@@ -4245,7 +4248,7 @@
         "type": 0
       },
       {
-        "id": 477,
+        "id": 478,
         "node": 44,
         "p_specified": 2.5e6,
         "q_specified": 700000.0,
@@ -4253,7 +4256,7 @@
         "type": 0
       },
       {
-        "id": 478,
+        "id": 479,
         "node": 35,
         "p_specified": 2.5e6,
         "q_specified": 700000.0,
@@ -6902,7 +6905,7 @@
         "id": 513,
         "q_max": 3.5e7,
         "q_min": -3.5e7,
-        "regulated_object": 479,
+        "regulated_object": 480,
         "status": 1,
         "u_ref": 1.01
       },
@@ -6910,7 +6913,7 @@
         "id": 514,
         "q_max": 3.5e7,
         "q_min": -3.5e7,
-        "regulated_object": 480,
+        "regulated_object": 481,
         "status": 1,
         "u_ref": 1.01
       },
@@ -6918,7 +6921,7 @@
         "id": 515,
         "q_max": 3.5e7,
         "q_min": -3.5e7,
-        "regulated_object": 481,
+        "regulated_object": 482,
         "status": 1,
         "u_ref": 1.01
       },
@@ -6926,7 +6929,7 @@
         "id": 516,
         "q_max": 3.5e7,
         "q_min": -3.5e7,
-        "regulated_object": 482,
+        "regulated_object": 483,
         "status": 1,
         "u_ref": 1.01
       },
@@ -9888,25 +9891,28 @@
         "name": "Link_1"
       },
       "407": {
+        "element_index": 1,
+        "external_id": "#Gen_380\\_1\\_#1",
+        "name": "Gen_380",
+        "prosumption_class": "Injection",
+        "prosumption_type": "ExternalNetworkInjection",
+        "reference_pri": true,
+        "regulated": true,
+        "vm_pu": 1.02
+      },
+      "408": {
         "element_index": 5,
         "external_id": "#Ld_110.0\\_14\\_#5",
         "name": "Ld_110.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "408": {
+      "409": {
         "element_index": 6,
         "external_id": "#Ld_110.0\\_16\\_#6",
         "name": "Ld_110.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
-      },
-      "409": {
-        "element_index": 7,
-        "external_id": "#Ld_110.0\\_18\\_#7",
-        "name": "Ld_110.0",
-        "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
       "41": {
         "bus_index": 88,
@@ -9915,74 +9921,74 @@
         "node_type": "PQ"
       },
       "410": {
+        "element_index": 7,
+        "external_id": "#Ld_110.0\\_18\\_#7",
+        "name": "Ld_110.0",
+        "prosumption_class": "Consumption",
+        "prosumption_type": "EnergyConsumer"
+      },
+      "411": {
         "element_index": 8,
         "external_id": "#Ld_110.0\\_22\\_#8",
         "name": "Ld_110.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "411": {
+      "412": {
         "element_index": 9,
         "external_id": "#Ld_110.0\\_25\\_#9",
         "name": "Ld_110.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "412": {
+      "413": {
         "element_index": 27,
         "external_id": "#Ld_110.0\\_59\\_#27",
         "name": "Ld_110.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "413": {
+      "414": {
         "element_index": 28,
         "external_id": "#Ld_110.0\\_61\\_#28",
         "name": "Ld_110.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "414": {
+      "415": {
         "element_index": 29,
         "external_id": "#Ld_110.0\\_63\\_#29",
         "name": "Ld_110.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "415": {
+      "416": {
         "element_index": 30,
         "external_id": "#Ld_110.0\\_67\\_#30",
         "name": "Ld_110.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "416": {
+      "417": {
         "element_index": 31,
         "external_id": "#Ld_110.0\\_70\\_#31",
         "name": "Ld_110.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "417": {
+      "418": {
         "element_index": 49,
         "external_id": "#Ld_110.0\\_104\\_#49",
         "name": "Ld_110.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "418": {
+      "419": {
         "element_index": 50,
         "external_id": "#Ld_110.0\\_106\\_#50",
         "name": "Ld_110.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
-      },
-      "419": {
-        "element_index": 51,
-        "external_id": "#Ld_110.0\\_108\\_#51",
-        "name": "Ld_110.0",
-        "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
       "42": {
         "bus_index": 39,
@@ -9991,74 +9997,74 @@
         "node_type": "PQ"
       },
       "420": {
+        "element_index": 51,
+        "external_id": "#Ld_110.0\\_108\\_#51",
+        "name": "Ld_110.0",
+        "prosumption_class": "Consumption",
+        "prosumption_type": "EnergyConsumer"
+      },
+      "421": {
         "element_index": 52,
         "external_id": "#Ld_110.0\\_112\\_#52",
         "name": "Ld_110.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "421": {
+      "422": {
         "element_index": 53,
         "external_id": "#Ld_110.0\\_115\\_#53",
         "name": "Ld_110.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "422": {
+      "423": {
         "element_index": 71,
         "external_id": "#Ld_110.0\\_149\\_#71",
         "name": "Ld_110.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "423": {
+      "424": {
         "element_index": 72,
         "external_id": "#Ld_110.0\\_151\\_#72",
         "name": "Ld_110.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "424": {
+      "425": {
         "element_index": 73,
         "external_id": "#Ld_110.0\\_153\\_#73",
         "name": "Ld_110.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "425": {
+      "426": {
         "element_index": 74,
         "external_id": "#Ld_110.0\\_157\\_#74",
         "name": "Ld_110.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "426": {
+      "427": {
         "element_index": 75,
         "external_id": "#Ld_110.0\\_160\\_#75",
         "name": "Ld_110.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "427": {
+      "428": {
         "element_index": 10,
         "external_id": "#Ld_20.0\\_29\\_#10",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "428": {
+      "429": {
         "element_index": 11,
         "external_id": "#Ld_20.0\\_31\\_#11",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
-      },
-      "429": {
-        "element_index": 12,
-        "external_id": "#Ld_20.0\\_33\\_#12",
-        "name": "Ld_20.0",
-        "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
       "43": {
         "bus_index": 120,
@@ -10067,74 +10073,74 @@
         "node_type": "PQ"
       },
       "430": {
+        "element_index": 12,
+        "external_id": "#Ld_20.0\\_33\\_#12",
+        "name": "Ld_20.0",
+        "prosumption_class": "Consumption",
+        "prosumption_type": "EnergyConsumer"
+      },
+      "431": {
         "element_index": 13,
         "external_id": "#Ld_20.0\\_35\\_#13",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "431": {
+      "432": {
         "element_index": 14,
         "external_id": "#Ld_20.0\\_37\\_#14",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "432": {
+      "433": {
         "element_index": 15,
         "external_id": "#Ld_20.0\\_39\\_#15",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "433": {
+      "434": {
         "element_index": 16,
         "external_id": "#Ld_20.0\\_41\\_#16",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "434": {
+      "435": {
         "element_index": 17,
         "external_id": "#Ld_20.0\\_43\\_#17",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "435": {
+      "436": {
         "element_index": 18,
         "external_id": "#Ld_20.0\\_45\\_#18",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "436": {
+      "437": {
         "element_index": 19,
         "external_id": "#Ld_20.0\\_47\\_#19",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "437": {
+      "438": {
         "element_index": 20,
         "external_id": "#Ld_20.0\\_49\\_#20",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "438": {
+      "439": {
         "element_index": 21,
         "external_id": "#Ld_20.0\\_51\\_#21",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
-      },
-      "439": {
-        "element_index": 22,
-        "external_id": "#Ld_20.0\\_53\\_#22",
-        "name": "Ld_20.0",
-        "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
       "44": {
         "bus_index": 186,
@@ -10143,74 +10149,74 @@
         "node_type": "PQ"
       },
       "440": {
+        "element_index": 22,
+        "external_id": "#Ld_20.0\\_53\\_#22",
+        "name": "Ld_20.0",
+        "prosumption_class": "Consumption",
+        "prosumption_type": "EnergyConsumer"
+      },
+      "441": {
         "element_index": 32,
         "external_id": "#Ld_20.0\\_74\\_#32",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "441": {
+      "442": {
         "element_index": 33,
         "external_id": "#Ld_20.0\\_76\\_#33",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "442": {
+      "443": {
         "element_index": 34,
         "external_id": "#Ld_20.0\\_78\\_#34",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "443": {
+      "444": {
         "element_index": 35,
         "external_id": "#Ld_20.0\\_80\\_#35",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "444": {
+      "445": {
         "element_index": 36,
         "external_id": "#Ld_20.0\\_82\\_#36",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "445": {
+      "446": {
         "element_index": 37,
         "external_id": "#Ld_20.0\\_84\\_#37",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "446": {
+      "447": {
         "element_index": 38,
         "external_id": "#Ld_20.0\\_86\\_#38",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "447": {
+      "448": {
         "element_index": 39,
         "external_id": "#Ld_20.0\\_88\\_#39",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "448": {
+      "449": {
         "element_index": 40,
         "external_id": "#Ld_20.0\\_90\\_#40",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
-      },
-      "449": {
-        "element_index": 41,
-        "external_id": "#Ld_20.0\\_92\\_#41",
-        "name": "Ld_20.0",
-        "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
       "45": {
         "bus_index": 103,
@@ -10219,74 +10225,74 @@
         "node_type": "PQ"
       },
       "450": {
+        "element_index": 41,
+        "external_id": "#Ld_20.0\\_92\\_#41",
+        "name": "Ld_20.0",
+        "prosumption_class": "Consumption",
+        "prosumption_type": "EnergyConsumer"
+      },
+      "451": {
         "element_index": 42,
         "external_id": "#Ld_20.0\\_94\\_#42",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "451": {
+      "452": {
         "element_index": 43,
         "external_id": "#Ld_20.0\\_96\\_#43",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "452": {
+      "453": {
         "element_index": 44,
         "external_id": "#Ld_20.0\\_98\\_#44",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "453": {
+      "454": {
         "element_index": 54,
         "external_id": "#Ld_20.0\\_119\\_#54",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "454": {
+      "455": {
         "element_index": 55,
         "external_id": "#Ld_20.0\\_121\\_#55",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "455": {
+      "456": {
         "element_index": 56,
         "external_id": "#Ld_20.0\\_123\\_#56",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "456": {
+      "457": {
         "element_index": 57,
         "external_id": "#Ld_20.0\\_125\\_#57",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "457": {
+      "458": {
         "element_index": 58,
         "external_id": "#Ld_20.0\\_127\\_#58",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "458": {
+      "459": {
         "element_index": 59,
         "external_id": "#Ld_20.0\\_129\\_#59",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
-      },
-      "459": {
-        "element_index": 60,
-        "external_id": "#Ld_20.0\\_131\\_#60",
-        "name": "Ld_20.0",
-        "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
       "46": {
         "bus_index": 170,
@@ -10295,74 +10301,74 @@
         "node_type": "PQ"
       },
       "460": {
+        "element_index": 60,
+        "external_id": "#Ld_20.0\\_131\\_#60",
+        "name": "Ld_20.0",
+        "prosumption_class": "Consumption",
+        "prosumption_type": "EnergyConsumer"
+      },
+      "461": {
         "element_index": 61,
         "external_id": "#Ld_20.0\\_133\\_#61",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "461": {
+      "462": {
         "element_index": 62,
         "external_id": "#Ld_20.0\\_135\\_#62",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "462": {
+      "463": {
         "element_index": 63,
         "external_id": "#Ld_20.0\\_137\\_#63",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "463": {
+      "464": {
         "element_index": 64,
         "external_id": "#Ld_20.0\\_139\\_#64",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "464": {
+      "465": {
         "element_index": 65,
         "external_id": "#Ld_20.0\\_141\\_#65",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "465": {
+      "466": {
         "element_index": 66,
         "external_id": "#Ld_20.0\\_143\\_#66",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "466": {
+      "467": {
         "element_index": 76,
         "external_id": "#Ld_20.0\\_164\\_#76",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "467": {
+      "468": {
         "element_index": 77,
         "external_id": "#Ld_20.0\\_166\\_#77",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "468": {
+      "469": {
         "element_index": 78,
         "external_id": "#Ld_20.0\\_168\\_#78",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
-      },
-      "469": {
-        "element_index": 79,
-        "external_id": "#Ld_20.0\\_170\\_#79",
-        "name": "Ld_20.0",
-        "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
       "47": {
         "bus_index": 17,
@@ -10371,78 +10377,74 @@
         "node_type": "PQ"
       },
       "470": {
+        "element_index": 79,
+        "external_id": "#Ld_20.0\\_170\\_#79",
+        "name": "Ld_20.0",
+        "prosumption_class": "Consumption",
+        "prosumption_type": "EnergyConsumer"
+      },
+      "471": {
         "element_index": 80,
         "external_id": "#Ld_20.0\\_172\\_#80",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "471": {
+      "472": {
         "element_index": 81,
         "external_id": "#Ld_20.0\\_174\\_#81",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "472": {
+      "473": {
         "element_index": 82,
         "external_id": "#Ld_20.0\\_176\\_#82",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "473": {
+      "474": {
         "element_index": 83,
         "external_id": "#Ld_20.0\\_178\\_#83",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "474": {
+      "475": {
         "element_index": 84,
         "external_id": "#Ld_20.0\\_180\\_#84",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "475": {
+      "476": {
         "element_index": 85,
         "external_id": "#Ld_20.0\\_182\\_#85",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "476": {
+      "477": {
         "element_index": 86,
         "external_id": "#Ld_20.0\\_184\\_#86",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "477": {
+      "478": {
         "element_index": 87,
         "external_id": "#Ld_20.0\\_186\\_#87",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
+        "prosumption_type": "EnergyConsumer"
       },
-      "478": {
+      "479": {
         "element_index": 88,
         "external_id": "#Ld_20.0\\_188\\_#88",
         "name": "Ld_20.0",
         "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
-      },
-      "479": {
-        "element_index": 4,
-        "external_id": "#Gen_110\\_14\\_#4",
-        "max_p_mw": 65.0,
-        "max_q_mvar": 35.0,
-        "min_q_mvar": -35.0,
-        "name": "Gen_110",
-        "prosumption_class": "Injection",
-        "prosumption_type": "Generator",
-        "regulated": true
+        "prosumption_type": "EnergyConsumer"
       },
       "48": {
         "bus_index": 3,
@@ -10451,6 +10453,17 @@
         "node_type": "PQ"
       },
       "480": {
+        "element_index": 4,
+        "external_id": "#Gen_110\\_14\\_#4",
+        "max_p_mw": 65.0,
+        "max_q_mvar": 35.0,
+        "min_q_mvar": -35.0,
+        "name": "Gen_110",
+        "prosumption_class": "Injection",
+        "prosumption_type": "SynchronousMachine",
+        "regulated": true
+      },
+      "481": {
         "element_index": 26,
         "external_id": "#Gen_110\\_59\\_#26",
         "max_p_mw": 65.0,
@@ -10458,10 +10471,10 @@
         "min_q_mvar": -35.0,
         "name": "Gen_110",
         "prosumption_class": "Injection",
-        "prosumption_type": "Generator",
+        "prosumption_type": "SynchronousMachine",
         "regulated": true
       },
-      "481": {
+      "482": {
         "element_index": 48,
         "external_id": "#Gen_110\\_104\\_#48",
         "max_p_mw": 65.0,
@@ -10469,10 +10482,10 @@
         "min_q_mvar": -35.0,
         "name": "Gen_110",
         "prosumption_class": "Injection",
-        "prosumption_type": "Generator",
+        "prosumption_type": "SynchronousMachine",
         "regulated": true
       },
-      "482": {
+      "483": {
         "element_index": 70,
         "external_id": "#Gen_110\\_149\\_#70",
         "max_p_mw": 65.0,
@@ -10480,63 +10493,55 @@
         "min_q_mvar": -35.0,
         "name": "Gen_110",
         "prosumption_class": "Injection",
-        "prosumption_type": "Generator",
+        "prosumption_type": "SynchronousMachine",
         "regulated": true
       },
-      "483": {
+      "484": {
         "element_index": 92,
         "external_id": "#Gen_110\\_19\\_#92",
         "name": "Gen_110",
         "prosumption_class": "Injection",
-        "prosumption_type": "Generator"
+        "prosumption_type": "SynchronousMachine"
       },
-      "484": {
+      "485": {
         "element_index": 23,
         "external_id": "#Gen_20\\_30\\_#23",
         "max_p_mw": 7.0,
         "name": "Gen_20",
         "prosumption_class": "Injection",
-        "prosumption_type": "Generator"
+        "prosumption_type": "SynchronousMachine"
       },
-      "485": {
+      "486": {
         "element_index": 24,
         "external_id": "#Gen_20\\_36\\_#24",
         "max_p_mw": 7.0,
         "name": "Gen_20",
         "prosumption_class": "Injection",
-        "prosumption_type": "Generator"
+        "prosumption_type": "SynchronousMachine"
       },
-      "486": {
+      "487": {
         "element_index": 25,
         "external_id": "#Gen_20\\_42\\_#25",
         "max_p_mw": 7.0,
         "name": "Gen_20",
         "prosumption_class": "Injection",
-        "prosumption_type": "Generator"
+        "prosumption_type": "SynchronousMachine"
       },
-      "487": {
+      "488": {
         "element_index": 45,
         "external_id": "#Gen_20\\_75\\_#45",
         "max_p_mw": 7.0,
         "name": "Gen_20",
         "prosumption_class": "Injection",
-        "prosumption_type": "Generator"
+        "prosumption_type": "SynchronousMachine"
       },
-      "488": {
+      "489": {
         "element_index": 46,
         "external_id": "#Gen_20\\_81\\_#46",
         "max_p_mw": 7.0,
         "name": "Gen_20",
         "prosumption_class": "Injection",
-        "prosumption_type": "Generator"
-      },
-      "489": {
-        "element_index": 47,
-        "external_id": "#Gen_20\\_87\\_#47",
-        "max_p_mw": 7.0,
-        "name": "Gen_20",
-        "prosumption_class": "Injection",
-        "prosumption_type": "Generator"
+        "prosumption_type": "SynchronousMachine"
       },
       "49": {
         "bus_index": 153,
@@ -10545,62 +10550,60 @@
         "node_type": "PQ"
       },
       "490": {
+        "element_index": 47,
+        "external_id": "#Gen_20\\_87\\_#47",
+        "max_p_mw": 7.0,
+        "name": "Gen_20",
+        "prosumption_class": "Injection",
+        "prosumption_type": "SynchronousMachine"
+      },
+      "491": {
         "element_index": 67,
         "external_id": "#Gen_20\\_120\\_#67",
         "max_p_mw": 7.0,
         "name": "Gen_20",
         "prosumption_class": "Injection",
-        "prosumption_type": "Generator"
+        "prosumption_type": "SynchronousMachine"
       },
-      "491": {
+      "492": {
         "element_index": 68,
         "external_id": "#Gen_20\\_126\\_#68",
         "max_p_mw": 7.0,
         "name": "Gen_20",
         "prosumption_class": "Injection",
-        "prosumption_type": "Generator"
+        "prosumption_type": "SynchronousMachine"
       },
-      "492": {
+      "493": {
         "element_index": 69,
         "external_id": "#Gen_20\\_132\\_#69",
         "max_p_mw": 7.0,
         "name": "Gen_20",
         "prosumption_class": "Injection",
-        "prosumption_type": "Generator"
+        "prosumption_type": "SynchronousMachine"
       },
-      "493": {
+      "494": {
         "element_index": 89,
         "external_id": "#Gen_20\\_165\\_#89",
         "max_p_mw": 7.0,
         "name": "Gen_20",
         "prosumption_class": "Injection",
-        "prosumption_type": "Generator"
+        "prosumption_type": "SynchronousMachine"
       },
-      "494": {
+      "495": {
         "element_index": 90,
         "external_id": "#Gen_20\\_171\\_#90",
         "max_p_mw": 7.0,
         "name": "Gen_20",
         "prosumption_class": "Injection",
-        "prosumption_type": "Generator"
+        "prosumption_type": "SynchronousMachine"
       },
-      "495": {
+      "496": {
         "element_index": 91,
         "external_id": "#Gen_20\\_177\\_#91",
         "max_p_mw": 7.0,
         "name": "Gen_20",
         "prosumption_class": "Injection",
-        "prosumption_type": "Generator"
-      },
-      "496": {
-        "element_index": 1,
-        "external_id": "#Gen_380\\_1\\_#1",
-        "name": "Gen_380",
-        "prosumption_class": "Injection",
-        "prosumption_type": "Generator",
-        "reference_pri": true,
-        "regulated": true,
-        "vm_pu": 1.02
+        "prosumption_type": "SynchronousMachine"
       },
       "497": {
         "element_index": 2,
@@ -10610,7 +10613,7 @@
         "min_q_mvar": -120.0,
         "name": "Gen_380",
         "prosumption_class": "Injection",
-        "prosumption_type": "Generator",
+        "prosumption_type": "SynchronousMachine",
         "regulated": true
       },
       "498": {
@@ -10621,7 +10624,7 @@
         "min_q_mvar": -100.0,
         "name": "Gen_380",
         "prosumption_class": "Injection",
-        "prosumption_type": "Generator",
+        "prosumption_type": "SynchronousMachine",
         "regulated": true
       },
       "499": {
@@ -10629,7 +10632,7 @@
         "external_id": "#Gen_380\\_2\\_#93",
         "name": "Gen_380",
         "prosumption_class": "Injection",
-        "prosumption_type": "Generator"
+        "prosumption_type": "SynchronousMachine"
       },
       "5": {
         "bus_index": 94,
@@ -10649,7 +10652,7 @@
         "max_p_mw": 100.0,
         "name": "Gen_380",
         "prosumption_class": "Injection",
-        "prosumption_type": "Generator"
+        "prosumption_type": "SynchronousMachine"
       },
       "501": {
         "external_id": "#Sh_106_110.0\\_#7",
@@ -11030,7 +11033,4385 @@
         "node_type": "PQ"
       }
     },
-    "format_version": "1.3",
+    "format_version": "1.4",
+    "layout": {
+      "diagrams": [
+        {
+          "items": [
+            {
+              "id": 84,
+              "kind": "node",
+              "points": [
+                [1283.0, 870.0],
+                [1347.0, 870.0]
+              ]
+            },
+            {
+              "id": 21,
+              "kind": "node",
+              "points": [
+                [1283.0, 1110.0],
+                [1347.0, 1110.0]
+              ]
+            },
+            {
+              "id": 48,
+              "kind": "node",
+              "points": [
+                [1433.0, 990.0],
+                [1497.0, 990.0]
+              ]
+            },
+            {
+              "id": 63,
+              "kind": "node",
+              "points": [
+                [1583.0, 750.0],
+                [1647.0, 750.0]
+              ]
+            },
+            {
+              "id": 31,
+              "kind": "node",
+              "points": [
+                [1733.0, 990.0],
+                [1797.0, 990.0]
+              ]
+            },
+            {
+              "id": 66,
+              "kind": "node",
+              "points": [
+                [1583.0, 990.0],
+                [1647.0, 990.0]
+              ]
+            },
+            {
+              "id": 134,
+              "kind": "node",
+              "points": [
+                [1433.0, 870.0],
+                [1497.0, 870.0]
+              ]
+            },
+            {
+              "id": 146,
+              "kind": "node",
+              "points": [
+                [1433.0, 750.0],
+                [1497.0, 750.0]
+              ]
+            },
+            {
+              "id": 64,
+              "kind": "node",
+              "points": [
+                [1583.0, 870.0],
+                [1647.0, 870.0]
+              ]
+            },
+            {
+              "id": 20,
+              "kind": "node",
+              "points": [
+                [1283.0, 630.0],
+                [1347.0, 630.0]
+              ]
+            },
+            {
+              "id": 1,
+              "kind": "node",
+              "points": [
+                [833.0, 630.0],
+                [897.0, 630.0]
+              ]
+            },
+            {
+              "id": 98,
+              "kind": "node",
+              "points": [
+                [833.0, 510.0],
+                [897.0, 510.0]
+              ]
+            },
+            {
+              "id": 122,
+              "kind": "node",
+              "points": [
+                [833.0, 990.0],
+                [897.0, 990.0]
+              ]
+            },
+            {
+              "id": 128,
+              "kind": "node",
+              "points": [
+                [1133.0, 990.0],
+                [1197.0, 990.0]
+              ]
+            },
+            {
+              "id": 182,
+              "kind": "node",
+              "points": [
+                [1283.0, 990.0],
+                [1347.0, 990.0]
+              ]
+            },
+            {
+              "id": 108,
+              "kind": "node",
+              "points": [
+                [983.0, 990.0],
+                [1047.0, 990.0]
+              ]
+            },
+            {
+              "id": 47,
+              "kind": "node",
+              "points": [
+                [983.0, 870.0],
+                [1047.0, 870.0]
+              ]
+            },
+            {
+              "id": 173,
+              "kind": "node",
+              "points": [
+                [983.0, 750.0],
+                [1047.0, 750.0]
+              ]
+            },
+            {
+              "id": 163,
+              "kind": "node",
+              "points": [
+                [1133.0, 750.0],
+                [1197.0, 750.0]
+              ]
+            },
+            {
+              "id": 83,
+              "kind": "node",
+              "points": [
+                [1283.0, 750.0],
+                [1347.0, 750.0]
+              ]
+            },
+            {
+              "id": 22,
+              "kind": "node",
+              "points": [
+                [1133.0, 630.0],
+                [1197.0, 630.0]
+              ]
+            },
+            {
+              "id": 51,
+              "kind": "node",
+              "points": [
+                [683.0, 750.0],
+                [747.0, 750.0]
+              ]
+            },
+            {
+              "id": 55,
+              "kind": "node",
+              "points": [
+                [983.0, 630.0],
+                [1047.0, 630.0]
+              ]
+            },
+            {
+              "id": 26,
+              "kind": "node",
+              "points": [
+                [683.0, 630.0],
+                [747.0, 630.0]
+              ]
+            },
+            {
+              "id": 67,
+              "kind": "node",
+              "points": [
+                [833.0, 750.0],
+                [897.0, 750.0]
+              ]
+            },
+            {
+              "id": 135,
+              "kind": "node",
+              "points": [
+                [833.0, 870.0],
+                [897.0, 870.0]
+              ]
+            },
+            {
+              "id": 149,
+              "kind": "node",
+              "points": [
+                [1133.0, 870.0],
+                [1197.0, 870.0]
+              ]
+            },
+            {
+              "id": 99,
+              "kind": "node",
+              "points": [
+                [683.0, 510.0],
+                [747.0, 510.0]
+              ]
+            },
+            {
+              "id": 10,
+              "kind": "node",
+              "points": [
+                [533.0, 630.0],
+                [597.0, 630.0]
+              ]
+            },
+            {
+              "id": 97,
+              "kind": "node",
+              "points": [
+                [383.0, 390.0],
+                [447.0, 390.0]
+              ]
+            },
+            {
+              "id": 117,
+              "kind": "node",
+              "points": [
+                [683.0, 390.0],
+                [747.0, 390.0]
+              ]
+            },
+            {
+              "id": 127,
+              "kind": "node",
+              "points": [
+                [533.0, 150.0],
+                [597.0, 150.0]
+              ]
+            },
+            {
+              "id": 184,
+              "kind": "node",
+              "points": [
+                [683.0, 150.0],
+                [747.0, 150.0]
+              ]
+            },
+            {
+              "id": 107,
+              "kind": "node",
+              "points": [
+                [233.0, 150.0],
+                [297.0, 150.0]
+              ]
+            },
+            {
+              "id": 175,
+              "kind": "node",
+              "points": [
+                [83.0, 390.0],
+                [147.0, 390.0]
+              ]
+            },
+            {
+              "id": 162,
+              "kind": "node",
+              "points": [
+                [233.0, 510.0],
+                [297.0, 510.0]
+              ]
+            },
+            {
+              "id": 85,
+              "kind": "node",
+              "points": [
+                [83.0, 630.0],
+                [147.0, 630.0]
+              ]
+            },
+            {
+              "id": 25,
+              "kind": "node",
+              "points": [
+                [233.0, 630.0],
+                [297.0, 630.0]
+              ]
+            },
+            {
+              "id": 42,
+              "kind": "node",
+              "points": [
+                [233.0, 750.0],
+                [297.0, 750.0]
+              ]
+            },
+            {
+              "id": 52,
+              "kind": "node",
+              "points": [
+                [383.0, 510.0],
+                [447.0, 510.0]
+              ]
+            },
+            {
+              "id": 27,
+              "kind": "node",
+              "points": [
+                [383.0, 270.0],
+                [447.0, 270.0]
+              ]
+            },
+            {
+              "id": 68,
+              "kind": "node",
+              "points": [
+                [683.0, 270.0],
+                [747.0, 270.0]
+              ]
+            },
+            {
+              "id": 138,
+              "kind": "node",
+              "points": [
+                [833.0, 150.0],
+                [897.0, 150.0]
+              ]
+            },
+            {
+              "id": 147,
+              "kind": "node",
+              "points": [
+                [383.0, 150.0],
+                [447.0, 150.0]
+              ]
+            },
+            {
+              "id": 9,
+              "kind": "node",
+              "points": [
+                [233.0, 270.0],
+                [297.0, 270.0]
+              ]
+            },
+            {
+              "id": 92,
+              "kind": "node",
+              "points": [
+                [83.0, 270.0],
+                [147.0, 270.0]
+              ]
+            },
+            {
+              "id": 115,
+              "kind": "node",
+              "points": [
+                [83.0, 510.0],
+                [147.0, 510.0]
+              ]
+            },
+            {
+              "id": 129,
+              "kind": "node",
+              "points": [
+                [383.0, 630.0],
+                [447.0, 630.0]
+              ]
+            },
+            {
+              "id": 183,
+              "kind": "node",
+              "points": [
+                [533.0, 510.0],
+                [597.0, 510.0]
+              ]
+            },
+            {
+              "id": 110,
+              "kind": "node",
+              "points": [
+                [533.0, 390.0],
+                [597.0, 390.0]
+              ]
+            },
+            {
+              "id": 174,
+              "kind": "node",
+              "points": [
+                [833.0, 270.0],
+                [897.0, 270.0]
+              ]
+            },
+            {
+              "id": 164,
+              "kind": "node",
+              "points": [
+                [533.0, 270.0],
+                [597.0, 270.0]
+              ]
+            },
+            {
+              "id": 88,
+              "kind": "node",
+              "points": [
+                [83.0, 150.0],
+                [147.0, 150.0]
+              ]
+            },
+            {
+              "id": 16,
+              "kind": "node",
+              "points": [
+                [233.0, 390.0],
+                [297.0, 390.0]
+              ]
+            },
+            {
+              "id": 39,
+              "kind": "node",
+              "points": [
+                [1433.0, 1110.0],
+                [1497.0, 1110.0]
+              ]
+            },
+            {
+              "id": 53,
+              "kind": "node",
+              "points": [
+                [1133.0, 1350.0],
+                [1197.0, 1350.0]
+              ]
+            },
+            {
+              "id": 28,
+              "kind": "node",
+              "points": [
+                [1283.0, 1470.0],
+                [1347.0, 1470.0]
+              ]
+            },
+            {
+              "id": 71,
+              "kind": "node",
+              "points": [
+                [1583.0, 1350.0],
+                [1647.0, 1350.0]
+              ]
+            },
+            {
+              "id": 136,
+              "kind": "node",
+              "points": [
+                [1433.0, 1350.0],
+                [1497.0, 1350.0]
+              ]
+            },
+            {
+              "id": 156,
+              "kind": "node",
+              "points": [
+                [1283.0, 1350.0],
+                [1347.0, 1350.0]
+              ]
+            },
+            {
+              "id": 4,
+              "kind": "node",
+              "points": [
+                [1433.0, 1470.0],
+                [1497.0, 1470.0]
+              ]
+            },
+            {
+              "id": 30,
+              "kind": "node",
+              "points": [
+                [1433.0, 1230.0],
+                [1497.0, 1230.0]
+              ]
+            },
+            {
+              "id": 90,
+              "kind": "node",
+              "points": [
+                [1283.0, 1230.0],
+                [1347.0, 1230.0]
+              ]
+            },
+            {
+              "id": 118,
+              "kind": "node",
+              "points": [
+                [1733.0, 1230.0],
+                [1797.0, 1230.0]
+              ]
+            },
+            {
+              "id": 186,
+              "kind": "node",
+              "points": [
+                [1583.0, 1230.0],
+                [1647.0, 1230.0]
+              ]
+            },
+            {
+              "id": 109,
+              "kind": "node",
+              "points": [
+                [1583.0, 1110.0],
+                [1647.0, 1110.0]
+              ]
+            },
+            {
+              "id": 176,
+              "kind": "node",
+              "points": [
+                [1133.0, 1470.0],
+                [1197.0, 1470.0]
+              ]
+            },
+            {
+              "id": 166,
+              "kind": "node",
+              "points": [
+                [1733.0, 1350.0],
+                [1797.0, 1350.0]
+              ]
+            },
+            {
+              "id": 80,
+              "kind": "node",
+              "points": [
+                [1133.0, 1230.0],
+                [1197.0, 1230.0]
+              ]
+            },
+            {
+              "id": 12,
+              "kind": "node",
+              "points": [
+                [983.0, 1110.0],
+                [1047.0, 1110.0]
+              ]
+            },
+            {
+              "id": 40,
+              "kind": "node",
+              "points": [
+                [1133.0, 1110.0],
+                [1197.0, 1110.0]
+              ]
+            },
+            {
+              "id": 54,
+              "kind": "node",
+              "points": [
+                [1733.0, 1110.0],
+                [1797.0, 1110.0]
+              ]
+            },
+            {
+              "id": 29,
+              "kind": "node",
+              "points": [
+                [983.0, 1470.0],
+                [1047.0, 1470.0]
+              ]
+            },
+            {
+              "id": 34,
+              "kind": "node",
+              "points": [
+                [983.0, 1350.0],
+                [1047.0, 1350.0]
+              ]
+            },
+            {
+              "id": 69,
+              "kind": "node",
+              "points": [
+                [983.0, 1590.0],
+                [1047.0, 1590.0]
+              ]
+            },
+            {
+              "id": 144,
+              "kind": "node",
+              "points": [
+                [683.0, 1350.0],
+                [747.0, 1350.0]
+              ]
+            },
+            {
+              "id": 155,
+              "kind": "node",
+              "points": [
+                [833.0, 1590.0],
+                [897.0, 1590.0]
+              ]
+            },
+            {
+              "id": 2,
+              "kind": "node",
+              "points": [
+                [683.0, 1590.0],
+                [747.0, 1590.0]
+              ]
+            },
+            {
+              "id": 93,
+              "kind": "node",
+              "points": [
+                [383.0, 1470.0],
+                [447.0, 1470.0]
+              ]
+            },
+            {
+              "id": 116,
+              "kind": "node",
+              "points": [
+                [383.0, 1710.0],
+                [447.0, 1710.0]
+              ]
+            },
+            {
+              "id": 131,
+              "kind": "node",
+              "points": [
+                [83.0, 1710.0],
+                [147.0, 1710.0]
+              ]
+            },
+            {
+              "id": 185,
+              "kind": "node",
+              "points": [
+                [83.0, 1590.0],
+                [147.0, 1590.0]
+              ]
+            },
+            {
+              "id": 111,
+              "kind": "node",
+              "points": [
+                [233.0, 1710.0],
+                [297.0, 1710.0]
+              ]
+            },
+            {
+              "id": 177,
+              "kind": "node",
+              "points": [
+                [233.0, 1470.0],
+                [297.0, 1470.0]
+              ]
+            },
+            {
+              "id": 159,
+              "kind": "node",
+              "points": [
+                [833.0, 1350.0],
+                [897.0, 1350.0]
+              ]
+            },
+            {
+              "id": 77,
+              "kind": "node",
+              "points": [
+                [1133.0, 1590.0],
+                [1197.0, 1590.0]
+              ]
+            },
+            {
+              "id": 13,
+              "kind": "node",
+              "points": [
+                [533.0, 1350.0],
+                [597.0, 1350.0]
+              ]
+            },
+            {
+              "id": 41,
+              "kind": "node",
+              "points": [
+                [833.0, 1470.0],
+                [897.0, 1470.0]
+              ]
+            },
+            {
+              "id": 58,
+              "kind": "node",
+              "points": [
+                [533.0, 1590.0],
+                [597.0, 1590.0]
+              ]
+            },
+            {
+              "id": 32,
+              "kind": "node",
+              "points": [
+                [533.0, 1470.0],
+                [597.0, 1470.0]
+              ]
+            },
+            {
+              "id": 76,
+              "kind": "node",
+              "points": [
+                [383.0, 1590.0],
+                [447.0, 1590.0]
+              ]
+            },
+            {
+              "id": 143,
+              "kind": "node",
+              "points": [
+                [233.0, 1590.0],
+                [297.0, 1590.0]
+              ]
+            },
+            {
+              "id": 151,
+              "kind": "node",
+              "points": [
+                [983.0, 1230.0],
+                [1047.0, 1230.0]
+              ]
+            },
+            {
+              "id": 5,
+              "kind": "node",
+              "points": [
+                [983.0, 1710.0],
+                [1047.0, 1710.0]
+              ]
+            },
+            {
+              "id": 91,
+              "kind": "node",
+              "points": [
+                [683.0, 1470.0],
+                [747.0, 1470.0]
+              ]
+            },
+            {
+              "id": 120,
+              "kind": "node",
+              "points": [
+                [833.0, 1710.0],
+                [897.0, 1710.0]
+              ]
+            },
+            {
+              "id": 130,
+              "kind": "node",
+              "points": [
+                [683.0, 1710.0],
+                [747.0, 1710.0]
+              ]
+            },
+            {
+              "id": 187,
+              "kind": "node",
+              "points": [
+                [383.0, 1350.0],
+                [447.0, 1350.0]
+              ]
+            },
+            {
+              "id": 112,
+              "kind": "node",
+              "points": [
+                [533.0, 1710.0],
+                [597.0, 1710.0]
+              ]
+            },
+            {
+              "id": 170,
+              "kind": "node",
+              "points": [
+                [1883.0, 870.0],
+                [1947.0, 870.0]
+              ]
+            },
+            {
+              "id": 78,
+              "kind": "node",
+              "points": [
+                [2033.0, 1230.0],
+                [2097.0, 1230.0]
+              ]
+            },
+            {
+              "id": 14,
+              "kind": "node",
+              "points": [
+                [2183.0, 1230.0],
+                [2247.0, 1230.0]
+              ]
+            },
+            {
+              "id": 45,
+              "kind": "node",
+              "points": [
+                [2183.0, 1110.0],
+                [2247.0, 1110.0]
+              ]
+            },
+            {
+              "id": 56,
+              "kind": "node",
+              "points": [
+                [2033.0, 990.0],
+                [2097.0, 990.0]
+              ]
+            },
+            {
+              "id": 75,
+              "kind": "node",
+              "points": [
+                [2033.0, 870.0],
+                [2097.0, 870.0]
+              ]
+            },
+            {
+              "id": 140,
+              "kind": "node",
+              "points": [
+                [1883.0, 1110.0],
+                [1947.0, 1110.0]
+              ]
+            },
+            {
+              "id": 65,
+              "kind": "node",
+              "points": [
+                [1883.0, 990.0],
+                [1947.0, 990.0]
+              ]
+            },
+            {
+              "id": 148,
+              "kind": "node",
+              "points": [
+                [2183.0, 990.0],
+                [2247.0, 990.0]
+              ]
+            },
+            {
+              "id": 3,
+              "kind": "node",
+              "points": [
+                [2333.0, 990.0],
+                [2397.0, 990.0]
+              ]
+            },
+            {
+              "id": 95,
+              "kind": "node",
+              "points": [
+                [2333.0, 870.0],
+                [2397.0, 870.0]
+              ]
+            },
+            {
+              "id": 119,
+              "kind": "node",
+              "points": [
+                [1733.0, 870.0],
+                [1797.0, 870.0]
+              ]
+            },
+            {
+              "id": 132,
+              "kind": "node",
+              "points": [
+                [1883.0, 1230.0],
+                [1947.0, 1230.0]
+              ]
+            },
+            {
+              "id": 188,
+              "kind": "node",
+              "points": [
+                [2033.0, 1110.0],
+                [2097.0, 1110.0]
+              ]
+            },
+            {
+              "id": 105,
+              "kind": "node",
+              "points": [
+                [2033.0, 1350.0],
+                [2097.0, 1350.0]
+              ]
+            },
+            {
+              "id": 167,
+              "kind": "node",
+              "points": [
+                [2183.0, 1350.0],
+                [2247.0, 1350.0]
+              ]
+            },
+            {
+              "id": 157,
+              "kind": "node",
+              "points": [
+                [2183.0, 870.0],
+                [2247.0, 870.0]
+              ]
+            },
+            {
+              "id": 79,
+              "kind": "node",
+              "points": [
+                [2483.0, 870.0],
+                [2547.0, 870.0]
+              ]
+            },
+            {
+              "id": 15,
+              "kind": "node",
+              "points": [
+                [2483.0, 1230.0],
+                [2547.0, 1230.0]
+              ]
+            },
+            {
+              "id": 18,
+              "kind": "node",
+              "points": [
+                [2483.0, 1110.0],
+                [2547.0, 1110.0]
+              ]
+            },
+            {
+              "id": 43,
+              "kind": "node",
+              "points": [
+                [2333.0, 1350.0],
+                [2397.0, 1350.0]
+              ]
+            },
+            {
+              "id": 62,
+              "kind": "node",
+              "points": [
+                [2333.0, 1470.0],
+                [2397.0, 1470.0]
+              ]
+            },
+            {
+              "id": 38,
+              "kind": "node",
+              "points": [
+                [2483.0, 1470.0],
+                [2547.0, 1470.0]
+              ]
+            },
+            {
+              "id": 73,
+              "kind": "node",
+              "points": [
+                [2633.0, 1350.0],
+                [2697.0, 1350.0]
+              ]
+            },
+            {
+              "id": 137,
+              "kind": "node",
+              "points": [
+                [2633.0, 1710.0],
+                [2697.0, 1710.0]
+              ]
+            },
+            {
+              "id": 152,
+              "kind": "node",
+              "points": [
+                [2633.0, 1590.0],
+                [2697.0, 1590.0]
+              ]
+            },
+            {
+              "id": 7,
+              "kind": "node",
+              "points": [
+                [2933.0, 1470.0],
+                [2997.0, 1470.0]
+              ]
+            },
+            {
+              "id": 94,
+              "kind": "node",
+              "points": [
+                [2933.0, 1590.0],
+                [2997.0, 1590.0]
+              ]
+            },
+            {
+              "id": 121,
+              "kind": "node",
+              "points": [
+                [2783.0, 1590.0],
+                [2847.0, 1590.0]
+              ]
+            },
+            {
+              "id": 133,
+              "kind": "node",
+              "points": [
+                [2783.0, 1470.0],
+                [2847.0, 1470.0]
+              ]
+            },
+            {
+              "id": 181,
+              "kind": "node",
+              "points": [
+                [2483.0, 990.0],
+                [2547.0, 990.0]
+              ]
+            },
+            {
+              "id": 101,
+              "kind": "node",
+              "points": [
+                [2333.0, 1110.0],
+                [2397.0, 1110.0]
+              ]
+            },
+            {
+              "id": 168,
+              "kind": "node",
+              "points": [
+                [2333.0, 1590.0],
+                [2397.0, 1590.0]
+              ]
+            },
+            {
+              "id": 158,
+              "kind": "node",
+              "points": [
+                [2783.0, 1230.0],
+                [2847.0, 1230.0]
+              ]
+            },
+            {
+              "id": 82,
+              "kind": "node",
+              "points": [
+                [2633.0, 1230.0],
+                [2697.0, 1230.0]
+              ]
+            },
+            {
+              "id": 17,
+              "kind": "node",
+              "points": [
+                [2483.0, 1710.0],
+                [2547.0, 1710.0]
+              ]
+            },
+            {
+              "id": 50,
+              "kind": "node",
+              "points": [
+                [2633.0, 1470.0],
+                [2697.0, 1470.0]
+              ]
+            },
+            {
+              "id": 61,
+              "kind": "node",
+              "points": [
+                [2933.0, 1350.0],
+                [2997.0, 1350.0]
+              ]
+            },
+            {
+              "id": 36,
+              "kind": "node",
+              "points": [
+                [2633.0, 1110.0],
+                [2697.0, 1110.0]
+              ]
+            },
+            {
+              "id": 70,
+              "kind": "node",
+              "points": [
+                [2333.0, 1230.0],
+                [2397.0, 1230.0]
+              ]
+            },
+            {
+              "id": 141,
+              "kind": "node",
+              "points": [
+                [2183.0, 1470.0],
+                [2247.0, 1470.0]
+              ]
+            },
+            {
+              "id": 150,
+              "kind": "node",
+              "points": [
+                [2483.0, 1350.0],
+                [2547.0, 1350.0]
+              ]
+            },
+            {
+              "id": 6,
+              "kind": "node",
+              "points": [
+                [2783.0, 1350.0],
+                [2847.0, 1350.0]
+              ]
+            },
+            {
+              "id": 96,
+              "kind": "node",
+              "points": [
+                [2783.0, 1710.0],
+                [2847.0, 1710.0]
+              ]
+            },
+            {
+              "id": 123,
+              "kind": "node",
+              "points": [
+                [2483.0, 1590.0],
+                [2547.0, 1590.0]
+              ]
+            },
+            {
+              "id": 126,
+              "kind": "node",
+              "points": [
+                [1733.0, 750.0],
+                [1797.0, 750.0]
+              ]
+            },
+            {
+              "id": 178,
+              "kind": "node",
+              "points": [
+                [2183.0, 750.0],
+                [2247.0, 750.0]
+              ]
+            },
+            {
+              "id": 102,
+              "kind": "node",
+              "points": [
+                [2483.0, 750.0],
+                [2547.0, 750.0]
+              ]
+            },
+            {
+              "id": 169,
+              "kind": "node",
+              "points": [
+                [2033.0, 630.0],
+                [2097.0, 630.0]
+              ]
+            },
+            {
+              "id": 161,
+              "kind": "node",
+              "points": [
+                [2033.0, 390.0],
+                [2097.0, 390.0]
+              ]
+            },
+            {
+              "id": 81,
+              "kind": "node",
+              "points": [
+                [1883.0, 390.0],
+                [1947.0, 390.0]
+              ]
+            },
+            {
+              "id": 24,
+              "kind": "node",
+              "points": [
+                [1733.0, 510.0],
+                [1797.0, 510.0]
+              ]
+            },
+            {
+              "id": 145,
+              "kind": "node",
+              "points": [
+                [1583.0, 630.0],
+                [1647.0, 630.0]
+              ]
+            },
+            {
+              "id": 49,
+              "kind": "node",
+              "points": [
+                [1733.0, 630.0],
+                [1797.0, 630.0]
+              ]
+            },
+            {
+              "id": 59,
+              "kind": "node",
+              "points": [
+                [1883.0, 630.0],
+                [1947.0, 630.0]
+              ]
+            },
+            {
+              "id": 33,
+              "kind": "node",
+              "points": [
+                [1883.0, 750.0],
+                [1947.0, 750.0]
+              ]
+            },
+            {
+              "id": 74,
+              "kind": "node",
+              "points": [
+                [1883.0, 510.0],
+                [1947.0, 510.0]
+              ]
+            },
+            {
+              "id": 139,
+              "kind": "node",
+              "points": [
+                [2033.0, 510.0],
+                [2097.0, 510.0]
+              ]
+            },
+            {
+              "id": 154,
+              "kind": "node",
+              "points": [
+                [2033.0, 750.0],
+                [2097.0, 750.0]
+              ]
+            },
+            {
+              "id": 8,
+              "kind": "node",
+              "points": [
+                [2183.0, 510.0],
+                [2247.0, 510.0]
+              ]
+            },
+            {
+              "id": 100,
+              "kind": "node",
+              "points": [
+                [2333.0, 510.0],
+                [2397.0, 510.0]
+              ]
+            },
+            {
+              "id": 114,
+              "kind": "node",
+              "points": [
+                [2333.0, 630.0],
+                [2397.0, 630.0]
+              ]
+            },
+            {
+              "id": 124,
+              "kind": "node",
+              "points": [
+                [2333.0, 750.0],
+                [2397.0, 750.0]
+              ]
+            },
+            {
+              "id": 103,
+              "kind": "node",
+              "points": [
+                [2483.0, 630.0],
+                [2547.0, 630.0]
+              ]
+            },
+            {
+              "id": 179,
+              "kind": "node",
+              "points": [
+                [2483.0, 510.0],
+                [2547.0, 510.0]
+              ]
+            },
+            {
+              "id": 104,
+              "kind": "node",
+              "points": [
+                [2633.0, 510.0],
+                [2697.0, 510.0]
+              ]
+            },
+            {
+              "id": 172,
+              "kind": "node",
+              "points": [
+                [2633.0, 390.0],
+                [2697.0, 390.0]
+              ]
+            },
+            {
+              "id": 160,
+              "kind": "node",
+              "points": [
+                [2933.0, 630.0],
+                [2997.0, 630.0]
+              ]
+            },
+            {
+              "id": 87,
+              "kind": "node",
+              "points": [
+                [3083.0, 630.0],
+                [3147.0, 630.0]
+              ]
+            },
+            {
+              "id": 23,
+              "kind": "node",
+              "points": [
+                [3083.0, 510.0],
+                [3147.0, 510.0]
+              ]
+            },
+            {
+              "id": 46,
+              "kind": "node",
+              "points": [
+                [3083.0, 270.0],
+                [3147.0, 270.0]
+              ]
+            },
+            {
+              "id": 57,
+              "kind": "node",
+              "points": [
+                [2933.0, 150.0],
+                [2997.0, 150.0]
+              ]
+            },
+            {
+              "id": 37,
+              "kind": "node",
+              "points": [
+                [2783.0, 150.0],
+                [2847.0, 150.0]
+              ]
+            },
+            {
+              "id": 72,
+              "kind": "node",
+              "points": [
+                [3083.0, 150.0],
+                [3147.0, 150.0]
+              ]
+            },
+            {
+              "id": 142,
+              "kind": "node",
+              "points": [
+                [2633.0, 150.0],
+                [2697.0, 150.0]
+              ]
+            },
+            {
+              "id": 153,
+              "kind": "node",
+              "points": [
+                [2483.0, 390.0],
+                [2547.0, 390.0]
+              ]
+            },
+            {
+              "id": 11,
+              "kind": "node",
+              "points": [
+                [2633.0, 630.0],
+                [2697.0, 630.0]
+              ]
+            },
+            {
+              "id": 89,
+              "kind": "node",
+              "points": [
+                [2783.0, 390.0],
+                [2847.0, 390.0]
+              ]
+            },
+            {
+              "id": 113,
+              "kind": "node",
+              "points": [
+                [2783.0, 630.0],
+                [2847.0, 630.0]
+              ]
+            },
+            {
+              "id": 125,
+              "kind": "node",
+              "points": [
+                [2933.0, 510.0],
+                [2997.0, 510.0]
+              ]
+            },
+            {
+              "id": 180,
+              "kind": "node",
+              "points": [
+                [2933.0, 390.0],
+                [2997.0, 390.0]
+              ]
+            },
+            {
+              "id": 106,
+              "kind": "node",
+              "points": [
+                [2933.0, 270.0],
+                [2997.0, 270.0]
+              ]
+            },
+            {
+              "id": 171,
+              "kind": "node",
+              "points": [
+                [2783.0, 270.0],
+                [2847.0, 270.0]
+              ]
+            },
+            {
+              "id": 165,
+              "kind": "node",
+              "points": [
+                [2183.0, 630.0],
+                [2247.0, 630.0]
+              ]
+            },
+            {
+              "id": 86,
+              "kind": "node",
+              "points": [
+                [2783.0, 510.0],
+                [2847.0, 510.0]
+              ]
+            },
+            {
+              "id": 19,
+              "kind": "node",
+              "points": [
+                [2633.0, 270.0],
+                [2697.0, 270.0]
+              ]
+            },
+            {
+              "id": 44,
+              "kind": "node",
+              "points": [
+                [2933.0, 750.0],
+                [2997.0, 750.0]
+              ]
+            },
+            {
+              "id": 60,
+              "kind": "node",
+              "points": [
+                [3083.0, 750.0],
+                [3147.0, 750.0]
+              ]
+            },
+            {
+              "id": 35,
+              "kind": "node",
+              "points": [
+                [3083.0, 390.0],
+                [3147.0, 390.0]
+              ]
+            },
+            {
+              "id": 280,
+              "kind": "branch",
+              "points": [
+                [1289.0, 870.0],
+                [1289.0, 918.0],
+                [1378.0, 918.0],
+                [1378.0, 1038.0],
+                [1302.0, 1038.0],
+                [1302.0, 1110.0]
+              ]
+            },
+            {
+              "id": 281,
+              "kind": "branch",
+              "points": [
+                [1306.33, 870.0],
+                [1306.33, 924.0],
+                [1384.0, 924.0],
+                [1384.0, 1044.0],
+                [1315.0, 1044.0],
+                [1315.0, 1110.0]
+              ]
+            },
+            {
+              "id": 209,
+              "kind": "branch",
+              "points": [
+                [1328.0, 1110.0],
+                [1328.0, 1050.0],
+                [1449.4, 1050.0],
+                [1449.4, 990.0]
+              ]
+            },
+            {
+              "id": 210,
+              "kind": "branch",
+              "points": [
+                [1341.0, 1110.0],
+                [1341.0, 1056.0],
+                [1459.8, 1056.0],
+                [1459.8, 990.0]
+              ]
+            },
+            {
+              "id": 240,
+              "kind": "branch",
+              "points": [
+                [1480.6, 990.0],
+                [1480.6, 942.0],
+                [1552.0, 942.0],
+                [1552.0, 822.0],
+                [1589.0, 822.0],
+                [1589.0, 750.0]
+              ]
+            },
+            {
+              "id": 241,
+              "kind": "branch",
+              "points": [
+                [1491.0, 990.0],
+                [1491.0, 948.0],
+                [1589.0, 948.0],
+                [1589.0, 870.0]
+              ]
+            },
+            {
+              "id": 257,
+              "kind": "branch",
+              "points": [
+                [1623.67, 750.0],
+                [1623.67, 792.0],
+                [1672.0, 792.0],
+                [1672.0, 912.0],
+                [1749.4, 912.0],
+                [1749.4, 990.0]
+              ]
+            },
+            {
+              "id": 258,
+              "kind": "branch",
+              "points": [
+                [1641.0, 750.0],
+                [1641.0, 798.0],
+                [1678.0, 798.0],
+                [1678.0, 918.0],
+                [1759.8, 918.0],
+                [1759.8, 990.0]
+              ]
+            },
+            {
+              "id": 220,
+              "kind": "branch",
+              "points": [
+                [1647.0, 990.0],
+                [1733.0, 990.0]
+              ]
+            },
+            {
+              "id": 221,
+              "kind": "branch",
+              "points": [
+                [1647.0, 990.0],
+                [1733.0, 990.0]
+              ]
+            },
+            {
+              "id": 259,
+              "kind": "branch",
+              "points": [
+                [1589.0, 990.0],
+                [1589.0, 936.0],
+                [1473.67, 936.0],
+                [1473.67, 870.0]
+              ]
+            },
+            {
+              "id": 260,
+              "kind": "branch",
+              "points": [
+                [1597.67, 990.0],
+                [1597.67, 942.0],
+                [1491.0, 942.0],
+                [1491.0, 870.0]
+              ]
+            },
+            {
+              "id": 332,
+              "kind": "branch",
+              "points": [
+                [1452.0, 870.0],
+                [1452.0, 750.0]
+              ]
+            },
+            {
+              "id": 333,
+              "kind": "branch",
+              "points": [
+                [1467.17, 870.0],
+                [1467.17, 750.0]
+              ]
+            },
+            {
+              "id": 346,
+              "kind": "branch",
+              "points": [
+                [1439.0, 750.0],
+                [1439.0, 798.0],
+                [1323.67, 798.0],
+                [1323.67, 870.0]
+              ]
+            },
+            {
+              "id": 347,
+              "kind": "branch",
+              "points": [
+                [1452.0, 750.0],
+                [1452.0, 804.0],
+                [1341.0, 804.0],
+                [1341.0, 870.0]
+              ]
+            },
+            {
+              "id": 208,
+              "kind": "branch",
+              "points": [
+                [1289.0, 630.0],
+                [1289.0, 570.0],
+                [891.0, 570.0],
+                [891.0, 630.0]
+              ]
+            },
+            {
+              "id": 190,
+              "kind": "branch",
+              "points": [
+                [865.0, 630.0],
+                [865.0, 510.0]
+              ]
+            },
+            {
+              "id": 296,
+              "kind": "branch",
+              "points": [
+                [891.0, 510.0],
+                [891.0, 582.0],
+                [952.0, 582.0],
+                [952.0, 942.0],
+                [839.0, 942.0],
+                [839.0, 990.0]
+              ]
+            },
+            {
+              "id": 321,
+              "kind": "branch",
+              "points": [
+                [891.0, 990.0],
+                [891.0, 948.0],
+                [1139.0, 948.0],
+                [1139.0, 990.0]
+              ]
+            },
+            {
+              "id": 327,
+              "kind": "branch",
+              "points": [
+                [1197.0, 990.0],
+                [1283.0, 990.0]
+              ]
+            },
+            {
+              "id": 386,
+              "kind": "branch",
+              "points": [
+                [1289.0, 990.0],
+                [1289.0, 918.0],
+                [1041.0, 918.0],
+                [1041.0, 990.0]
+              ]
+            },
+            {
+              "id": 307,
+              "kind": "branch",
+              "points": [
+                [1015.0, 990.0],
+                [1015.0, 870.0]
+              ]
+            },
+            {
+              "id": 242,
+              "kind": "branch",
+              "points": [
+                [989.0, 870.0],
+                [989.0, 750.0]
+              ]
+            },
+            {
+              "id": 374,
+              "kind": "branch",
+              "points": [
+                [1047.0, 750.0],
+                [1133.0, 750.0]
+              ]
+            },
+            {
+              "id": 365,
+              "kind": "branch",
+              "points": [
+                [1197.0, 750.0],
+                [1283.0, 750.0]
+              ]
+            },
+            {
+              "id": 279,
+              "kind": "branch",
+              "points": [
+                [1289.0, 750.0],
+                [1289.0, 708.0],
+                [1191.0, 708.0],
+                [1191.0, 630.0]
+              ]
+            },
+            {
+              "id": 211,
+              "kind": "branch",
+              "points": [
+                [1197.0, 630.0],
+                [1283.0, 630.0]
+              ]
+            },
+            {
+              "id": 189,
+              "kind": "branch",
+              "points": [
+                [839.0, 630.0],
+                [839.0, 678.0],
+                [715.0, 678.0],
+                [715.0, 750.0]
+              ]
+            },
+            {
+              "id": 245,
+              "kind": "branch",
+              "points": [
+                [741.0, 750.0],
+                [741.0, 804.0],
+                [934.0, 804.0],
+                [934.0, 924.0],
+                [989.0, 924.0],
+                [989.0, 990.0]
+              ]
+            },
+            {
+              "id": 320,
+              "kind": "branch",
+              "points": [
+                [865.0, 990.0],
+                [865.0, 930.0],
+                [940.0, 930.0],
+                [940.0, 690.0],
+                [989.0, 690.0],
+                [989.0, 630.0]
+              ]
+            },
+            {
+              "id": 249,
+              "kind": "branch",
+              "points": [
+                [1041.0, 630.0],
+                [1041.0, 696.0],
+                [1139.0, 696.0],
+                [1139.0, 750.0]
+              ]
+            },
+            {
+              "id": 244,
+              "kind": "branch",
+              "points": [
+                [689.0, 750.0],
+                [689.0, 630.0]
+              ]
+            },
+            {
+              "id": 217,
+              "kind": "branch",
+              "points": [
+                [741.0, 630.0],
+                [741.0, 708.0],
+                [839.0, 708.0],
+                [839.0, 750.0]
+              ]
+            },
+            {
+              "id": 262,
+              "kind": "branch",
+              "points": [
+                [865.0, 750.0],
+                [865.0, 870.0]
+              ]
+            },
+            {
+              "id": 334,
+              "kind": "branch",
+              "points": [
+                [891.0, 870.0],
+                [891.0, 798.0],
+                [1139.0, 798.0],
+                [1139.0, 870.0]
+              ]
+            },
+            {
+              "id": 349,
+              "kind": "branch",
+              "points": [
+                [1191.0, 870.0],
+                [1191.0, 804.0],
+                [1341.0, 804.0],
+                [1341.0, 750.0]
+              ]
+            },
+            {
+              "id": 295,
+              "kind": "branch",
+              "points": [
+                [689.0, 510.0],
+                [689.0, 570.0],
+                [591.0, 570.0],
+                [591.0, 630.0]
+              ]
+            },
+            {
+              "id": 200,
+              "kind": "branch",
+              "points": [
+                [539.0, 630.0],
+                [539.0, 576.0],
+                [496.0, 576.0],
+                [496.0, 456.0],
+                [423.67, 456.0],
+                [423.67, 390.0]
+              ]
+            },
+            {
+              "id": 293,
+              "kind": "branch",
+              "points": [
+                [441.0, 390.0],
+                [441.0, 342.0],
+                [689.0, 342.0],
+                [689.0, 390.0]
+              ]
+            },
+            {
+              "id": 316,
+              "kind": "branch",
+              "points": [
+                [706.33, 390.0],
+                [706.33, 348.0],
+                [658.0, 348.0],
+                [658.0, 228.0],
+                [556.33, 228.0],
+                [556.33, 150.0]
+              ]
+            },
+            {
+              "id": 326,
+              "kind": "branch",
+              "points": [
+                [597.0, 150.0],
+                [683.0, 150.0]
+              ]
+            },
+            {
+              "id": 387,
+              "kind": "branch",
+              "points": [
+                [689.0, 150.0],
+                [689.0, 78.0],
+                [291.0, 78.0],
+                [291.0, 150.0]
+              ]
+            },
+            {
+              "id": 306,
+              "kind": "branch",
+              "points": [
+                [256.33, 150.0],
+                [256.33, 204.0],
+                [184.0, 204.0],
+                [184.0, 324.0],
+                [106.33, 324.0],
+                [106.33, 390.0]
+              ]
+            },
+            {
+              "id": 377,
+              "kind": "branch",
+              "points": [
+                [141.0, 390.0],
+                [141.0, 450.0],
+                [239.0, 450.0],
+                [239.0, 510.0]
+              ]
+            },
+            {
+              "id": 363,
+              "kind": "branch",
+              "points": [
+                [291.0, 510.0],
+                [291.0, 576.0],
+                [89.0, 576.0],
+                [89.0, 630.0]
+              ]
+            },
+            {
+              "id": 282,
+              "kind": "branch",
+              "points": [
+                [147.0, 630.0],
+                [233.0, 630.0]
+              ]
+            },
+            {
+              "id": 216,
+              "kind": "branch",
+              "points": [
+                [278.0, 630.0],
+                [278.0, 750.0]
+              ]
+            },
+            {
+              "id": 199,
+              "kind": "branch",
+              "points": [
+                [556.33, 630.0],
+                [556.33, 552.0],
+                [415.0, 552.0],
+                [415.0, 510.0]
+              ]
+            },
+            {
+              "id": 292,
+              "kind": "branch",
+              "points": [
+                [402.0, 390.0],
+                [402.0, 270.0]
+              ]
+            },
+            {
+              "id": 314,
+              "kind": "branch",
+              "points": [
+                [728.0, 390.0],
+                [728.0, 270.0]
+              ]
+            },
+            {
+              "id": 324,
+              "kind": "branch",
+              "points": [
+                [573.67, 150.0],
+                [573.67, 90.0],
+                [865.0, 90.0],
+                [865.0, 150.0]
+              ]
+            },
+            {
+              "id": 388,
+              "kind": "branch",
+              "points": [
+                [706.33, 150.0],
+                [706.33, 96.0],
+                [415.0, 96.0],
+                [415.0, 150.0]
+              ]
+            },
+            {
+              "id": 304,
+              "kind": "branch",
+              "points": [
+                [269.33, 150.0],
+                [269.33, 270.0]
+              ]
+            },
+            {
+              "id": 376,
+              "kind": "branch",
+              "points": [
+                [102.0, 390.0],
+                [102.0, 270.0]
+              ]
+            },
+            {
+              "id": 364,
+              "kind": "branch",
+              "points": [
+                [147.0, 510.0],
+                [233.0, 510.0]
+              ]
+            },
+            {
+              "id": 201,
+              "kind": "branch",
+              "points": [
+                [447.0, 630.0],
+                [533.0, 630.0]
+              ]
+            },
+            {
+              "id": 294,
+              "kind": "branch",
+              "points": [
+                [406.33, 390.0],
+                [406.33, 444.0],
+                [565.0, 444.0],
+                [565.0, 510.0]
+              ]
+            },
+            {
+              "id": 315,
+              "kind": "branch",
+              "points": [
+                [597.0, 390.0],
+                [683.0, 390.0]
+              ]
+            },
+            {
+              "id": 325,
+              "kind": "branch",
+              "points": [
+                [591.0, 150.0],
+                [591.0, 216.0],
+                [865.0, 216.0],
+                [865.0, 270.0]
+              ]
+            },
+            {
+              "id": 389,
+              "kind": "branch",
+              "points": [
+                [741.0, 150.0],
+                [741.0, 222.0],
+                [565.0, 222.0],
+                [565.0, 270.0]
+              ]
+            },
+            {
+              "id": 305,
+              "kind": "branch",
+              "points": [
+                [147.0, 150.0],
+                [233.0, 150.0]
+              ]
+            },
+            {
+              "id": 375,
+              "kind": "branch",
+              "points": [
+                [147.0, 390.0],
+                [233.0, 390.0]
+              ]
+            },
+            {
+              "id": 400,
+              "kind": "branch",
+              "points": [
+                [839.0, 510.0],
+                [839.0, 438.0],
+                [741.0, 438.0],
+                [741.0, 510.0]
+              ]
+            },
+            {
+              "id": 400,
+              "kind": "branch",
+              "points": [
+                [839.0, 474.0]
+              ]
+            },
+            {
+              "id": 394,
+              "kind": "branch",
+              "points": [
+                [1289.0, 1110.0],
+                [1289.0, 1044.0],
+                [1384.0, 1044.0],
+                [1384.0, 684.0],
+                [1341.0, 684.0],
+                [1341.0, 630.0]
+              ]
+            },
+            {
+              "id": 394,
+              "kind": "branch",
+              "points": [
+                [1289.0, 1077.0]
+              ]
+            },
+            {
+              "id": 398,
+              "kind": "branch",
+              "points": [
+                [1439.0, 990.0],
+                [1439.0, 930.0],
+                [1041.0, 930.0],
+                [1041.0, 870.0]
+              ]
+            },
+            {
+              "id": 398,
+              "kind": "branch",
+              "points": [
+                [1439.0, 960.0]
+              ]
+            },
+            {
+              "id": 231,
+              "kind": "branch",
+              "points": [
+                [1439.0, 1110.0],
+                [1439.0, 1176.0],
+                [1246.0, 1176.0],
+                [1246.0, 1296.0],
+                [1191.0, 1296.0],
+                [1191.0, 1350.0]
+              ]
+            },
+            {
+              "id": 246,
+              "kind": "branch",
+              "points": [
+                [1165.0, 1350.0],
+                [1165.0, 1422.0],
+                [1315.0, 1422.0],
+                [1315.0, 1470.0]
+              ]
+            },
+            {
+              "id": 219,
+              "kind": "branch",
+              "points": [
+                [1341.0, 1470.0],
+                [1341.0, 1428.0],
+                [1589.0, 1428.0],
+                [1589.0, 1350.0]
+              ]
+            },
+            {
+              "id": 266,
+              "kind": "branch",
+              "points": [
+                [1497.0, 1350.0],
+                [1583.0, 1350.0]
+              ]
+            },
+            {
+              "id": 335,
+              "kind": "branch",
+              "points": [
+                [1347.0, 1350.0],
+                [1433.0, 1350.0]
+              ]
+            },
+            {
+              "id": 357,
+              "kind": "branch",
+              "points": [
+                [1341.0, 1350.0],
+                [1341.0, 1404.0],
+                [1465.0, 1404.0],
+                [1465.0, 1470.0]
+              ]
+            },
+            {
+              "id": 195,
+              "kind": "branch",
+              "points": [
+                [1491.0, 1470.0],
+                [1491.0, 1410.0],
+                [1540.0, 1410.0],
+                [1540.0, 1290.0],
+                [1465.0, 1290.0],
+                [1465.0, 1230.0]
+              ]
+            },
+            {
+              "id": 222,
+              "kind": "branch",
+              "points": [
+                [1347.0, 1230.0],
+                [1433.0, 1230.0]
+              ]
+            },
+            {
+              "id": 286,
+              "kind": "branch",
+              "points": [
+                [1341.0, 1230.0],
+                [1341.0, 1182.0],
+                [1739.0, 1182.0],
+                [1739.0, 1230.0]
+              ]
+            },
+            {
+              "id": 317,
+              "kind": "branch",
+              "points": [
+                [1647.0, 1230.0],
+                [1733.0, 1230.0]
+              ]
+            },
+            {
+              "id": 391,
+              "kind": "branch",
+              "points": [
+                [1615.0, 1230.0],
+                [1615.0, 1110.0]
+              ]
+            },
+            {
+              "id": 308,
+              "kind": "branch",
+              "points": [
+                [1497.0, 1110.0],
+                [1583.0, 1110.0]
+              ]
+            },
+            {
+              "id": 247,
+              "kind": "branch",
+              "points": [
+                [1152.0, 1350.0],
+                [1152.0, 1470.0]
+              ]
+            },
+            {
+              "id": 378,
+              "kind": "branch",
+              "points": [
+                [1191.0, 1470.0],
+                [1191.0, 1410.0],
+                [1439.0, 1410.0],
+                [1439.0, 1470.0]
+              ]
+            },
+            {
+              "id": 267,
+              "kind": "branch",
+              "points": [
+                [1647.0, 1350.0],
+                [1733.0, 1350.0]
+              ]
+            },
+            {
+              "id": 366,
+              "kind": "branch",
+              "points": [
+                [1791.0, 1350.0],
+                [1791.0, 1230.0]
+              ]
+            },
+            {
+              "id": 379,
+              "kind": "branch",
+              "points": [
+                [1139.0, 1470.0],
+                [1139.0, 1428.0],
+                [1258.0, 1428.0],
+                [1258.0, 1308.0],
+                [1191.0, 1308.0],
+                [1191.0, 1230.0]
+              ]
+            },
+            {
+              "id": 277,
+              "kind": "branch",
+              "points": [
+                [1139.0, 1230.0],
+                [1139.0, 1152.0],
+                [1041.0, 1152.0],
+                [1041.0, 1110.0]
+              ]
+            },
+            {
+              "id": 202,
+              "kind": "branch",
+              "points": [
+                [1047.0, 1110.0],
+                [1133.0, 1110.0]
+              ]
+            },
+            {
+              "id": 232,
+              "kind": "branch",
+              "points": [
+                [1191.0, 1110.0],
+                [1191.0, 1044.0],
+                [1739.0, 1044.0],
+                [1739.0, 1110.0]
+              ]
+            },
+            {
+              "id": 248,
+              "kind": "branch",
+              "points": [
+                [1791.0, 1110.0],
+                [1791.0, 1170.0],
+                [1615.0, 1170.0],
+                [1615.0, 1230.0]
+              ]
+            },
+            {
+              "id": 218,
+              "kind": "branch",
+              "points": [
+                [1006.33, 1470.0],
+                [1006.33, 1350.0]
+              ]
+            },
+            {
+              "id": 224,
+              "kind": "branch",
+              "points": [
+                [1041.0, 1350.0],
+                [1041.0, 1422.0],
+                [1102.0, 1422.0],
+                [1102.0, 1542.0],
+                [1006.33, 1542.0],
+                [1006.33, 1590.0]
+              ]
+            },
+            {
+              "id": 265,
+              "kind": "branch",
+              "points": [
+                [989.0, 1590.0],
+                [989.0, 1548.0],
+                [808.0, 1548.0],
+                [808.0, 1428.0],
+                [741.0, 1428.0],
+                [741.0, 1350.0]
+              ]
+            },
+            {
+              "id": 344,
+              "kind": "branch",
+              "points": [
+                [723.67, 1350.0],
+                [723.67, 1392.0],
+                [772.0, 1392.0],
+                [772.0, 1512.0],
+                [839.0, 1512.0],
+                [839.0, 1590.0]
+              ]
+            },
+            {
+              "id": 354,
+              "kind": "branch",
+              "points": [
+                [747.0, 1590.0],
+                [833.0, 1590.0]
+              ]
+            },
+            {
+              "id": 192,
+              "kind": "branch",
+              "points": [
+                [689.0, 1590.0],
+                [689.0, 1524.0],
+                [441.0, 1524.0],
+                [441.0, 1470.0]
+              ]
+            },
+            {
+              "id": 288,
+              "kind": "branch",
+              "points": [
+                [406.33, 1470.0],
+                [406.33, 1530.0],
+                [490.0, 1530.0],
+                [490.0, 1650.0],
+                [406.33, 1650.0],
+                [406.33, 1710.0]
+              ]
+            },
+            {
+              "id": 313,
+              "kind": "branch",
+              "points": [
+                [389.0, 1710.0],
+                [389.0, 1656.0],
+                [141.0, 1656.0],
+                [141.0, 1710.0]
+              ]
+            },
+            {
+              "id": 329,
+              "kind": "branch",
+              "points": [
+                [89.0, 1710.0],
+                [89.0, 1590.0]
+              ]
+            },
+            {
+              "id": 390,
+              "kind": "branch",
+              "points": [
+                [141.0, 1590.0],
+                [141.0, 1668.0],
+                [239.0, 1668.0],
+                [239.0, 1710.0]
+              ]
+            },
+            {
+              "id": 309,
+              "kind": "branch",
+              "points": [
+                [291.0, 1710.0],
+                [291.0, 1632.0],
+                [322.0, 1632.0],
+                [322.0, 1512.0],
+                [265.0, 1512.0],
+                [265.0, 1470.0]
+              ]
+            },
+            {
+              "id": 226,
+              "kind": "branch",
+              "points": [
+                [897.0, 1350.0],
+                [983.0, 1350.0]
+              ]
+            },
+            {
+              "id": 264,
+              "kind": "branch",
+              "points": [
+                [1047.0, 1590.0],
+                [1133.0, 1590.0]
+              ]
+            },
+            {
+              "id": 342,
+              "kind": "branch",
+              "points": [
+                [597.0, 1350.0],
+                [683.0, 1350.0]
+              ]
+            },
+            {
+              "id": 355,
+              "kind": "branch",
+              "points": [
+                [869.33, 1590.0],
+                [869.33, 1470.0]
+              ]
+            },
+            {
+              "id": 191,
+              "kind": "branch",
+              "points": [
+                [597.0, 1590.0],
+                [683.0, 1590.0]
+              ]
+            },
+            {
+              "id": 287,
+              "kind": "branch",
+              "points": [
+                [447.0, 1470.0],
+                [533.0, 1470.0]
+              ]
+            },
+            {
+              "id": 311,
+              "kind": "branch",
+              "points": [
+                [419.33, 1710.0],
+                [419.33, 1590.0]
+              ]
+            },
+            {
+              "id": 328,
+              "kind": "branch",
+              "points": [
+                [115.0, 1710.0],
+                [115.0, 1638.0],
+                [265.0, 1638.0],
+                [265.0, 1590.0]
+              ]
+            },
+            {
+              "id": 225,
+              "kind": "branch",
+              "points": [
+                [1010.67, 1350.0],
+                [1010.67, 1230.0]
+              ]
+            },
+            {
+              "id": 263,
+              "kind": "branch",
+              "points": [
+                [1019.33, 1590.0],
+                [1019.33, 1710.0]
+              ]
+            },
+            {
+              "id": 343,
+              "kind": "branch",
+              "points": [
+                [710.67, 1350.0],
+                [710.67, 1470.0]
+              ]
+            },
+            {
+              "id": 356,
+              "kind": "branch",
+              "points": [
+                [878.0, 1590.0],
+                [878.0, 1710.0]
+              ]
+            },
+            {
+              "id": 193,
+              "kind": "branch",
+              "points": [
+                [719.33, 1590.0],
+                [719.33, 1710.0]
+              ]
+            },
+            {
+              "id": 289,
+              "kind": "branch",
+              "points": [
+                [402.0, 1470.0],
+                [402.0, 1350.0]
+              ]
+            },
+            {
+              "id": 312,
+              "kind": "branch",
+              "points": [
+                [447.0, 1710.0],
+                [533.0, 1710.0]
+              ]
+            },
+            {
+              "id": 395,
+              "kind": "branch",
+              "points": [
+                [1289.0, 1470.0],
+                [1289.0, 1404.0],
+                [1041.0, 1404.0],
+                [1041.0, 1470.0]
+              ]
+            },
+            {
+              "id": 395,
+              "kind": "branch",
+              "points": [
+                [1289.0, 1437.0]
+              ]
+            },
+            {
+              "id": 397,
+              "kind": "branch",
+              "points": [
+                [1467.6, 990.0],
+                [1467.6, 1110.0]
+              ]
+            },
+            {
+              "id": 397,
+              "kind": "branch",
+              "points": [
+                [1467.6, 1050.0]
+              ]
+            },
+            {
+              "id": 396,
+              "kind": "branch",
+              "points": [
+                [1739.0, 990.0],
+                [1739.0, 1056.0],
+                [1546.0, 1056.0],
+                [1546.0, 1176.0],
+                [1491.0, 1176.0],
+                [1491.0, 1230.0]
+              ]
+            },
+            {
+              "id": 396,
+              "kind": "branch",
+              "points": [
+                [1739.0, 1023.0]
+              ]
+            },
+            {
+              "id": 370,
+              "kind": "branch",
+              "points": [
+                [1941.0, 870.0],
+                [1941.0, 942.0],
+                [2002.0, 942.0],
+                [2002.0, 1182.0],
+                [2039.0, 1182.0],
+                [2039.0, 1230.0]
+              ]
+            },
+            {
+              "id": 274,
+              "kind": "branch",
+              "points": [
+                [2097.0, 1230.0],
+                [2183.0, 1230.0]
+              ]
+            },
+            {
+              "id": 204,
+              "kind": "branch",
+              "points": [
+                [2228.0, 1230.0],
+                [2228.0, 1110.0]
+              ]
+            },
+            {
+              "id": 236,
+              "kind": "branch",
+              "points": [
+                [2189.0, 1110.0],
+                [2189.0, 1038.0],
+                [2091.0, 1038.0],
+                [2091.0, 990.0]
+              ]
+            },
+            {
+              "id": 250,
+              "kind": "branch",
+              "points": [
+                [2065.0, 990.0],
+                [2065.0, 870.0]
+              ]
+            },
+            {
+              "id": 273,
+              "kind": "branch",
+              "points": [
+                [2039.0, 870.0],
+                [2039.0, 930.0],
+                [1990.0, 930.0],
+                [1990.0, 1050.0],
+                [1941.0, 1050.0],
+                [1941.0, 1110.0]
+              ]
+            },
+            {
+              "id": 341,
+              "kind": "branch",
+              "points": [
+                [1902.0, 1110.0],
+                [1902.0, 990.0]
+              ]
+            },
+            {
+              "id": 261,
+              "kind": "branch",
+              "points": [
+                [1941.0, 990.0],
+                [1941.0, 942.0],
+                [2189.0, 942.0],
+                [2189.0, 990.0]
+              ]
+            },
+            {
+              "id": 348,
+              "kind": "branch",
+              "points": [
+                [2247.0, 990.0],
+                [2333.0, 990.0]
+              ]
+            },
+            {
+              "id": 194,
+              "kind": "branch",
+              "points": [
+                [2378.0, 990.0],
+                [2378.0, 870.0]
+              ]
+            },
+            {
+              "id": 291,
+              "kind": "branch",
+              "points": [
+                [2339.0, 870.0],
+                [2339.0, 798.0],
+                [1791.0, 798.0],
+                [1791.0, 870.0]
+              ]
+            },
+            {
+              "id": 318,
+              "kind": "branch",
+              "points": [
+                [1797.0, 870.0],
+                [1883.0, 870.0]
+              ]
+            },
+            {
+              "id": 275,
+              "kind": "branch",
+              "points": [
+                [1947.0, 1230.0],
+                [2033.0, 1230.0]
+              ]
+            },
+            {
+              "id": 331,
+              "kind": "branch",
+              "points": [
+                [1902.0, 1230.0],
+                [1902.0, 1110.0]
+              ]
+            },
+            {
+              "id": 237,
+              "kind": "branch",
+              "points": [
+                [2097.0, 1110.0],
+                [2183.0, 1110.0]
+              ]
+            },
+            {
+              "id": 392,
+              "kind": "branch",
+              "points": [
+                [2091.0, 1110.0],
+                [2091.0, 1068.0],
+                [2339.0, 1068.0],
+                [2339.0, 990.0]
+              ]
+            },
+            {
+              "id": 330,
+              "kind": "branch",
+              "points": [
+                [1941.0, 1230.0],
+                [1941.0, 1272.0],
+                [2039.0, 1272.0],
+                [2039.0, 1350.0]
+              ]
+            },
+            {
+              "id": 303,
+              "kind": "branch",
+              "points": [
+                [2097.0, 1350.0],
+                [2183.0, 1350.0]
+              ]
+            },
+            {
+              "id": 367,
+              "kind": "branch",
+              "points": [
+                [2241.0, 1350.0],
+                [2241.0, 1284.0],
+                [2284.0, 1284.0],
+                [2284.0, 924.0],
+                [2189.0, 924.0],
+                [2189.0, 870.0]
+              ]
+            },
+            {
+              "id": 358,
+              "kind": "branch",
+              "points": [
+                [2241.0, 870.0],
+                [2241.0, 810.0],
+                [2489.0, 810.0],
+                [2489.0, 870.0]
+              ]
+            },
+            {
+              "id": 276,
+              "kind": "branch",
+              "points": [
+                [2397.0, 870.0],
+                [2483.0, 870.0]
+              ]
+            },
+            {
+              "id": 203,
+              "kind": "branch",
+              "points": [
+                [2532.33, 1230.0],
+                [2532.33, 1110.0]
+              ]
+            },
+            {
+              "id": 206,
+              "kind": "branch",
+              "points": [
+                [2489.0, 1110.0],
+                [2489.0, 1188.0],
+                [2458.0, 1188.0],
+                [2458.0, 1308.0],
+                [2391.0, 1308.0],
+                [2391.0, 1350.0]
+              ]
+            },
+            {
+              "id": 233,
+              "kind": "branch",
+              "points": [
+                [2365.0, 1350.0],
+                [2365.0, 1470.0]
+              ]
+            },
+            {
+              "id": 254,
+              "kind": "branch",
+              "points": [
+                [2397.0, 1470.0],
+                [2483.0, 1470.0]
+              ]
+            },
+            {
+              "id": 228,
+              "kind": "branch",
+              "points": [
+                [2523.67, 1470.0],
+                [2523.67, 1404.0],
+                [2639.0, 1404.0],
+                [2639.0, 1350.0]
+              ]
+            },
+            {
+              "id": 271,
+              "kind": "branch",
+              "points": [
+                [2673.67, 1350.0],
+                [2673.67, 1410.0],
+                [2740.0, 1410.0],
+                [2740.0, 1650.0],
+                [2656.33, 1650.0],
+                [2656.33, 1710.0]
+              ]
+            },
+            {
+              "id": 338,
+              "kind": "branch",
+              "points": [
+                [2673.67, 1710.0],
+                [2673.67, 1590.0]
+              ]
+            },
+            {
+              "id": 350,
+              "kind": "branch",
+              "points": [
+                [2691.0, 1590.0],
+                [2691.0, 1542.0],
+                [2939.0, 1542.0],
+                [2939.0, 1470.0]
+              ]
+            },
+            {
+              "id": 197,
+              "kind": "branch",
+              "points": [
+                [2991.0, 1470.0],
+                [2991.0, 1590.0]
+              ]
+            },
+            {
+              "id": 290,
+              "kind": "branch",
+              "points": [
+                [2847.0, 1590.0],
+                [2933.0, 1590.0]
+              ]
+            },
+            {
+              "id": 319,
+              "kind": "branch",
+              "points": [
+                [2802.0, 1590.0],
+                [2802.0, 1470.0]
+              ]
+            },
+            {
+              "id": 207,
+              "kind": "branch",
+              "points": [
+                [2510.67, 1110.0],
+                [2510.67, 990.0]
+              ]
+            },
+            {
+              "id": 235,
+              "kind": "branch",
+              "points": [
+                [2339.0, 1350.0],
+                [2339.0, 1290.0],
+                [2440.0, 1290.0],
+                [2440.0, 1170.0],
+                [2365.0, 1170.0],
+                [2365.0, 1110.0]
+              ]
+            },
+            {
+              "id": 256,
+              "kind": "branch",
+              "points": [
+                [2369.33, 1470.0],
+                [2369.33, 1590.0]
+              ]
+            },
+            {
+              "id": 230,
+              "kind": "branch",
+              "points": [
+                [2541.0, 1470.0],
+                [2541.0, 1422.0],
+                [2752.0, 1422.0],
+                [2752.0, 1302.0],
+                [2815.0, 1302.0],
+                [2815.0, 1230.0]
+              ]
+            },
+            {
+              "id": 270,
+              "kind": "branch",
+              "points": [
+                [2660.67, 1350.0],
+                [2660.67, 1230.0]
+              ]
+            },
+            {
+              "id": 336,
+              "kind": "branch",
+              "points": [
+                [2547.0, 1710.0],
+                [2633.0, 1710.0]
+              ]
+            },
+            {
+              "id": 351,
+              "kind": "branch",
+              "points": [
+                [2660.67, 1590.0],
+                [2660.67, 1470.0]
+              ]
+            },
+            {
+              "id": 196,
+              "kind": "branch",
+              "points": [
+                [2965.0, 1470.0],
+                [2965.0, 1350.0]
+              ]
+            },
+            {
+              "id": 205,
+              "kind": "branch",
+              "points": [
+                [2547.0, 1110.0],
+                [2633.0, 1110.0]
+              ]
+            },
+            {
+              "id": 234,
+              "kind": "branch",
+              "points": [
+                [2360.67, 1350.0],
+                [2360.67, 1230.0]
+              ]
+            },
+            {
+              "id": 255,
+              "kind": "branch",
+              "points": [
+                [2247.0, 1470.0],
+                [2333.0, 1470.0]
+              ]
+            },
+            {
+              "id": 229,
+              "kind": "branch",
+              "points": [
+                [2510.67, 1470.0],
+                [2510.67, 1350.0]
+              ]
+            },
+            {
+              "id": 269,
+              "kind": "branch",
+              "points": [
+                [2697.0, 1350.0],
+                [2783.0, 1350.0]
+              ]
+            },
+            {
+              "id": 337,
+              "kind": "branch",
+              "points": [
+                [2697.0, 1710.0],
+                [2783.0, 1710.0]
+              ]
+            },
+            {
+              "id": 352,
+              "kind": "branch",
+              "points": [
+                [2547.0, 1590.0],
+                [2633.0, 1590.0]
+              ]
+            },
+            {
+              "id": 393,
+              "kind": "branch",
+              "points": [
+                [2241.0, 1230.0],
+                [2241.0, 1170.0],
+                [2489.0, 1170.0],
+                [2489.0, 1230.0]
+              ]
+            },
+            {
+              "id": 393,
+              "kind": "branch",
+              "points": [
+                [2241.0, 1200.0]
+              ]
+            },
+            {
+              "id": 405,
+              "kind": "branch",
+              "points": [
+                [1791.0, 990.0],
+                [1791.0, 936.0],
+                [1915.0, 936.0],
+                [1915.0, 870.0]
+              ]
+            },
+            {
+              "id": 405,
+              "kind": "branch",
+              "points": [
+                [1791.0, 963.0]
+              ]
+            },
+            {
+              "id": 399,
+              "kind": "branch",
+              "points": [
+                [1641.0, 990.0],
+                [1641.0, 942.0],
+                [1889.0, 942.0],
+                [1889.0, 990.0]
+              ]
+            },
+            {
+              "id": 399,
+              "kind": "branch",
+              "points": [
+                [1641.0, 966.0]
+              ]
+            },
+            {
+              "id": 323,
+              "kind": "branch",
+              "points": [
+                [1791.0, 750.0],
+                [1791.0, 708.0],
+                [2189.0, 708.0],
+                [2189.0, 750.0]
+              ]
+            },
+            {
+              "id": 380,
+              "kind": "branch",
+              "points": [
+                [2241.0, 750.0],
+                [2241.0, 672.0],
+                [2515.0, 672.0],
+                [2515.0, 750.0]
+              ]
+            },
+            {
+              "id": 298,
+              "kind": "branch",
+              "points": [
+                [2489.0, 750.0],
+                [2489.0, 678.0],
+                [2091.0, 678.0],
+                [2091.0, 630.0]
+              ]
+            },
+            {
+              "id": 369,
+              "kind": "branch",
+              "points": [
+                [2039.0, 630.0],
+                [2039.0, 564.0],
+                [2134.0, 564.0],
+                [2134.0, 444.0],
+                [2091.0, 444.0],
+                [2091.0, 390.0]
+              ]
+            },
+            {
+              "id": 362,
+              "kind": "branch",
+              "points": [
+                [1947.0, 390.0],
+                [2033.0, 390.0]
+              ]
+            },
+            {
+              "id": 278,
+              "kind": "branch",
+              "points": [
+                [1889.0, 390.0],
+                [1889.0, 456.0],
+                [1765.0, 456.0],
+                [1765.0, 510.0]
+              ]
+            },
+            {
+              "id": 215,
+              "kind": "branch",
+              "points": [
+                [1739.0, 510.0],
+                [1739.0, 582.0],
+                [1615.0, 582.0],
+                [1615.0, 630.0]
+              ]
+            },
+            {
+              "id": 345,
+              "kind": "branch",
+              "points": [
+                [1647.0, 630.0],
+                [1733.0, 630.0]
+              ]
+            },
+            {
+              "id": 243,
+              "kind": "branch",
+              "points": [
+                [1797.0, 630.0],
+                [1883.0, 630.0]
+              ]
+            },
+            {
+              "id": 253,
+              "kind": "branch",
+              "points": [
+                [1915.0, 630.0],
+                [1915.0, 750.0]
+              ]
+            },
+            {
+              "id": 223,
+              "kind": "branch",
+              "points": [
+                [1889.0, 750.0],
+                [1889.0, 684.0],
+                [1984.0, 684.0],
+                [1984.0, 564.0],
+                [1941.0, 564.0],
+                [1941.0, 510.0]
+              ]
+            },
+            {
+              "id": 272,
+              "kind": "branch",
+              "points": [
+                [1889.0, 510.0],
+                [1889.0, 570.0],
+                [1840.0, 570.0],
+                [1840.0, 690.0],
+                [1765.0, 690.0],
+                [1765.0, 750.0]
+              ]
+            },
+            {
+              "id": 381,
+              "kind": "branch",
+              "points": [
+                [2206.33, 750.0],
+                [2206.33, 696.0],
+                [2146.0, 696.0],
+                [2146.0, 576.0],
+                [2091.0, 576.0],
+                [2091.0, 510.0]
+              ]
+            },
+            {
+              "id": 340,
+              "kind": "branch",
+              "points": [
+                [2039.0, 510.0],
+                [2039.0, 462.0],
+                [1791.0, 462.0],
+                [1791.0, 510.0]
+              ]
+            },
+            {
+              "id": 368,
+              "kind": "branch",
+              "points": [
+                [2065.0, 630.0],
+                [2065.0, 750.0]
+              ]
+            },
+            {
+              "id": 353,
+              "kind": "branch",
+              "points": [
+                [2039.0, 750.0],
+                [2039.0, 672.0],
+                [1941.0, 672.0],
+                [1941.0, 630.0]
+              ]
+            },
+            {
+              "id": 339,
+              "kind": "branch",
+              "points": [
+                [2097.0, 510.0],
+                [2183.0, 510.0]
+              ]
+            },
+            {
+              "id": 198,
+              "kind": "branch",
+              "points": [
+                [2247.0, 510.0],
+                [2333.0, 510.0]
+              ]
+            },
+            {
+              "id": 297,
+              "kind": "branch",
+              "points": [
+                [2365.0, 510.0],
+                [2365.0, 630.0]
+              ]
+            },
+            {
+              "id": 310,
+              "kind": "branch",
+              "points": [
+                [2391.0, 630.0],
+                [2391.0, 750.0]
+              ]
+            },
+            {
+              "id": 322,
+              "kind": "branch",
+              "points": [
+                [2339.0, 750.0],
+                [2339.0, 702.0],
+                [1941.0, 702.0],
+                [1941.0, 750.0]
+              ]
+            },
+            {
+              "id": 299,
+              "kind": "branch",
+              "points": [
+                [2506.33, 630.0],
+                [2506.33, 510.0]
+              ]
+            },
+            {
+              "id": 383,
+              "kind": "branch",
+              "points": [
+                [2547.0, 510.0],
+                [2633.0, 510.0]
+              ]
+            },
+            {
+              "id": 302,
+              "kind": "branch",
+              "points": [
+                [2656.33, 510.0],
+                [2656.33, 390.0]
+              ]
+            },
+            {
+              "id": 373,
+              "kind": "branch",
+              "points": [
+                [2691.0, 390.0],
+                [2691.0, 444.0],
+                [2884.0, 444.0],
+                [2884.0, 564.0],
+                [2939.0, 564.0],
+                [2939.0, 630.0]
+              ]
+            },
+            {
+              "id": 360,
+              "kind": "branch",
+              "points": [
+                [2997.0, 630.0],
+                [3083.0, 630.0]
+              ]
+            },
+            {
+              "id": 283,
+              "kind": "branch",
+              "points": [
+                [3132.33, 630.0],
+                [3132.33, 510.0]
+              ]
+            },
+            {
+              "id": 213,
+              "kind": "branch",
+              "points": [
+                [3106.33, 510.0],
+                [3106.33, 462.0],
+                [3202.0, 462.0],
+                [3202.0, 342.0],
+                [3141.0, 342.0],
+                [3141.0, 270.0]
+              ]
+            },
+            {
+              "id": 238,
+              "kind": "branch",
+              "points": [
+                [3089.0, 270.0],
+                [3089.0, 228.0],
+                [2991.0, 228.0],
+                [2991.0, 150.0]
+              ]
+            },
+            {
+              "id": 251,
+              "kind": "branch",
+              "points": [
+                [2847.0, 150.0],
+                [2933.0, 150.0]
+              ]
+            },
+            {
+              "id": 227,
+              "kind": "branch",
+              "points": [
+                [2841.0, 150.0],
+                [2841.0, 78.0],
+                [3141.0, 78.0],
+                [3141.0, 150.0]
+              ]
+            },
+            {
+              "id": 268,
+              "kind": "branch",
+              "points": [
+                [3089.0, 150.0],
+                [3089.0, 84.0],
+                [2665.0, 84.0],
+                [2665.0, 150.0]
+              ]
+            },
+            {
+              "id": 384,
+              "kind": "branch",
+              "points": [
+                [2510.67, 510.0],
+                [2510.67, 390.0]
+              ]
+            },
+            {
+              "id": 300,
+              "kind": "branch",
+              "points": [
+                [2669.33, 510.0],
+                [2669.33, 630.0]
+              ]
+            },
+            {
+              "id": 372,
+              "kind": "branch",
+              "points": [
+                [2697.0, 390.0],
+                [2783.0, 390.0]
+              ]
+            },
+            {
+              "id": 361,
+              "kind": "branch",
+              "points": [
+                [2847.0, 630.0],
+                [2933.0, 630.0]
+              ]
+            },
+            {
+              "id": 285,
+              "kind": "branch",
+              "points": [
+                [3089.0, 630.0],
+                [3089.0, 552.0],
+                [2965.0, 552.0],
+                [2965.0, 510.0]
+              ]
+            },
+            {
+              "id": 214,
+              "kind": "branch",
+              "points": [
+                [3089.0, 510.0],
+                [3089.0, 438.0],
+                [2965.0, 438.0],
+                [2965.0, 390.0]
+              ]
+            },
+            {
+              "id": 239,
+              "kind": "branch",
+              "points": [
+                [2997.0, 270.0],
+                [3083.0, 270.0]
+              ]
+            },
+            {
+              "id": 252,
+              "kind": "branch",
+              "points": [
+                [2965.0, 150.0],
+                [2965.0, 210.0],
+                [2815.0, 210.0],
+                [2815.0, 270.0]
+              ]
+            },
+            {
+              "id": 385,
+              "kind": "branch",
+              "points": [
+                [2489.0, 510.0],
+                [2489.0, 576.0],
+                [2215.0, 576.0],
+                [2215.0, 630.0]
+              ]
+            },
+            {
+              "id": 301,
+              "kind": "branch",
+              "points": [
+                [2697.0, 510.0],
+                [2783.0, 510.0]
+              ]
+            },
+            {
+              "id": 371,
+              "kind": "branch",
+              "points": [
+                [2652.0, 390.0],
+                [2652.0, 270.0]
+              ]
+            },
+            {
+              "id": 359,
+              "kind": "branch",
+              "points": [
+                [2969.33, 630.0],
+                [2969.33, 750.0]
+              ]
+            },
+            {
+              "id": 284,
+              "kind": "branch",
+              "points": [
+                [3128.0, 630.0],
+                [3128.0, 750.0]
+              ]
+            },
+            {
+              "id": 212,
+              "kind": "branch",
+              "points": [
+                [3119.33, 510.0],
+                [3119.33, 390.0]
+              ]
+            },
+            {
+              "id": 401,
+              "kind": "branch",
+              "points": [
+                [2541.0, 750.0],
+                [2541.0, 630.0]
+              ]
+            },
+            {
+              "id": 401,
+              "kind": "branch",
+              "points": [
+                [2541.0, 690.0]
+              ]
+            },
+            {
+              "id": 403,
+              "kind": "branch",
+              "points": [
+                [1606.33, 990.0],
+                [1606.33, 936.0],
+                [1696.0, 936.0],
+                [1696.0, 816.0],
+                [1739.0, 816.0],
+                [1739.0, 750.0]
+              ]
+            },
+            {
+              "id": 403,
+              "kind": "branch",
+              "points": [
+                [1606.33, 963.0]
+              ]
+            },
+            {
+              "id": 404,
+              "kind": "branch",
+              "points": [
+                [1491.0, 750.0],
+                [1491.0, 702.0],
+                [1589.0, 702.0],
+                [1589.0, 630.0]
+              ]
+            },
+            {
+              "id": 404,
+              "kind": "branch",
+              "points": [
+                [1491.0, 726.0]
+              ]
+            },
+            {
+              "id": 402,
+              "kind": "branch",
+              "points": [
+                [1615.0, 990.0],
+                [1615.0, 948.0],
+                [1739.0, 948.0],
+                [1739.0, 870.0]
+              ]
+            },
+            {
+              "id": 402,
+              "kind": "branch",
+              "points": [
+                [1615.0, 969.0]
+              ]
+            },
+            {
+              "id": 382,
+              "kind": "branch",
+              "points": [
+                [2097.0, 750.0],
+                [2183.0, 750.0]
+              ]
+            },
+            {
+              "kind": "wire",
+              "points": [
+                [1623.67, 750.0],
+                [1623.67, 870.0]
+              ]
+            },
+            {
+              "id": 406,
+              "kind": "switch",
+              "points": [
+                [1623.67, 810.0]
+              ]
+            },
+            {
+              "id": 407,
+              "kind": "unit",
+              "points": [
+                [1366.0, 870.0]
+              ]
+            },
+            {
+              "id": 497,
+              "kind": "unit",
+              "points": [
+                [1666.0, 750.0]
+              ]
+            },
+            {
+              "id": 498,
+              "kind": "unit",
+              "points": [
+                [1516.0, 870.0]
+              ]
+            },
+            {
+              "id": 480,
+              "kind": "unit",
+              "points": [
+                [1216.0, 990.0]
+              ]
+            },
+            {
+              "id": 408,
+              "kind": "unit",
+              "points": [
+                [1199.0, 1005.0]
+              ]
+            },
+            {
+              "id": 409,
+              "kind": "unit",
+              "points": [
+                [1049.0, 1005.0]
+              ]
+            },
+            {
+              "id": 410,
+              "kind": "unit",
+              "points": [
+                [1049.0, 765.0]
+              ]
+            },
+            {
+              "id": 411,
+              "kind": "unit",
+              "points": [
+                [749.0, 765.0]
+              ]
+            },
+            {
+              "id": 412,
+              "kind": "unit",
+              "points": [
+                [899.0, 765.0]
+              ]
+            },
+            {
+              "id": 428,
+              "kind": "unit",
+              "points": [
+                [599.0, 645.0]
+              ]
+            },
+            {
+              "id": 429,
+              "kind": "unit",
+              "points": [
+                [749.0, 405.0]
+              ]
+            },
+            {
+              "id": 430,
+              "kind": "unit",
+              "points": [
+                [749.0, 165.0]
+              ]
+            },
+            {
+              "id": 431,
+              "kind": "unit",
+              "points": [
+                [149.0, 405.0]
+              ]
+            },
+            {
+              "id": 432,
+              "kind": "unit",
+              "points": [
+                [149.0, 645.0]
+              ]
+            },
+            {
+              "id": 433,
+              "kind": "unit",
+              "points": [
+                [299.0, 765.0]
+              ]
+            },
+            {
+              "id": 434,
+              "kind": "unit",
+              "points": [
+                [449.0, 285.0]
+              ]
+            },
+            {
+              "id": 435,
+              "kind": "unit",
+              "points": [
+                [899.0, 165.0]
+              ]
+            },
+            {
+              "id": 436,
+              "kind": "unit",
+              "points": [
+                [299.0, 285.0]
+              ]
+            },
+            {
+              "id": 437,
+              "kind": "unit",
+              "points": [
+                [149.0, 525.0]
+              ]
+            },
+            {
+              "id": 438,
+              "kind": "unit",
+              "points": [
+                [599.0, 525.0]
+              ]
+            },
+            {
+              "id": 439,
+              "kind": "unit",
+              "points": [
+                [899.0, 285.0]
+              ]
+            },
+            {
+              "id": 440,
+              "kind": "unit",
+              "points": [
+                [149.0, 165.0]
+              ]
+            },
+            {
+              "id": 485,
+              "kind": "unit",
+              "points": [
+                [466.0, 390.0]
+              ]
+            },
+            {
+              "id": 486,
+              "kind": "unit",
+              "points": [
+                [316.0, 510.0]
+              ]
+            },
+            {
+              "id": 487,
+              "kind": "unit",
+              "points": [
+                [766.0, 270.0]
+              ]
+            },
+            {
+              "id": 481,
+              "kind": "unit",
+              "points": [
+                [1516.0, 1350.0]
+              ]
+            },
+            {
+              "id": 413,
+              "kind": "unit",
+              "points": [
+                [1499.0, 1365.0]
+              ]
+            },
+            {
+              "id": 414,
+              "kind": "unit",
+              "points": [
+                [1499.0, 1485.0]
+              ]
+            },
+            {
+              "id": 415,
+              "kind": "unit",
+              "points": [
+                [1349.0, 1245.0]
+              ]
+            },
+            {
+              "id": 416,
+              "kind": "unit",
+              "points": [
+                [1199.0, 1485.0]
+              ]
+            },
+            {
+              "id": 417,
+              "kind": "unit",
+              "points": [
+                [1049.0, 1125.0]
+              ]
+            },
+            {
+              "id": 441,
+              "kind": "unit",
+              "points": [
+                [1049.0, 1365.0]
+              ]
+            },
+            {
+              "id": 442,
+              "kind": "unit",
+              "points": [
+                [749.0, 1365.0]
+              ]
+            },
+            {
+              "id": 443,
+              "kind": "unit",
+              "points": [
+                [749.0, 1605.0]
+              ]
+            },
+            {
+              "id": 444,
+              "kind": "unit",
+              "points": [
+                [449.0, 1725.0]
+              ]
+            },
+            {
+              "id": 445,
+              "kind": "unit",
+              "points": [
+                [149.0, 1605.0]
+              ]
+            },
+            {
+              "id": 446,
+              "kind": "unit",
+              "points": [
+                [299.0, 1485.0]
+              ]
+            },
+            {
+              "id": 447,
+              "kind": "unit",
+              "points": [
+                [1199.0, 1605.0]
+              ]
+            },
+            {
+              "id": 448,
+              "kind": "unit",
+              "points": [
+                [899.0, 1485.0]
+              ]
+            },
+            {
+              "id": 449,
+              "kind": "unit",
+              "points": [
+                [599.0, 1485.0]
+              ]
+            },
+            {
+              "id": 450,
+              "kind": "unit",
+              "points": [
+                [299.0, 1605.0]
+              ]
+            },
+            {
+              "id": 451,
+              "kind": "unit",
+              "points": [
+                [1049.0, 1725.0]
+              ]
+            },
+            {
+              "id": 452,
+              "kind": "unit",
+              "points": [
+                [899.0, 1725.0]
+              ]
+            },
+            {
+              "id": 453,
+              "kind": "unit",
+              "points": [
+                [449.0, 1365.0]
+              ]
+            },
+            {
+              "id": 488,
+              "kind": "unit",
+              "points": [
+                [1066.0, 1590.0]
+              ]
+            },
+            {
+              "id": 489,
+              "kind": "unit",
+              "points": [
+                [166.0, 1710.0]
+              ]
+            },
+            {
+              "id": 490,
+              "kind": "unit",
+              "points": [
+                [616.0, 1350.0]
+              ]
+            },
+            {
+              "id": 482,
+              "kind": "unit",
+              "points": [
+                [2116.0, 990.0]
+              ]
+            },
+            {
+              "id": 418,
+              "kind": "unit",
+              "points": [
+                [2099.0, 1005.0]
+              ]
+            },
+            {
+              "id": 419,
+              "kind": "unit",
+              "points": [
+                [1949.0, 1125.0]
+              ]
+            },
+            {
+              "id": 420,
+              "kind": "unit",
+              "points": [
+                [2249.0, 1005.0]
+              ]
+            },
+            {
+              "id": 421,
+              "kind": "unit",
+              "points": [
+                [1949.0, 1245.0]
+              ]
+            },
+            {
+              "id": 422,
+              "kind": "unit",
+              "points": [
+                [2249.0, 1365.0]
+              ]
+            },
+            {
+              "id": 454,
+              "kind": "unit",
+              "points": [
+                [2549.0, 1125.0]
+              ]
+            },
+            {
+              "id": 455,
+              "kind": "unit",
+              "points": [
+                [2399.0, 1485.0]
+              ]
+            },
+            {
+              "id": 456,
+              "kind": "unit",
+              "points": [
+                [2699.0, 1365.0]
+              ]
+            },
+            {
+              "id": 457,
+              "kind": "unit",
+              "points": [
+                [2699.0, 1605.0]
+              ]
+            },
+            {
+              "id": 458,
+              "kind": "unit",
+              "points": [
+                [2999.0, 1605.0]
+              ]
+            },
+            {
+              "id": 459,
+              "kind": "unit",
+              "points": [
+                [2849.0, 1485.0]
+              ]
+            },
+            {
+              "id": 460,
+              "kind": "unit",
+              "points": [
+                [2399.0, 1125.0]
+              ]
+            },
+            {
+              "id": 461,
+              "kind": "unit",
+              "points": [
+                [2849.0, 1245.0]
+              ]
+            },
+            {
+              "id": 462,
+              "kind": "unit",
+              "points": [
+                [2549.0, 1725.0]
+              ]
+            },
+            {
+              "id": 463,
+              "kind": "unit",
+              "points": [
+                [2999.0, 1365.0]
+              ]
+            },
+            {
+              "id": 464,
+              "kind": "unit",
+              "points": [
+                [2399.0, 1245.0]
+              ]
+            },
+            {
+              "id": 465,
+              "kind": "unit",
+              "points": [
+                [2549.0, 1365.0]
+              ]
+            },
+            {
+              "id": 466,
+              "kind": "unit",
+              "points": [
+                [2849.0, 1725.0]
+              ]
+            },
+            {
+              "id": 491,
+              "kind": "unit",
+              "points": [
+                [2416.0, 1350.0]
+              ]
+            },
+            {
+              "id": 492,
+              "kind": "unit",
+              "points": [
+                [3016.0, 1470.0]
+              ]
+            },
+            {
+              "id": 493,
+              "kind": "unit",
+              "points": [
+                [2416.0, 1590.0]
+              ]
+            },
+            {
+              "id": 483,
+              "kind": "unit",
+              "points": [
+                [2116.0, 390.0]
+              ]
+            },
+            {
+              "id": 423,
+              "kind": "unit",
+              "points": [
+                [2099.0, 405.0]
+              ]
+            },
+            {
+              "id": 424,
+              "kind": "unit",
+              "points": [
+                [1799.0, 525.0]
+              ]
+            },
+            {
+              "id": 425,
+              "kind": "unit",
+              "points": [
+                [1799.0, 645.0]
+              ]
+            },
+            {
+              "id": 426,
+              "kind": "unit",
+              "points": [
+                [2099.0, 525.0]
+              ]
+            },
+            {
+              "id": 427,
+              "kind": "unit",
+              "points": [
+                [2399.0, 525.0]
+              ]
+            },
+            {
+              "id": 467,
+              "kind": "unit",
+              "points": [
+                [2549.0, 525.0]
+              ]
+            },
+            {
+              "id": 468,
+              "kind": "unit",
+              "points": [
+                [2699.0, 405.0]
+              ]
+            },
+            {
+              "id": 469,
+              "kind": "unit",
+              "points": [
+                [3149.0, 645.0]
+              ]
+            },
+            {
+              "id": 470,
+              "kind": "unit",
+              "points": [
+                [3149.0, 285.0]
+              ]
+            },
+            {
+              "id": 471,
+              "kind": "unit",
+              "points": [
+                [2849.0, 165.0]
+              ]
+            },
+            {
+              "id": 472,
+              "kind": "unit",
+              "points": [
+                [2699.0, 165.0]
+              ]
+            },
+            {
+              "id": 473,
+              "kind": "unit",
+              "points": [
+                [2699.0, 645.0]
+              ]
+            },
+            {
+              "id": 474,
+              "kind": "unit",
+              "points": [
+                [2849.0, 645.0]
+              ]
+            },
+            {
+              "id": 475,
+              "kind": "unit",
+              "points": [
+                [2999.0, 405.0]
+              ]
+            },
+            {
+              "id": 476,
+              "kind": "unit",
+              "points": [
+                [2849.0, 285.0]
+              ]
+            },
+            {
+              "id": 477,
+              "kind": "unit",
+              "points": [
+                [2849.0, 525.0]
+              ]
+            },
+            {
+              "id": 478,
+              "kind": "unit",
+              "points": [
+                [2999.0, 765.0]
+              ]
+            },
+            {
+              "id": 479,
+              "kind": "unit",
+              "points": [
+                [3149.0, 405.0]
+              ]
+            },
+            {
+              "id": 494,
+              "kind": "unit",
+              "points": [
+                [2716.0, 510.0]
+              ]
+            },
+            {
+              "id": 495,
+              "kind": "unit",
+              "points": [
+                [3016.0, 150.0]
+              ]
+            },
+            {
+              "id": 496,
+              "kind": "unit",
+              "points": [
+                [2866.0, 390.0]
+              ]
+            },
+            {
+              "id": 484,
+              "kind": "unit",
+              "points": [
+                [1216.0, 750.0]
+              ]
+            },
+            {
+              "id": 499,
+              "kind": "unit",
+              "points": [
+                [1366.0, 1110.0]
+              ]
+            },
+            {
+              "id": 500,
+              "kind": "unit",
+              "points": [
+                [1666.0, 990.0]
+              ]
+            },
+            {
+              "id": 507,
+              "kind": "shunt",
+              "points": [
+                [1059.0, 1004.0]
+              ]
+            },
+            {
+              "id": 508,
+              "kind": "shunt",
+              "points": [
+                [759.0, 764.0]
+              ]
+            },
+            {
+              "id": 509,
+              "kind": "shunt",
+              "points": [
+                [759.0, 524.0]
+              ]
+            },
+            {
+              "id": 510,
+              "kind": "shunt",
+              "points": [
+                [1509.0, 1484.0]
+              ]
+            },
+            {
+              "id": 511,
+              "kind": "shunt",
+              "points": [
+                [1209.0, 1484.0]
+              ]
+            },
+            {
+              "id": 512,
+              "kind": "shunt",
+              "points": [
+                [1059.0, 1484.0]
+              ]
+            },
+            {
+              "id": 501,
+              "kind": "shunt",
+              "points": [
+                [1959.0, 1124.0]
+              ]
+            },
+            {
+              "id": 502,
+              "kind": "shunt",
+              "points": [
+                [1959.0, 1244.0]
+              ]
+            },
+            {
+              "id": 503,
+              "kind": "shunt",
+              "points": [
+                [2559.0, 1244.0]
+              ]
+            },
+            {
+              "id": 504,
+              "kind": "shunt",
+              "points": [
+                [1809.0, 524.0]
+              ]
+            },
+            {
+              "id": 505,
+              "kind": "shunt",
+              "points": [
+                [2109.0, 524.0]
+              ]
+            },
+            {
+              "id": 506,
+              "kind": "shunt",
+              "points": [
+                [2559.0, 644.0]
+              ]
+            }
+          ],
+          "name": "sp_case188"
+        }
+      ],
+      "layout_version": 1,
+      "orientation": "y_down"
+    },
     "measurements": {
       "provenance": {
         "noise": true,
@@ -14473,7 +18854,7 @@
     },
     "meta": {
       "case_name": "sp_case188",
-      "created_by": "Sparlectra 1.4.1",
+      "created_by": "Sparlectra 1.5.0",
       "f_nom": 50.0,
       "intended_calculations": ["power_flow", "state_estimation", "short_circuit", "contingency", "scenarios"],
       "notes": "Self-built Sparlectra demo network; the bus count in the name does not make it the IEEE case of that size, and no data was taken from MATPOWER, DTF or any other source.",

@@ -1,6 +1,8 @@
 State Estimation Extensions
 ============================
 
+Symbols and units follow the [Notation](notation.md) page.
+
 These features build on the WLS core of
 [State Estimation](state_estimation.md), share its result structure
 (`SEResult`) and follow its
@@ -75,7 +77,7 @@ critical; with more measured links than loop directions the rows become
 redundant and a gross error on one of them is localizable. After the
 estimate `calcLinkFlowsSE!` writes $A^{+} b(\hat x) + N \hat c$ to the
 links, with $b$ from the estimated branch flows and shunt powers of the
-write-back. `examples/state_estimation/state_estimation_link_measurements.jl`
+write-back. [`examples/state_estimation/state_estimation_link_measurements.jl`](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/examples/state_estimation/state_estimation_link_measurements.jl)
 shows both cases.
 
 On a fused cluster, `VmMeas`/`VaMeas` on a member remap exactly.
@@ -141,7 +143,7 @@ without one area seeing the rows of another.
 | Result | `MultiAreaSEResult`: voltages, `converged`, `passes`, `border_change` per pass, `objectiveJ`, `dof`, one row per area (with its `SEResult`), one row per border bus, and the comparison with the integrated estimate per state and per released tap regulator |
 | Keys | `state_estimation.multi_area` (`mode`, `partition`, `max_passes`, `compare_integrated`), see [State-Estimation Configuration](state_estimation_configuration.md) |
 | Service, Web UI | with `mode = two_level` the SE service runs it after the normal estimation on the same final rows and writes `se_areas.csv`, `se_area_borders.csv`, `se_area_compare.csv`; the result page shows them in the Areas section. The state artifacts stay those of the integrated estimate, which is the same state. |
-| Data | `data/scf/sp_case10_areas` (10 buses, three areas, see [Shipped Demo Cases](@ref sp_case10_areas_case)); `data/cgmes_demo/sp_case6_igm`, a CGM of two operator models (six buses, two areas); a larger case is `data/mpower/sp_case118.m` (three areas in its bus table) with `generateMeasurementsFromPF(net; noise = true, rng = MersenneTwister(1))`, as in `examples/state_estimation/state_estimation_multi_area.jl` |
+| Data | `data/scf/sp_case10_areas` (10 buses, three areas, see [Shipped Demo Cases](@ref sp_case10_areas_case)); `data/cgmes_demo/sp_case6_igm`, a CGM of two operator models (six buses, two areas); a larger case is `data/mpower/sp_case118.m` (three areas in its bus table) with `generateMeasurementsFromPF(net; noise = true, rng = MersenneTwister(1))`, as in [`examples/state_estimation/state_estimation_multi_area.jl`](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/examples/state_estimation/state_estimation_multi_area.jl) |
 
 **Areas and borders.** A tie branch is a closed branch between two areas,
 its ends are the border buses. Each area works on its own buses plus copies
@@ -252,7 +254,7 @@ reported result is that of the fixed run.
 | Write back to the model | `state_estimation.update_taps = true` (keyword `updateTaps`), off by default: ratio, shift and the stored steps of the fixed run, and r, x, g, b when an impedance source applied (see Impedance per step) |
 | Exclusion | `state_estimation.tap_estimation.exclude` (names or mRIDs): released changers of these transformers stay out, `reason = :excluded`, not calculated. Machine transformers stay out unless `include_machine_transformers = true`, see [Tap estimation per transformer](@ref se-tap-exclude) |
 | Machine transformers | `runse!` calculates the step of the first ratio changer of a machine transformer it kept out after a converged run with `update_net` (`status = :calculated`, `reason = :machine_transformer`; without a Q measurement on every bus of the machine node `:not_estimated` with `reason = :q_not_measured_in_group`, without a P measurement `note = :p_from_schedule`); `calcMachineTrafoTapFromSE(net; trafo, v_machine_pu, p_mw, q_mvar)` runs the same calculation for a transformer that is not released (`s_est`, the electrical and the nearest physical step, the reactive-power residual), writes nothing |
-| Result | `SEResult.tapEstimates`, one row per released tap changer: branch, `regulator` (index in the changer set), transformer name and mRID, `changer` and `changer_mrid`, `kind`, `role`, `side`, `alpha_deg`, `du`, `neutral_step`, the estimate `s_est` with `du_est`, `ratio_est`, `angle_est_deg`, `s_fixed` (the position of the fixed run), `step_model`, `step_fixed`, `deviation_steps`, `sigma_s` (standard deviation of the step from the covariance) with `round_distance_sigma` (distance to the rounded step in units of it), `step_from_target` (see Reasons), `out_of_range`, `fixed`, `reactance_source` (`:table`, `:analytic`, `:nominal`, see Impedance per step), `status` (`:estimated`, `:out_of_range` for an estimate too far outside the band, see Fixation, `:not_estimated`, or `:calculated` for a machine transformer) with its `reason`, `note`, `step_assumed` (the import carried no step, `step_model` is the middle position), `notice`, and `island` on multi-island nets. `SEResult.tapFixation`: `fixed` (false when the steps were not fixed), `fallback_used` with `fallback_reason` (the run with tap estimation did not converge and the result is the run without it, see [Tap estimation switch and fallback](@ref se-tap-fallback)), `j_before`/`dof_before` with the steps as states, `j_after`/`dof_after` with the steps fixed, the iterations of both runs, `offgrid_residual`, `k_removed`, `delta_j_notice`, and `j_rise_exceeds_quantile`, `sequential`, `sequential_rounds` and `j_simultaneous` for the sequential fixation (see Fixation) |
+| Result | `SEResult.tapEstimates`, one row per released tap changer: branch, `regulator` (index in the changer set), transformer name and mRID, `changer` and `changer_mrid`, `kind`, `role`, `side`, `alpha_deg`, `du`, `neutral_step`, the estimate `s_est` with `du_est`, `ratio_est`, `angle_est_deg`, `s_fixed` (the position of the fixed run), `step_model`, `step_fixed`, `deviation_steps`, `sigma_s` (standard deviation of the step from the covariance) with `round_distance_sigma` (distance to the rounded step in units of it), `step_from_target` (see Reasons), `out_of_range`, `fixed`, `reactance_source` (`:table`, `:analytic`, `:nominal`, see Impedance per step), `status` (`:estimated`, `:out_of_range` for an estimate too far outside the band, see Fixation, `:not_estimated`, or `:calculated` for a machine transformer) with its `reason`, `note`, `step_assumed` (the import carried no step, `step_model` is the middle position), `knot_check` (`:minimum`, `:not_confirmed` or `:none`, see Kinks of the impedance table), `notice`, and `island` on multi-island nets. `SEResult.tapFixation`: `fixed` (false when the steps were not fixed), `fallback_used` with `fallback_reason` (the run with tap estimation did not converge and the result is the run without it, see [Tap estimation switch and fallback](@ref se-tap-fallback)), `j_before`/`dof_before` with the steps as states, `j_after`/`dof_after` with the steps fixed, the iterations of both runs, `offgrid_residual`, `k_removed`, `delta_j_notice`, and `j_rise_exceeds_quantile`, `sequential`, `sequential_rounds` and `j_simultaneous` for the sequential fixation (see Fixation) |
 | Artifact | `se_tap_estimates.csv`, one row per regulator, columns below; the metadata key `se_tap_out_of_range` counts the rows with status `out_of_range` |
 | Web UI | "estimate taps" (`state_estimation.tap_estimation.enabled`, on by default) releases every declared tap changer of every in-service transformer, in the mode its changers give; the Case page sets per transformer whether it is estimated. Result table: [Web UI](webui_reference.md#State-estimation) |
 
@@ -278,6 +280,7 @@ never in a step column.
 | `out_of_range` | estimate more than half a step outside the band; with status `estimated` it was fixed to the band end step |
 | `status` | `estimated`, `out_of_range` (too far outside the band, transferred step kept), `not_estimated`, `calculated` (machine transformer) |
 | `reason`, `note` | why a row was not estimated, and the note of an estimated row |
+| `knot_check` | an estimate held on a kink of the impedance table: `minimum` (J rises in both directions) or `not_confirmed`; empty otherwise |
 | `notice` | the text of the row, for example a mesh without P measurement or the band check |
 
 **State and changer kinds.** The state of a tap changer is its electrical
@@ -621,6 +624,21 @@ impedance of the start position. There is no `on`: without per-step data
 or a typed correction no curve exists to force. Each row names the source
 (`reactance_source`: `table`, `analytic`, `nominal`). With a source the
 Jacobian column of the regulator includes the part through the impedance.
+
+**Kinks of the impedance table.** Between two support points of a table
+the impedance is linear in the step; at an inner point where a slope of
+r, x, g or b changes, J has a kink. A Gauss-Newton step sees only one
+slope and can jump across such a point and back without reaching the step
+tolerance. A table tap whose step reaches or crosses a kink is therefore
+held on it, and the other states are solved again. On every iteration a
+held step is released towards the side its one-sided model moves to; a
+step held again after three releases stays held to the end of the solve.
+When the solve has converged, each held step is moved by a tenth of a step
+down and up, with the other states following: J must not fall in either
+direction. The row reports the result in `knot_check`: `minimum`, or
+`not_confirmed` when J falls in at least one direction, with the step and
+both J changes in the notice. Kinks of the ratio and angle columns of a
+table and of a per-step impedance table of the branch are not handled.
 
 **Fixation and dof.** The fixation raises `dof`: every estimated step is
 one extra state, `dof_before = m - (voltage states + steps)`, and the

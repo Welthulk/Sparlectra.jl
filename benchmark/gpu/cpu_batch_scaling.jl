@@ -25,6 +25,7 @@
 #   C2=1 for power mode with power_mode_lu auto. One CSV line on stdout.
 
 using Sparlectra, KLU, LinearAlgebra, Printf, Statistics
+using Sparlectra.Batch
 
 const QUIET = OutputConfig(logfile_results = :off, console_summary = false, startup_latency_hint = false)
 

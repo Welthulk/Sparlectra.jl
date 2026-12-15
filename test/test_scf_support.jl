@@ -204,7 +204,7 @@ end
 function _qsts_bitwise_diffs(a::Sparlectra.Net, b::Sparlectra.Net)::Vector{String}
   out = String[]
   compared(x) = x isa Number || x isa Symbol || x isa AbstractString || x isa Enum || x === nothing || x isa AbstractVector{<:Real} || !ismutable(x)
-  for (kind, va, vb) in (("node", a.nodeVec, b.nodeVec), ("branch", a.branchVec, b.branchVec), ("prosumer", a.prosumpsVec, b.prosumpsVec), ("shunt", a.shuntVec, b.shuntVec), ("tap_controller", Sparlectra._tap_controllers(a), Sparlectra._tap_controllers(b)))
+  for (kind, va, vb) in (("node", a.nodeVec, b.nodeVec), ("branch", a.branchVec, b.branchVec), ("prosumer", a.prosumpsVec, b.prosumpsVec), ("shunt", a.shuntVec, b.shuntVec), ("tap_controller", Sparlectra.tap_controllers(a), Sparlectra.tap_controllers(b)))
     if length(va) != length(vb)
       push!(out, string(kind, ": ", length(va), " vs ", length(vb)))
       continue

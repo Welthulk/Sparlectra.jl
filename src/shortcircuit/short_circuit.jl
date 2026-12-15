@@ -480,7 +480,7 @@ function _sc_source_admittances(net::Net, sc, case::Symbol, c_override::Float64,
     # safe side for the minimum, and converters never enter it (like motors).
     pec_bus_names = nothing
     pec_name = busidx -> begin
-      pec_bus_names === nothing && (pec_bus_names = _bus_name_by_idx(net))
+      pec_bus_names === nothing && (pec_bus_names = bus_name_by_idx(net))
       get(pec_bus_names, busidx, string(busidx))
     end
     no_model = busidx -> "short-circuit: PowerElectronicsConnection at bus $(pec_name(busidx)): no converter short-circuit model, contribution skipped; Ik''max in its island is a lower bound"
@@ -608,7 +608,7 @@ function _sc_island_matrix(net::Net, island_buses::Vector{Int}, y_add::Dict{Int,
     # branch (r0.9.10) has no through connection, and its Schur input
     # admittance is charging, which this series-only matrix deliberately
     # drops for closed branches as well, so it contributes nothing here.
-    _branch_terminal_state(br) == :closed || continue
+    branch_terminal_state(br) == :closed || continue
     rf = reps[Int(br.fromBus)]
     rt = reps[Int(br.toBus)]
     # a branch between two buses of one group is shorted by the closed link
@@ -854,7 +854,7 @@ function runShortCircuit!(
   # counted in one message per kind. A branch inside one closed-link group is
   # shorted and never enters the matrix (_sc_island_matrix), so it is not
   # counted either.
-  neg_r_used = filter(br -> Int(br.branchIdx) in neg_r_allowed && br.r_base_pu < 0.0 && _branch_terminal_state(br) == :closed && reps[Int(br.fromBus)] != reps[Int(br.toBus)] && get(bus_island, Int(br.fromBus), 0) in needed_islands, net.branchVec)
+  neg_r_used = filter(br -> Int(br.branchIdx) in neg_r_allowed && br.r_base_pu < 0.0 && branch_terminal_state(br) == :closed && reps[Int(br.fromBus)] != reps[Int(br.toBus)] && get(bus_island, Int(br.fromBus), 0) in needed_islands, net.branchVec)
   n_eb_neg = count(br -> haskey(net.equivalent_branch_metadata, Int(br.branchIdx)), neg_r_used)
   n_3w_neg = length(neg_r_used) - n_eb_neg
   n_eb_neg == 0 || push!(messages, string(_SC_EB_NEGATIVE_R, n_eb_neg, " in the islands of the fault buses, taken over unchanged"))

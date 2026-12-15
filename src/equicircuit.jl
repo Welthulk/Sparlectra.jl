@@ -166,7 +166,7 @@ end
 # Tap estimation (0.60.0): the factor of the tapped winding of one changer at
 # the continuous step s (relative to neutral), as magnitude m and angle a in
 # degrees, and its slope (dm/ds, da/ds). The set evaluation
-# (_tap_set_ratio_shift) multiplies or divides the branch ratio by m and
+# (tap_set_ratio_shift) multiplies or divides the branch ratio by m and
 # adds or subtracts a, as the import does. The formulas are the importers':
 # :asymmetrical is calcSkewAngleTap with :direct_regulating_vector (the
 # CGMES path, cgmes_mapping.jl _phaseTapRatioShift), :symmetrical is
@@ -323,9 +323,10 @@ end
 
 Multiplicative ratio-tap correction `1 + (step - neutralStep) * tapStepPercent/100`
 for the `:neutral_relative` convention (the only convention `PowerTransformerTaps`
-currently supports). Applied as a divisor on the winding ratio by `calcTransformerRatio`; this is
-the single source of truth for that formula, see
-`docs/src/branchmodel.md`.
+currently supports). The resolver `resolve_winding_taps`, which drives the branch,
+multiplies the winding ratio by it (the factor k_tap of the complex ratio tau, see
+`docs/src/branchmodel.md`); `calcTransformerRatio` divides by it. This is the
+single source of truth for the formula.
 
 # Arguments
 - `taps::PowerTransformerTaps`: the tap-changer model.
@@ -768,7 +769,7 @@ Calculate branch flow in per unit for a given branch and voltage vector.
 """
 @inline function branchFlow_pu(branch::Branch, from::Int, to::Int, tapSide::Int, V::Vector{ComplexF64})
   @assert tapSide == 1 || tapSide == 2
-  state = _branch_terminal_state(branch)
+  state = branch_terminal_state(branch)
   if state == :open
     return 0.0 + 0.0im
   elseif state == :open_to || state == :open_from
@@ -871,7 +872,7 @@ function createYBUS(; net::Net, sparse::Bool = true, printYBUS::Bool = false)
     @assert branch isa AbstractBranch "branch $(branch) is not of type AbstractBranch"
     fromNode = branch.fromBus
     toNode = branch.toBus
-    state = _branch_terminal_state(branch)
+    state = branch_terminal_state(branch)
     # Skip branches that are out of service (both terminals open)
     if state == :open
       @debug "createYBUS: Branch $(branch) out of service, skipping "

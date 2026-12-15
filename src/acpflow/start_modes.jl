@@ -43,19 +43,6 @@ function _apply_start_modes!(net::Net, case::SCFCase, start_cfg::StartModeConfig
   return _apply_start_modes!(net, raw_starts, start_cfg; performance_profile = performance_profile)
 end
 
-"""
-    _matpower_raw_starts(mpc) -> Vector
-
-The raw per-bus start voltages of a parsed MATPOWER case, index-aligned
-with the direct import's node order (which is the bus row order).
-"""
-function _matpower_raw_starts(mpc)
-  busDict, _, _ = _createDict()
-  VM = busDict["Vm"]
-  VA = busDict["Va"]
-  busData = convert(Matrix{Float64}, getproperty(mpc, :bus))
-  return Union{Nothing,NamedTuple}[(vm_pu = row[VM], va_deg = row[VA]) for row in eachrow(busData)]
-end
 
 function _apply_start_modes!(net::Net, raw_starts::AbstractVector, start_cfg::StartModeConfig; performance_profile = nothing)
   vmode = start_cfg.voltage_mode

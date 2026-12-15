@@ -40,13 +40,19 @@ jobs:
         # (TagBot finished): take the latest release, but only act when its
         # SBOM asset is still missing; TagBot also runs on issue comments
         # without publishing anything, and those runs must stay no-ops.
+        # Only releases of Sparlectra (tags vX.Y.Z) get this SBOM; a release
+        # of SparlectraAdapters (tags SparlectraAdapters-vX.Y.Z) is skipped.
         run: |
           skip=false
           tag=""
           if [ "${{ github.event_name }}" = "release" ]; then
             tag="${{ github.event.release.tag_name }}"
+            case "$tag" in
+              v*) ;;
+              *) echo "release $tag is not a Sparlectra release; nothing to do"; skip=true ;;
+            esac
           elif [ "${{ github.event_name }}" = "workflow_run" ]; then
-            tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName 2>/dev/null || true)
+            tag=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 20 --json tagName --jq '[.[] | select(.tagName | startswith("v"))][0].tagName // ""' 2>/dev/null || true)
             if [ -z "$tag" ]; then
               skip=true
             elif gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -qx "Sparlectra.spdx.json"; then
@@ -92,16 +98,13 @@ jobs:
         if: steps.target.outputs.skip != 'true' && steps.target.outputs.tag != ''
         env:
           GH_TOKEN: ${{ github.token }}
-        # SHA256SUMS covers the two SBOM assets and the one-line installers
-        # AS OF THE RELEASE TAG (the one-liners fetch them from main, so a
-        # user can compare what they ran against what the release shipped);
-        # verify with `sha256sum -c SHA256SUMS` next to the downloaded files
+        # SHA256SUMS covers the two SBOM assets; verify with
+        # `sha256sum -c SHA256SUMS` next to the downloaded files. (The one-line
+        # installers moved to SparlectraApp.jl with 2.0.0 and are no longer
+        # part of a Sparlectra release.)
         run: |
           tag="${{ steps.target.outputs.tag }}"
-          git fetch --quiet origin "refs/tags/$tag:refs/tags/$tag" || true
-          git show "$tag:tools/install_webui.sh" > install_webui.sh
-          git show "$tag:tools/install_webui.bat" > install_webui.bat
-          sha256sum "${{ steps.sbomname.outputs.file }}" Sparlectra.spdx.json install_webui.sh install_webui.bat > SHA256SUMS
+          sha256sum "${{ steps.sbomname.outputs.file }}" Sparlectra.spdx.json > SHA256SUMS
           cat SHA256SUMS
           gh release upload "$tag" SHA256SUMS --clobber
       - name: Upload as workflow artifact (manual run)

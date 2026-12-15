@@ -1,0 +1,684 @@
+{
+  "version": "1.0",
+  "type": "input",
+  "is_batch": false,
+  "attributes": {},
+  "data": {
+    "generic_branch": [
+      {
+        "b1": 0.0,
+        "from_node": 3,
+        "from_status": 1,
+        "g1": 0.0,
+        "id": 16,
+        "k": 1.025,
+        "r1": 0.0,
+        "sn": 3.0e8,
+        "theta": 0.0,
+        "to_node": 9,
+        "to_status": 1,
+        "x1": 31.74
+      },
+      {
+        "b1": 0.0,
+        "from_node": 1,
+        "from_status": 1,
+        "g1": 0.0,
+        "id": 17,
+        "k": 1.0,
+        "r1": 0.0,
+        "sn": 2.5e8,
+        "theta": 0.0,
+        "to_node": 4,
+        "to_status": 1,
+        "x1": 31.74
+      },
+      {
+        "b1": 0.0,
+        "from_node": 2,
+        "from_status": 1,
+        "g1": 0.0,
+        "id": 18,
+        "k": 0.98,
+        "r1": 0.0,
+        "sn": 3.0e8,
+        "theta": 0.0,
+        "to_node": 7,
+        "to_status": 1,
+        "x1": 34.385
+      }
+    ],
+    "line": [
+      {
+        "c1": 1.0590272205736702e-6,
+        "from_node": 4,
+        "from_status": 1,
+        "i_n": 627.5546404235064,
+        "id": 10,
+        "r1": 5.29,
+        "tan1": 0.0,
+        "to_node": 5,
+        "to_status": 1,
+        "x1": 44.965
+      },
+      {
+        "c1": 9.50717618469545e-7,
+        "from_node": 4,
+        "from_status": 1,
+        "i_n": 627.5546404235064,
+        "id": 11,
+        "r1": 8.993,
+        "tan1": 0.0,
+        "to_node": 6,
+        "to_status": 1,
+        "x1": 48.668
+      },
+      {
+        "c1": 1.841263235770131e-6,
+        "from_node": 5,
+        "from_status": 1,
+        "i_n": 627.5546404235064,
+        "id": 12,
+        "r1": 16.928,
+        "tan1": 0.0,
+        "to_node": 7,
+        "to_status": 1,
+        "x1": 85.169
+      },
+      {
+        "c1": 2.1541576418487156e-6,
+        "from_node": 6,
+        "from_status": 1,
+        "i_n": 376.53278425410383,
+        "id": 13,
+        "r1": 20.631,
+        "tan1": 0.0,
+        "to_node": 9,
+        "to_status": 1,
+        "x1": 89.93
+      },
+      {
+        "c1": 8.965628174174821e-7,
+        "from_node": 7,
+        "from_status": 1,
+        "i_n": 627.5546404235064,
+        "id": 14,
+        "r1": 4.4965,
+        "tan1": 0.0,
+        "to_node": 8,
+        "to_status": 1,
+        "x1": 38.087999999999994
+      },
+      {
+        "c1": 1.2575948244312333e-6,
+        "from_node": 8,
+        "from_status": 1,
+        "i_n": 376.53278425410383,
+        "id": 15,
+        "r1": 6.295100000000001,
+        "tan1": 0.0,
+        "to_node": 9,
+        "to_status": 1,
+        "x1": 53.3232
+      }
+    ],
+    "node": [
+      {
+        "id": 1,
+        "u_rated": 16500.0
+      },
+      {
+        "id": 2,
+        "u_rated": 18000.0
+      },
+      {
+        "id": 3,
+        "u_rated": 13800.0
+      },
+      {
+        "id": 4,
+        "u_rated": 230000.0
+      },
+      {
+        "id": 5,
+        "u_rated": 230000.0
+      },
+      {
+        "id": 6,
+        "u_rated": 230000.0
+      },
+      {
+        "id": 7,
+        "u_rated": 230000.0
+      },
+      {
+        "id": 8,
+        "u_rated": 230000.0
+      },
+      {
+        "id": 9,
+        "u_rated": 230000.0
+      }
+    ],
+    "sym_gen": [
+      {
+        "id": 22,
+        "node": 3,
+        "p_specified": 9.0e7,
+        "q_specified": 0.0,
+        "status": 1,
+        "type": 0
+      },
+      {
+        "id": 23,
+        "node": 1,
+        "p_specified": 7.8602e7,
+        "q_specified": 0.0,
+        "status": 1,
+        "type": 0
+      },
+      {
+        "id": 24,
+        "node": 2,
+        "p_specified": 1.5e8,
+        "q_specified": 0.0,
+        "status": 1,
+        "type": 0
+      }
+    ],
+    "sym_load": [
+      {
+        "id": 19,
+        "node": 5,
+        "p_specified": 9.0e7,
+        "q_specified": 3.0e7,
+        "status": 1,
+        "type": 0
+      },
+      {
+        "id": 20,
+        "node": 6,
+        "p_specified": 1.0e8,
+        "q_specified": 3.5e7,
+        "status": 1,
+        "type": 0
+      },
+      {
+        "id": 21,
+        "node": 8,
+        "p_specified": 1.25e8,
+        "q_specified": 5.0e7,
+        "status": 1,
+        "type": 0
+      }
+    ],
+    "voltage_regulator": [
+      {
+        "id": 25,
+        "q_max": 8.0e7,
+        "q_min": -4.0e7,
+        "regulated_object": 22,
+        "status": 1,
+        "u_ref": 1.025
+      },
+      {
+        "id": 26,
+        "q_max": 1.2e8,
+        "q_min": -6.0e7,
+        "regulated_object": 24,
+        "status": 1,
+        "u_ref": 1.025
+      }
+    ]
+  },
+  "sparlectra": {
+    "components": {
+      "tap_changer": [
+        {
+          "angle_base_deg": 0.0,
+          "branch": 16,
+          "control": {
+            "mode": "fixed"
+          },
+          "controllers": [
+            {
+              "alpha_deg": 0.0,
+              "declared": false,
+              "index": 1,
+              "pos": 0,
+              "pos_max": 22,
+              "pos_min": -11,
+              "step": 0.00625
+            },
+            {
+              "alpha_deg": 0.0,
+              "declared": false,
+              "index": 2,
+              "pos": 0,
+              "pos_max": 24,
+              "pos_min": -24,
+              "step_deg": 1.25
+            }
+          ],
+          "id": 27,
+          "ratio_base": 1.025,
+          "side": "from"
+        },
+        {
+          "angle_base_deg": 0.0,
+          "branch": 17,
+          "control": {
+            "mode": "fixed"
+          },
+          "controllers": [
+            {
+              "alpha_deg": 0.0,
+              "declared": false,
+              "index": 1,
+              "pos": 0,
+              "pos_max": 18,
+              "pos_min": -15,
+              "step": 0.00625
+            },
+            {
+              "alpha_deg": 0.0,
+              "declared": false,
+              "index": 2,
+              "pos": 0,
+              "pos_max": 24,
+              "pos_min": -24,
+              "step_deg": 1.25
+            }
+          ],
+          "id": 28,
+          "ratio_base": 1.0,
+          "side": "from"
+        },
+        {
+          "angle_base_deg": 0.0,
+          "branch": 18,
+          "control": {
+            "mode": "fixed"
+          },
+          "controllers": [
+            {
+              "alpha_deg": 0.0,
+              "declared": false,
+              "index": 1,
+              "pos": 0,
+              "pos_max": 14,
+              "pos_min": -17,
+              "step": 0.00625
+            },
+            {
+              "alpha_deg": 0.0,
+              "declared": false,
+              "index": 2,
+              "pos": 0,
+              "pos_max": 24,
+              "pos_min": -24,
+              "step_deg": 1.25
+            }
+          ],
+          "id": 29,
+          "ratio_base": 0.98,
+          "side": "from"
+        }
+      ]
+    },
+    "extra": {
+      "1": {
+        "area": 1,
+        "bus_index": 1,
+        "external_id": "#1#",
+        "name": "1",
+        "node_type": "Slack",
+        "source_index": 1,
+        "zone": 1
+      },
+      "10": {
+        "branch_index": 4,
+        "external_id": "#B_ACL_230_4_5#4",
+        "meta": {
+          "sn_mva": 250.0
+        },
+        "name": "B_ACL_230_4_5",
+        "pu": {
+          "b_pu": 0.176,
+          "g_pu": 0.0,
+          "r_pu": 0.01,
+          "x_pu": 0.085
+        }
+      },
+      "11": {
+        "branch_index": 5,
+        "external_id": "#B_ACL_230_4_6#5",
+        "meta": {
+          "sn_mva": 250.0
+        },
+        "name": "B_ACL_230_4_6",
+        "pu": {
+          "b_pu": 0.158,
+          "g_pu": 0.0,
+          "r_pu": 0.017,
+          "x_pu": 0.092
+        }
+      },
+      "12": {
+        "branch_index": 6,
+        "external_id": "#B_ACL_230_5_7#6",
+        "meta": {
+          "sn_mva": 250.0
+        },
+        "name": "B_ACL_230_5_7",
+        "pu": {
+          "b_pu": 0.306,
+          "g_pu": 0.0,
+          "r_pu": 0.032,
+          "x_pu": 0.161
+        }
+      },
+      "13": {
+        "branch_index": 7,
+        "external_id": "#B_ACL_230_6_9#7",
+        "meta": {
+          "sn_mva": 150.0
+        },
+        "name": "B_ACL_230_6_9",
+        "pu": {
+          "b_pu": 0.358,
+          "g_pu": 0.0,
+          "r_pu": 0.039,
+          "x_pu": 0.17
+        }
+      },
+      "14": {
+        "branch_index": 8,
+        "external_id": "#B_ACL_230_7_8#8",
+        "meta": {
+          "sn_mva": 250.0
+        },
+        "name": "B_ACL_230_7_8",
+        "pu": {
+          "b_pu": 0.149,
+          "g_pu": 0.0,
+          "r_pu": 0.0085,
+          "x_pu": 0.072
+        }
+      },
+      "15": {
+        "branch_index": 9,
+        "external_id": "#B_ACL_230_8_9#9",
+        "meta": {
+          "sn_mva": 150.0
+        },
+        "name": "B_ACL_230_8_9",
+        "pu": {
+          "b_pu": 0.209,
+          "g_pu": 0.0,
+          "r_pu": 0.0119,
+          "x_pu": 0.1008
+        }
+      },
+      "16": {
+        "branch_index": 3,
+        "external_id": "#B_2WT_13_3_9#3",
+        "meta": {
+          "neutral_ratio": 1.025,
+          "sn_mva": 300.0
+        },
+        "name": "B_2WT_13_3_9",
+        "pu": {
+          "b_pu": 0.0,
+          "g_pu": 0.0,
+          "r_pu": 0.0,
+          "x_pu": 0.06
+        }
+      },
+      "17": {
+        "branch_index": 1,
+        "external_id": "#B_2WT_16_1_4#1",
+        "meta": {
+          "neutral_ratio": 1.0,
+          "sn_mva": 250.0
+        },
+        "name": "B_2WT_16_1_4",
+        "pu": {
+          "b_pu": 0.0,
+          "g_pu": 0.0,
+          "r_pu": 0.0,
+          "x_pu": 0.06
+        }
+      },
+      "18": {
+        "branch_index": 2,
+        "external_id": "#B_2WT_18_2_7#2",
+        "meta": {
+          "neutral_ratio": 0.98,
+          "sn_mva": 300.0
+        },
+        "name": "B_2WT_18_2_7",
+        "pu": {
+          "b_pu": 0.0,
+          "g_pu": 0.0,
+          "r_pu": 0.0,
+          "x_pu": 0.065
+        }
+      },
+      "19": {
+        "element_index": 1,
+        "external_id": "#Ld_230.0\\_5\\_#1",
+        "max_p_mw": 100.0,
+        "max_q_mvar": 100.0,
+        "min_p_mw": -100.0,
+        "min_q_mvar": -100.0,
+        "name": "Ld_230.0",
+        "prosumption_class": "Consumption",
+        "prosumption_type": "EnergyConsumer"
+      },
+      "2": {
+        "area": 1,
+        "bus_index": 2,
+        "external_id": "#2#",
+        "name": "2",
+        "node_type": "PV",
+        "source_index": 2,
+        "zone": 1
+      },
+      "20": {
+        "element_index": 2,
+        "external_id": "#Ld_230.0\\_6\\_#2",
+        "max_p_mw": 100.0,
+        "max_q_mvar": 100.0,
+        "min_p_mw": -100.0,
+        "min_q_mvar": -100.0,
+        "name": "Ld_230.0",
+        "prosumption_class": "Consumption",
+        "prosumption_type": "EnergyConsumer"
+      },
+      "21": {
+        "element_index": 3,
+        "external_id": "#Ld_230.0\\_8\\_#3",
+        "max_p_mw": 100.0,
+        "max_q_mvar": 100.0,
+        "min_p_mw": -100.0,
+        "min_q_mvar": -100.0,
+        "name": "Ld_230.0",
+        "prosumption_class": "Consumption",
+        "prosumption_type": "EnergyConsumer"
+      },
+      "22": {
+        "element_index": 6,
+        "external_id": "#Gen_13\\_3\\_#6",
+        "gencost": {
+          "p": [2.0, 0.0, 0.0, 2.0, 22.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+          "q": [2.0, 0.0, 0.0, 3.0, 0.002, 0.0, 0.0, 0.0, 0.0, 0.0]
+        },
+        "max_p_mw": 270.0,
+        "max_q_mvar": 80.0,
+        "min_p_mw": 10.0,
+        "min_q_mvar": -40.0,
+        "name": "Gen_13",
+        "prosumption_class": "Injection",
+        "prosumption_type": "Generator",
+        "regulated": true
+      },
+      "23": {
+        "element_index": 4,
+        "external_id": "#Gen_16\\_1\\_#4",
+        "gencost": {
+          "p": [2.0, 0.0, 0.0, 3.0, 0.02, 18.0, 120.0, 0.0, 0.0, 0.0],
+          "q": [2.0, 0.0, 0.0, 3.0, 0.001, 0.0, 0.0, 0.0, 0.0, 0.0]
+        },
+        "max_p_mw": 250.0,
+        "max_q_mvar": 300.0,
+        "min_p_mw": 10.0,
+        "min_q_mvar": -300.0,
+        "name": "Gen_16",
+        "prosumption_class": "Injection",
+        "prosumption_type": "Generator",
+        "reference_pri": true,
+        "reference_priority": 1,
+        "regulated": true,
+        "vm_pu": 1.04
+      },
+      "24": {
+        "element_index": 5,
+        "external_id": "#Gen_18\\_2\\_#5",
+        "gencost": {
+          "p": [1.0, 300.0, 0.0, 3.0, 10.0, 400.0, 150.0, 2100.0, 300.0, 3900.0],
+          "q": [2.0, 0.0, 0.0, 2.0, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0]
+        },
+        "max_p_mw": 300.0,
+        "max_q_mvar": 120.0,
+        "min_p_mw": 10.0,
+        "min_q_mvar": -60.0,
+        "name": "Gen_18",
+        "prosumption_class": "Injection",
+        "prosumption_type": "Generator",
+        "regulated": true
+      },
+      "3": {
+        "area": 1,
+        "bus_index": 3,
+        "external_id": "#3#",
+        "name": "3",
+        "node_type": "PV",
+        "source_index": 3,
+        "zone": 1
+      },
+      "4": {
+        "area": 1,
+        "bus_index": 4,
+        "external_id": "#4#",
+        "name": "4",
+        "node_type": "PQ",
+        "source_index": 4,
+        "zone": 1
+      },
+      "5": {
+        "area": 1,
+        "bus_index": 5,
+        "external_id": "#5#",
+        "name": "5",
+        "node_type": "PQ",
+        "source_index": 5,
+        "zone": 1
+      },
+      "6": {
+        "area": 1,
+        "bus_index": 6,
+        "external_id": "#6#",
+        "name": "6",
+        "node_type": "PQ",
+        "source_index": 6,
+        "zone": 1
+      },
+      "7": {
+        "area": 1,
+        "bus_index": 7,
+        "external_id": "#7#",
+        "name": "7",
+        "node_type": "PQ",
+        "source_index": 7,
+        "zone": 1
+      },
+      "8": {
+        "area": 1,
+        "bus_index": 8,
+        "external_id": "#8#",
+        "name": "8",
+        "node_type": "PQ",
+        "source_index": 8,
+        "zone": 1
+      },
+      "9": {
+        "area": 1,
+        "bus_index": 9,
+        "external_id": "#9#",
+        "name": "9",
+        "node_type": "PQ",
+        "source_index": 9,
+        "zone": 1
+      }
+    },
+    "format_version": "1.4",
+    "meta": {
+      "case_name": "sp_case9",
+      "created_by": "Sparlectra 1.5.0",
+      "f_nom": 50.0,
+      "intended_calculations": ["power_flow"],
+      "s_base": 1.0e8,
+      "source_format": "matpower",
+      "source_reference": "sp_case9.m",
+      "units": "pu"
+    },
+    "roles": {
+      "slack": {
+        "mode": "single",
+        "nodes": [1]
+      }
+    },
+    "start_state": {
+      "nodes": {
+        "1": {
+          "va_deg": 0.0,
+          "vm_pu": 1.04
+        },
+        "2": {
+          "va_deg": 0.0,
+          "vm_pu": 1.025
+        },
+        "3": {
+          "va_deg": 0.0,
+          "vm_pu": 1.025
+        },
+        "4": {
+          "va_deg": 0.0,
+          "vm_pu": 1.0
+        },
+        "5": {
+          "va_deg": 0.0,
+          "vm_pu": 1.0
+        },
+        "6": {
+          "va_deg": 0.0,
+          "vm_pu": 1.0
+        },
+        "7": {
+          "va_deg": 0.0,
+          "vm_pu": 1.0
+        },
+        "8": {
+          "va_deg": 0.0,
+          "vm_pu": 1.0
+        },
+        "9": {
+          "va_deg": 0.0,
+          "vm_pu": 1.0
+        }
+      },
+      "source": "solved_power_flow"
+    }
+  }
+}

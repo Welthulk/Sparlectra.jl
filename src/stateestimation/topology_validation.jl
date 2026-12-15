@@ -23,7 +23,7 @@
 
 ## human-readable location label of a station
 function _topology_station_label(net::Net, rep::Int, members::Dict{Int,Vector{Int}})
-  nby = _bus_name_by_idx(net)
+  nby = bus_name_by_idx(net)
   ms = get(members, rep, [rep])
   base = get(nby, rep, string(rep))
   return length(ms) > 1 ? string(base, " (+", length(ms) - 1, " linked)") : base
@@ -78,7 +78,7 @@ function _topology_mesh_without_p(net::Net, active::Vector{Measurement}, reps::V
   pairs = Dict{Tuple{Int,Int},Vector{Int}}()
   dead = Set{Tuple{Int,Int}}()
   for (k, br) in enumerate(net.branchVec)
-    _branch_terminal_state(br) == :closed || continue
+    branch_terminal_state(br) == :closed || continue
     fb = Int(br.fromBus)
     tb = Int(br.toBus)
     (fb in iso || tb in iso) && continue
@@ -234,7 +234,7 @@ function validate_topology(net::Net, measurements::Vector{Measurement} = Measure
   k_kcl = base.topology_kcl_k
   findings = NamedTuple[]
   active = [m for m in measurements if m.active]
-  nby = _bus_name_by_idx(net)
+  nby = bus_name_by_idx(net)
   busname(b) = get(nby, Int(b), string(Int(b)))
   reps, members = _station_map(net)
 
@@ -266,7 +266,7 @@ function validate_topology(net::Net, measurements::Vector{Measurement} = Measure
   # closed branches attached to a bus (a self-loop is listed once)
   closed_branches_by_bus = Dict{Int,Vector{Int}}()
   for (k, br) in enumerate(net.branchVec)
-    _branch_terminal_state(br) == :closed || continue
+    branch_terminal_state(br) == :closed || continue
     fb = Int(br.fromBus)
     tb = Int(br.toBus)
     push!(get!(Vector{Int}, closed_branches_by_bus, fb), k)
@@ -289,7 +289,7 @@ function validate_topology(net::Net, measurements::Vector{Measurement} = Measure
   # 1) status contradiction: measured flow over an OPEN element
   n_checked_branches = 0
   for (k, br) in enumerate(net.branchVec)
-    st = _branch_terminal_state(br)
+    st = branch_terminal_state(br)
     n_checked_branches += 1
     st == :closed && continue
     for m in get(flows_by_branch, k, Measurement[])
@@ -343,7 +343,7 @@ function validate_topology(net::Net, measurements::Vector{Measurement} = Measure
     end
   end
   for (k, br) in enumerate(net.branchVec)
-    _branch_terminal_state(br) == :closed || continue
+    branch_terminal_state(br) == :closed || continue
     rows = get(flows_by_branch, k, Measurement[])
     isempty(rows) && continue
     fb = Int(br.fromBus)
@@ -523,7 +523,7 @@ function test_topology_hypotheses(net::Net, measurements::Vector{Measurement} = 
   # bus of a 0 kV measurement, so it runs per copy
   base = _runse_configured!(base_net, first(_se_range_check(base_net, measurements)), hyp_cfg)
   base_verdict = _band_test_verdict(base.objectiveJ, base.dof)
-  nby = _bus_name_by_idx(net)
+  nby = bus_name_by_idx(net)
   busname(b) = get(nby, Int(b), string(Int(b)))
   rows = NamedTuple[]
   for c in cands
@@ -534,7 +534,7 @@ function test_topology_hypotheses(net::Net, measurements::Vector{Measurement} = 
     if c.kind == :branch
       (1 <= c.idx <= length(work.branchVec)) || continue
       br = work.branchVec[c.idx]
-      current = _branch_terminal_state(br)
+      current = branch_terminal_state(br)
       setBranchStatus!(br, current != :closed)
       label = string("branch ", c.idx, " (", busname(net.branchVec[c.idx].fromBus), "-", busname(net.branchVec[c.idx].toBus), ")")
     else

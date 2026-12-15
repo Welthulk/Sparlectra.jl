@@ -53,7 +53,7 @@ function _placement_candidates(inet::Net, meas::Vector{Measurement}, prep::SEWor
       push!(has, (m.branchIdx, m.direction == :to ? :to : :from))
     end
     for (k, br) in enumerate(snet.branchVec)
-      _branch_terminal_state(br) == :closed || continue
+      branch_terminal_state(br) == :closed || continue
       Int(br.fromBus) == Int(br.toBus) && continue
       for side in (:from, :to)
         (k, side) in has && continue
@@ -242,7 +242,7 @@ function suggest_measurement_placement(net::Net, measurements::Vector{Measuremen
   cfg = state_estimation_config()
   mode = cfg.pmu_ref_offset
   part = _se_island_partition(net, measurements)
-  names = _bus_name_by_idx(net)
+  names = bus_name_by_idx(net)
   steps = NamedTuple[]
   rows = Measurement[]
   perIsland = NamedTuple[]
@@ -270,7 +270,7 @@ function suggest_measurement_placement(net::Net, measurements::Vector{Measuremen
     act = copy(act0)
     edges = Tuple{Int,Int,Int}[]
     for (j, br) in enumerate(snet.branchVec)
-      _branch_terminal_state(br) == :closed || continue
+      branch_terminal_state(br) == :closed || continue
       f = Int(br.fromBus)
       t = Int(br.toBus)
       f == t || push!(edges, (j, f, t))

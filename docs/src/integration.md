@@ -7,7 +7,7 @@ configuration file, one result contract. Details live on the linked pages.
 
 ```julia
 using Sparlectra
-using SparlectraApp   # service API: environment app/, or app/ on the load path
+using SparlectraApp   # service API: Pkg.add("SparlectraApp"), or a SparlectraApp checkout
 
 result = run_sparlectra_api(
   casefile = "case118.m",
@@ -28,26 +28,20 @@ registry: [Local PowerFlow Service](powerflow_service.md).
 
 ## Loading both packages
 
-`using Sparlectra, SparlectraApp` works in a Julia started in the checkout
-with `--project=app`. In the default environment neither package is
-found (the registry offers `Sparlectra`, the library alone); activate the
-application environment first:
+The application is the package `SparlectraApp` of the repository
+[SparlectraApp.jl](https://github.com/Welthulk/SparlectraApp.jl). Add it
+next to the library:
 
 ```julia
 using Pkg
-Pkg.activate("path/to/Sparlectra/app")   # the checkout's app/ directory
-Pkg.instantiate()                        # first time only
+Pkg.add(["Sparlectra", "SparlectraApp"])
 using Sparlectra, SparlectraApp
 ```
 
-On the library project (`julia --project=.`) only `SparlectraApp` is
-missing: put `app/` on the load path, as `start_webui.jl` does, or
-activate `app/` as above:
-
-```julia
-push!(LOAD_PATH, joinpath(pwd(), "app"))   # from the checkout root
-using Sparlectra, SparlectraApp
-```
+From a SparlectraApp checkout, `julia --project=<checkout>` loads both:
+the environment of the checkout carries the library and the format
+adapters. Its `tools/dev_env.jl` takes them from a Sparlectra checkout
+instead of the registry.
 
 ## The configuration file
 
@@ -59,7 +53,7 @@ template carries every key with its default and a comment:
 
 ```julia
 using Sparlectra
-using SparlectraApp   # service API: environment app/, or app/ on the load path
+using SparlectraApp   # service API: Pkg.add("SparlectraApp"), or a SparlectraApp checkout
 cp(Sparlectra.DEFAULT_SPARLECTRA_CONFIG_PATH, "my_configuration.yaml")
 ```
 

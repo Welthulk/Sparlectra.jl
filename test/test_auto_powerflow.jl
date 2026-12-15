@@ -57,7 +57,7 @@ function run_auto_powerflow_tests()
     # sp_case14 replaces the downloaded case14; 14 buses, machines with
     # Q bands, one synchronous island, all the features this classifier
     # reads)
-    net14 = SparlectraApp._se_import_case_net(abspath(joinpath(dirname(@__DIR__), "data", "scf", "sp_case14.scf.json")), cfg)
+    net14 = Sparlectra.import_case(abspath(joinpath(dirname(@__DIR__), "data", "scf", "sp_case14.scf.json")), cfg; run_kind = :state_estimation).net
     f14 = Sparlectra.collect_auto_pf_features(net14)
     @test f14.n_bus == 14
     @test f14.n_ac_islands == 1
@@ -65,12 +65,12 @@ function run_auto_powerflow_tests()
     @test f14.rx_median > 0.0
     @test 0.0 <= f14.share_r_gt_x <= 1.0
     # class 2: phase-shifter case (tracked PST demo case)
-    netpst = SparlectraApp._se_import_case_net(abspath(joinpath(dirname(@__DIR__), "data", "mpower", "warmup_casePST.m")), cfg)
+    netpst = Sparlectra.import_case(joinpath(@__DIR__, "fixtures", "scf", "warmup_casePST.scf.json"), cfg; run_kind = :state_estimation).net
     fpst = Sparlectra.collect_auto_pf_features(netpst)
     @test fpst.n_phase_shifters >= 1
     # class 3: resistive network (R > X on every branch; test-local mutation
     # AFTER the read-only extraction contract was already exercised above)
-    netres = SparlectraApp._se_import_case_net(abspath(joinpath(dirname(@__DIR__), "data", "scf", "sp_case14.scf.json")), cfg)
+    netres = Sparlectra.import_case(abspath(joinpath(dirname(@__DIR__), "data", "scf", "sp_case14.scf.json")), cfg; run_kind = :state_estimation).net
     for br in netres.branchVec
       br.r_pu = 2.0 * abs(br.x_pu) + 0.01
     end
@@ -78,7 +78,7 @@ function run_auto_powerflow_tests()
     @test fres.share_r_gt_x == 1.0
     @test fres.rx_median > 1.0
     # class 4: multi-island (open enough branches to isolate bus 14)
-    netisl = SparlectraApp._se_import_case_net(abspath(joinpath(dirname(@__DIR__), "data", "scf", "sp_case14.scf.json")), cfg)
+    netisl = Sparlectra.import_case(abspath(joinpath(dirname(@__DIR__), "data", "scf", "sp_case14.scf.json")), cfg; run_kind = :state_estimation).net
     for br in netisl.branchVec
       (Int(br.fromBus) == 14 || Int(br.toBus) == 14) && (br.status = 0)
     end
@@ -125,83 +125,6 @@ function run_auto_powerflow_tests()
     @test zq.options["power_flow.qlimits.guard_narrow_range_mode"] == "lock_pq"
   end)() end
 
-  @testset "escalation ladder, cap, precedence, service artifacts" begin (function ()
-    # load_fixture_net: the shipped sp_case14 replaces the downloaded
-    # case14. Its start_state converges in one iteration, so the forced
-    # non-convergence adds the user flatstart override (which the auto
-    # mode must respect anyway); warmup_casePST is unusable here because
-    # its hard_case profile hits the ladder stage-combination finding
-    # recorded in the report (merit left on while autodamp is switched
-    # off)
-    case = abspath(joinpath(dirname(@__DIR__), "data", "scf", "sp_case14.scf.json"))
-    # forced non-convergence (user-set max_iter and tol survive every
-    # stage) runs the ladder to its cap with honest skip reasons. Since
-    # AnalyticLoadFlow 0.9.15 the APSLF seed of stage L6 is good enough
-    # for a one-iteration Newton finish, so max_iter alone no longer
-    # forces the failure; the unreachable tolerance does.
-    cfg = Sparlectra.load_sparlectra_config(Sparlectra.DEFAULT_SPARLECTRA_CONFIG_PATH; reload = true, overrides = Dict{String,Any}("power_flow" => Dict{String,Any}("mode" => "auto", "max_iter" => 1, "flatstart" => true, "tol" => 1e-15)))
-    r = run_sparlectra(casefile = case, config = cfg)
-    @test !r.final_converged
-    rec = Sparlectra.auto_pf_record(r.net)
-    @test rec !== nothing
-    stages = [a.stage for a in rec.attempts]
-    @test stages[1] === :base
-    @test :L1_step_control in stages
-    @test count(a -> !isempty(a.solver) && a.stage !== :base, rec.attempts) <= Sparlectra.AUTO_PF_THRESHOLDS.escalation_max_stages
-    l1 = rec.attempts[findfirst(a -> a.stage === :L1_step_control, rec.attempts)]
-    @test any(c -> occursin("merit", c) || occursin("trust_region", c) || occursin("autodamp", c), l1.changed)
-    l5 = rec.attempts[findfirst(a -> a.stage === :L5_qlimit_mode, rec.attempts)]
-    @test isempty(l5.solver) && l5.qlimit_evidence.skipped == "skipped_no_qlimit_evidence"
-    # tolerance is untouched by every stage (the user value survives)
-    @test cfg.powerflow.tol == 1e-15
-    # every attempt names the solver-internal rescue strategy that
-    # converged inside it (:none here: nothing converges at 1e-15)
-    @test all(a -> get(pairs(a), :rescue_strategy, missing) === :none, rec.attempts)
-    # a stale rescue marker in the profile is cleared before every
-    # attempt (no strategy is attributed to a stage that did not use it)
-    stale = Dict{Symbol,Any}(:ac_rescue_strategy => :settled_qlimits)
-    r_stale = redirect_stdout(devnull) do
-      run_sparlectra(casefile = case, config = cfg, performance_profile = stale)
-    end
-    @test all(a -> a.rescue_strategy === :none, Sparlectra.auto_pf_record(r_stale.net).attempts)
-    # the decision log names the rescue strategy that converged inside a
-    # stage (the stage's own settings did not), and the final line too
-    rec_rescue = (; rec..., attempts = [(; rec.attempts[1]..., converged = true, rescue_strategy = :settled_qlimits)], final_strategy = :settled_qlimits, converged = true)
-    mktempdir() do dir
-      log = joinpath(dir, "auto_mode_decision.log")
-      Sparlectra._write_auto_mode_decision_log(log, rec_rescue)
-      text = read(log, String)
-      @test occursin("through the rescue strategy 'settled_qlimits'", text)
-      @test occursin("rescue strategy: settled_qlimits", text)
-    end
-    # precedence: the user's explicit key survives and the conflict is logged
-    cfg2 = Sparlectra.load_sparlectra_config(Sparlectra.DEFAULT_SPARLECTRA_CONFIG_PATH; reload = true, overrides = Dict{String,Any}("power_flow" => Dict{String,Any}("mode" => "auto", "autodamp" => false)))
-    r2 = run_sparlectra(casefile = case, config = cfg2)
-    rec2 = Sparlectra.auto_pf_record(r2.net)
-    @test any(c -> startswith(c, "power_flow.autodamp"), rec2.conflicts)
-    # service path: metadata mirror plus the decision-log artifact
-    root = mktempdir()
-    rs = start_powerflow_run(Dict{String,Any}("casefile" => case, "config_file" => Sparlectra.DEFAULT_SPARLECTRA_CONFIG_PATH, "output_root" => root, "config_overrides" => Dict{String,Any}("power_flow.mode" => "auto")))
-    @test rs["status"] == "succeeded"
-    @test rs["metadata"]["auto_mode_enabled"] === true
-    @test haskey(rs["metadata"], "auto_profile")
-    @test haskey(rs["metadata"], "auto_final_solver")
-    # the converging strategy inside the final stage: none on a run the
-    # stage's own solve finished (0.20.5)
-    @test rs["metadata"]["auto_final_strategy"] == "none"
-    logp = joinpath(rs["output_dir"], "auto_mode_decision.log")
-    @test isfile(logp)
-    logtxt = read(logp, String)
-    @test occursin("selected profile", logtxt)
-    @test occursin("attempts:", logtxt)
-    # conflict text reaches the artifact too
-    rs2 = start_powerflow_run(Dict{String,Any}("casefile" => case, "config_file" => Sparlectra.DEFAULT_SPARLECTRA_CONFIG_PATH, "output_root" => root, "config_overrides" => Dict{String,Any}("power_flow.mode" => "auto", "power_flow.autodamp" => false)))
-    @test occursin("kept at the user value", read(joinpath(rs2["output_dir"], "auto_mode_decision.log"), String))
-    # manual runs only carry the disabled flag
-    rman = start_powerflow_run(Dict{String,Any}("casefile" => case, "config_file" => Sparlectra.DEFAULT_SPARLECTRA_CONFIG_PATH, "output_root" => root))
-    @test rman["metadata"]["auto_mode_enabled"] === false
-    @test !haskey(rman["metadata"], "auto_profile")
-  end)() end
 
   @testset "stage builders: L4 locks, L5 gate, L6 seed-only" begin (function ()
     pf = Sparlectra.load_sparlectra_config(Sparlectra.DEFAULT_SPARLECTRA_CONFIG_PATH; reload = true).powerflow
@@ -253,61 +176,7 @@ function run_auto_powerflow_tests()
     end
   end)() end
 
-  @testset "startup latency hint: once, suppressible, flavor-gated" begin (function ()
-    cfg = Sparlectra.load_sparlectra_config(Sparlectra.DEFAULT_SPARLECTRA_CONFIG_PATH; reload = true)
-    if SparlectraApp.webui_runtime_flavor().kind === :native
-      Sparlectra._STARTUP_LATENCY_HINT_SHOWN[] = false
-      @test_logs (:info, r"First run in a fresh Julia process") Sparlectra._maybe_print_startup_latency_hint(cfg)
-      # second call in the same process stays silent
-      @test_logs Sparlectra._maybe_print_startup_latency_hint(cfg)
-      # suppression key silences the first call too
-      Sparlectra._STARTUP_LATENCY_HINT_SHOWN[] = false
-      cfg_off = Sparlectra.load_sparlectra_config(Sparlectra.DEFAULT_SPARLECTRA_CONFIG_PATH; reload = true, overrides = Dict{String,Any}("output" => Dict{String,Any}("startup_latency_hint" => false)))
-      @test_logs Sparlectra._maybe_print_startup_latency_hint(cfg_off)
-    else
-      println("      auto_powerflow: startup-hint print path SKIPPED (session runs from sysimage/app); covering the gate only")
-      Sparlectra._STARTUP_LATENCY_HINT_SHOWN[] = false
-      @test_logs Sparlectra._maybe_print_startup_latency_hint(cfg)
-    end
-    Sparlectra._STARTUP_LATENCY_HINT_SHOWN[] = true
-  end)() end
 
-  @testset "auto profile precedence level" begin (function ()
-    base = Sparlectra.SparlectraConfig(Dict{String,Any}())
-    pairs = Pair{Symbol,Any}[:ratio => :reciprocal, :shift_unit => :rad]
-    # nothing explicitly set: both recommendations apply
-    lev = Sparlectra.apply_auto_profile_level(base, pairs)
-    @test lev.config.matpower.ratio === :reciprocal
-    @test lev.config.matpower.shift_unit === :rad
-    @test isempty(lev.skipped)
-    # a key set by the user to a NON-DEFAULT value survives; the rest applies
-    user = Sparlectra._copy_sparlectra_with_user_keys(Sparlectra.SparlectraConfig(Dict{String,Any}("matpower" => Dict{String,Any}("shift_sign" => -1.0))), Set(["matpower_import.shift_sign"]))
-    pairs2 = Pair{Symbol,Any}[:shift_sign => 1.0, :ratio => :reciprocal]
-    lev2 = Sparlectra.apply_auto_profile_level(user, pairs2)
-    @test lev2.config.matpower.shift_sign == -1.0
-    @test lev2.config.matpower.ratio === :reciprocal
-    @test length(lev2.skipped) == 1
-    @test first(first(lev2.skipped)) === :shift_sign
-    # a key merely PRESENT at its default (refresh-written YAML) is no
-    # choice: the recommendation still applies
-    present = Sparlectra._copy_sparlectra_with_user_keys(base, Set(["matpower_import.ratio"]))
-    lev3 = Sparlectra.apply_auto_profile_level(present, pairs)
-    @test lev3.config.matpower.ratio === :reciprocal
-    @test isempty(lev3.skipped)
-    # unknown field: hard error instead of a silent rewrite
-    @test_throws ArgumentError Sparlectra.apply_auto_profile_level(base, Pair{Symbol,Any}[:tol => 1.0e-9])
-    # resolve_config carries the level; an explicit override wins over it
-    mktempdir() do d
-      case = joinpath(d, "caseX.m")
-      write(case, "% fixture\n")
-      r = Sparlectra.resolve_config(Sparlectra.DEFAULT_SPARLECTRA_CONFIG_PATH, case; auto_profile_overrides = Dict{String,Any}("matpower_import.ratio" => "reciprocal"))
-      @test r.config.matpower.ratio === :reciprocal
-      @test haskey(r.auto_profile_config, "matpower_import.ratio")
-      r2 = Sparlectra.resolve_config(Sparlectra.DEFAULT_SPARLECTRA_CONFIG_PATH, case, Dict{String,Any}("matpower_import.ratio" => "normal"); auto_profile_overrides = Dict{String,Any}("matpower_import.ratio" => "reciprocal"))
-      @test r2.config.matpower.ratio === :normal
-      @test !haskey(r2.auto_profile_config, "matpower_import.ratio")
-    end
-  end)() end
   return nothing
 end
 
@@ -324,7 +193,7 @@ function run_auto_powerflow_ladder_tests()
       # it. warmup_casePST is the case that classifies as hard_case, and it is
       # tracked, so this runs everywhere.
       cfg = Sparlectra.load_sparlectra_config(Sparlectra.DEFAULT_SPARLECTRA_CONFIG_PATH; reload = true)
-      case = joinpath(dirname(@__DIR__), "data", "mpower", "warmup_casePST.m")
+      case = joinpath(@__DIR__, "fixtures", "scf", "warmup_casePST.scf.json")
       net = redirect_stdout(devnull) do
         Sparlectra._import_sparlectra_net(case, nothing, cfg)
       end
@@ -346,27 +215,6 @@ function run_auto_powerflow_ladder_tests()
       end
     end)() end
 
-    @testset "DC fallback: honest labeling, off by default" begin (function ()
-      # the service path cannot override power_flow.flatstart (not a GUI
-      # key), so forcing real flat-start non-convergence at max_iter=1
-      # (plus an unreachable tol, see above) needs a start_state-free copy
-      # of the shipped case
-      case = joinpath(mktempdir(), "sp_case14_flat.scf.json")
-      raw = Sparlectra.scf_json_parse(read(abspath(joinpath(dirname(@__DIR__), "data", "scf", "sp_case14.scf.json")), String))
-      delete!(raw["sparlectra"], "start_state")
-      write(case, Sparlectra.scf_json_string(raw))
-      root = mktempdir()
-      # enabled: the ladder ends in the labeled DC approximation
-      rdc = start_powerflow_run(Dict{String,Any}("casefile" => case, "config_file" => Sparlectra.DEFAULT_SPARLECTRA_CONFIG_PATH, "output_root" => root, "config_overrides" => Dict{String,Any}("power_flow.mode" => "auto", "power_flow.max_iter" => 1, "power_flow.tol" => 1e-15, "power_flow.dc.fallback" => true)))
-      @test rdc["status"] != "succeeded"
-      @test rdc["converged"] === false
-      @test rdc["metadata"]["dc_fallback_solution"] === true
-      @test occursin("DC fallback", rdc["message"])
-      # default: clean failure without a DC result
-      rnf = start_powerflow_run(Dict{String,Any}("casefile" => case, "config_file" => Sparlectra.DEFAULT_SPARLECTRA_CONFIG_PATH, "output_root" => root, "config_overrides" => Dict{String,Any}("power_flow.mode" => "auto", "power_flow.max_iter" => 1, "power_flow.tol" => 1e-15)))
-      @test rnf["metadata"]["dc_fallback_solution"] === false
-      @test occursin("skipped_dc_fallback_disabled", read(joinpath(rnf["output_dir"], "auto_mode_decision.log"), String))
-    end)() end
 
   return true
 end

@@ -1,5 +1,7 @@
 # [Start strategies by case](@id start_strategies_page)
 
+Symbols and units follow the [Notation](notation.md) page.
+
 A flat start sets every angle to the slack angle, PV and slack buses to
 their setpoint magnitudes and PQ buses to the mean setpoint of the slack and
 PV buses of their AC island (1 pu in an island without one,
@@ -17,8 +19,11 @@ From the cheapest to the most expensive, each with its key under
 
 1. **Flat start, plain Newton**: `flatstart: true`, `autodamp: false`,
    `start_mode.start_projection: false`.
-2. **More iterations**: `max_iter: 80` instead of 30; decides nothing
-   below, a flat start that diverges in 16 steps diverges in 80 too.
+2. **More iterations**: `max_iter: 80` instead of 30. For the cases in the
+   table below it decides nothing: a flat start that diverged in 16 steps
+   diverged in 80 too. That is an observation on these cases, not a rule;
+   a higher limit does not remove a cause of divergence, but it can help
+   where Newton converges slowly.
 3. **Adaptive damping**: `autodamp: true`; the step is shortened whenever
    the full step does not reduce the mismatch.
 4. **DC-seed angles**: `flatstart: false`, `start_mode.angle_mode: dc`,
@@ -51,8 +56,11 @@ leave the flat profile: they start at the current-free value of their
 lowest-impedance winding, while PQ buses keep the mean setpoint of their
 island, PV and slack buses their setpoints, and every angle at the slack
 angle. A stiff winding off nominal otherwise
-dominates the start: on the CGMES MiniGrid the flat star point drives
-164 pu of active power on a 9 MW case and the polar update diverges; with
+dominates the start: on the CGMES MiniGrid (base power 100 MVA) the two
+star points of the three-winding transformers T3 and T4 start at 1 pu,
+and their 110 kV windings (ratio 0.96491, r 0.00044 pu) each push about
+85 pu into the 110 kV bus 2, which takes 164 pu, about 16 400 MW, on a 9
+MW case; the polar update diverges from that start. With
 the star points at their ratio the MiniGrid converges from the flat start in
 four steps. A network without auxiliary buses starts exactly flat.
 

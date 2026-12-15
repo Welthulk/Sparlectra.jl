@@ -110,7 +110,7 @@ function run_tap_controller_tests()
 
     addPowerTransformerControl!(net; trafo = string(tbr.branchIdx), mode = :voltage, target_bus = "Load", target_vm_pu = 1.03, control_ratio = true, control_phase = false, deadband_vm_pu = 5e-3)
     addPowerTransformerControl!(net; trafo = string(tbr.branchIdx), mode = :branch_active_power, target_branch = ("Slack", "Mid"), p_target_mw = round(p0) + 8.0, control_ratio = false, control_phase = true, deadband_p_mw = 2.0)
-    @test length(Sparlectra._tap_controllers(net)) == 2
+    @test length(Sparlectra.tap_controllers(net)) == 2
 
     # Per-actuator exclusivity: both actuators are taken now.
     @test_throws ErrorException addPowerTransformerControl!(net; trafo = string(tbr.branchIdx), mode = :voltage, target_bus = "Load", target_vm_pu = 1.0)
@@ -118,7 +118,7 @@ function run_tap_controller_tests()
 
     result = run_sparlectra(net = net, config = _runner_cfg())
     @test result.numerical_converged
-    ctrls = Sparlectra._tap_controllers(net)
+    ctrls = Sparlectra.tap_controllers(net)
     @test all(c -> c.converged, ctrls)
     @test abs(get_bus_vm_pu(net, "Load") - 1.03) <= 5e-3
     @test abs(get_branch_p_from_to_mw(net, "Slack", "Mid") - (round(p0) + 8.0)) <= 2.0
@@ -211,7 +211,7 @@ function run_tap_controller_tests()
     @test erg == 0
     @test tbr.tap_ratio != ratio_before
     @test tbr.tap_ratio > ratio_before
-    ctrl = Sparlectra._tap_controllers(net)[1]
+    ctrl = Sparlectra.tap_controllers(net)[1]
     if ctrl.converged
       @test abs(get_bus_vm_pu(net, "Load") - 0.98) <= 0.05
     else
@@ -236,7 +236,7 @@ function run_tap_controller_tests()
     add_tap_ctrl!(inet)
     ires = redirect_stdout(() -> run_control!(inet; pf_config = pf), devnull)
     @test ires.status === :converged
-    @test only(Sparlectra._tap_controllers(inet)).converged
+    @test only(Sparlectra.tap_controllers(inet)).converged
     @test itbr.tap_ratio != 1.0
     @test abs(get_bus_vm_pu(inet, "Load") - 1.035) <= 5e-3
     @test rres.status === :converged
@@ -265,14 +265,14 @@ function run_tap_controller_tests()
     tight = PowerFlowConfig(max_iter = 1, tol = 1e-9)
     r_run = itbr.tap_ratio
     @test r_run + itbr.tap_step <= itbr.tap_max   # the probe can step up
-    rdir = redirect_stdout(() -> Sparlectra._ratio_probe_direction(inet, itbr, only(Sparlectra._tap_controllers(inet)), tight), devnull)
+    rdir = redirect_stdout(() -> Sparlectra._ratio_probe_direction(inet, itbr, only(Sparlectra.tap_controllers(inet)), tight), devnull)
     @test rdir == 0.0
     @test itbr.tap_ratio == r_run && itbr.ratio == r_run
     Sparlectra.clearTapControllers!(inet)
     addPowerTransformerControl!(inet; trafo = string(itbr.branchIdx), mode = :branch_active_power, target_branch = ("Slack", "Mid"), p_target_mw = 0.0, control_ratio = false, control_phase = true)
     redirect_stdout(() -> runpf!(inet; config = pf), devnull)
     phi_run, x_run = itbr.phase_shift_deg, itbr.x_pu
-    pdir = redirect_stdout(() -> Sparlectra._phase_probe_direction(inet, itbr, only(Sparlectra._tap_controllers(inet)), tight), devnull)
+    pdir = redirect_stdout(() -> Sparlectra._phase_probe_direction(inet, itbr, only(Sparlectra.tap_controllers(inet)), tight), devnull)
     @test pdir == 0.0
     @test itbr.phase_shift_deg == phi_run && itbr.angle == phi_run && itbr.x_pu == x_run
 
@@ -287,7 +287,7 @@ function run_tap_controller_tests()
     end
     bnet, bbr, bres = blocked_run(20)
     @test bres.status === :blocked
-    @test bbr.tap_ratio == bbr.tap_min && only(Sparlectra._tap_controllers(bnet)).at_limit
+    @test bbr.tap_ratio == bbr.tap_min && only(Sparlectra.tap_controllers(bnet)).at_limit
     @test bres.powerflow_solves == bres.outer_iterations + 1
     snet, sbr = _build_net()
     (sbr.tap_ratio, sbr.ratio) = (bbr.tap_ratio, bbr.ratio)
@@ -516,7 +516,7 @@ function run_tap_controller_tests()
 
     ctrl = PowerTransformerControl(trafo = "", mode = :voltage, target_bus = "B3", target_vm_pu = 0.99, control_ratio = true, control_phase = false)
     addPIModelTrafo!(net = net, fromBus = "B1", toBus = "B2", r_pu = 0.01, x_pu = 0.08, b_pu = 0.0, ratio = 1.0, shift_deg = 0.0, status = 1, controls = [ctrl])
-    ctrls = Sparlectra._tap_controllers(net)
+    ctrls = Sparlectra.tap_controllers(net)
     @test length(ctrls) == 1
     @test ctrls[1].trafo == string(getNetBranch(net = net, fromBus = "B1", toBus = "B2").branchIdx)
     @test length(net.trafos[1].side1.controls) == 1
@@ -567,7 +567,7 @@ function run_tap_controller_tests()
     result = run_control!(net; controllers = collect_outer_controllers(net), pf_config = pf, control_config = ControlConfig(max_outer_iterations = 15), verbose = 0)
     @test result.status == :converged
     @test abs(get_bus_vm_pu(net, "Load") - 1.05) <= 5e-4
-    ctrl = Sparlectra._machine_controllers(net)[1]
+    ctrl = Sparlectra.machine_controllers(net)[1]
     @test ctrl.converged
     @test !ctrl.at_limit
     @test ctrl.qmin_mvar <= ctrl.q_mvar <= ctrl.qmax_mvar
@@ -583,7 +583,7 @@ function run_tap_controller_tests()
     addMachineVoltageControl!(rvc_lim_net; bus = "GenBus", target_bus = "Load", target_vm_pu = 1.0, deadband_vm_pu = 5e-4)
     rvc_lim = run_control!(rvc_lim_net; controllers = collect_outer_controllers(rvc_lim_net), pf_config = pf, control_config = ControlConfig(max_outer_iterations = 15), verbose = 0)
     @test rvc_lim.status in (:converged, :blocked)
-    rvc_lim_ctrl = Sparlectra._machine_controllers(rvc_lim_net)[1]
+    rvc_lim_ctrl = Sparlectra.machine_controllers(rvc_lim_net)[1]
     @test (rvc_lim_ctrl.at_limit, rvc_lim_ctrl.converged) == (true, false)
     @test isapprox(rvc_lim_ctrl.q_mvar, -2.0; atol = 1e-6)
     @test abs(get_bus_vm_pu(rvc_lim_net, "Load") - 1.0) > 5e-4
@@ -705,7 +705,7 @@ function run_tap_controller_tests()
                                     ("in its band", (t, _) -> (t.deadband_vm_pu = 0.15), true),
                                     ("at its limit", (_, br) -> Sparlectra._set_ratio_tap!(br, br.tap_min), true))
       net, tbr, bank = build(1)
-      tap = only(Sparlectra._tap_controllers(net))
+      tap = only(Sparlectra.tap_controllers(net))
       prep(tap, tbr)
       ratio_before = tbr.tap_ratio
       tap.locked = true
@@ -720,7 +720,7 @@ function run_tap_controller_tests()
     net, tbr, bank = build(1)
     res = run_control!(net)
     @test tbr.tap_ratio == tbr.tap_min
-    @test only(Sparlectra._tap_controllers(net)).at_limit
+    @test only(Sparlectra.tap_controllers(net)).at_limit
     @test bank.bs_mvar > 0.0
     first_bank_pass = minimum(r.outer_iteration for r in res.trace if r.controller_type == "ShuntVoltageControl")
     @test first_bank_pass > 1
@@ -755,7 +755,7 @@ function run_tap_controller_tests()
     # although 1.01 - 1.0 lies a little above 0.01 in floats
     enet, _, _ = build(0)
     clearShuntControllers!(enet)
-    only(Sparlectra._tap_controllers(enet)).deadband_vm_pu = 0.01
+    only(Sparlectra.tap_controllers(enet)).deadband_vm_pu = 0.01
     @test_logs addShuntVoltageControl!(enet; bus = "Load", target_vm_pu = 1.01, bs_min_mvar = 0.0, bs_max_mvar = 30.0, step_mvar = 5.0, deadband_vm_pu = 0.02, priority = 1)
 
     # config surface: every type takes the key; a negative rank fails at
@@ -782,7 +782,7 @@ function run_tap_controller_tests()
     rnet, rtbr, rbank = build(1; tap_min = 0.975)
     rres = run_control!(rnet)
     rtaps = filter(r -> r.controller_type == "PowerTransformerControl", rres.trace)
-    @test rtbr.tap_ratio == 0.975 && only(Sparlectra._tap_controllers(rnet)).at_limit
+    @test rtbr.tap_ratio == 0.975 && only(Sparlectra.tap_controllers(rnet)).at_limit
     @test all(r -> r.tap_ratio >= 0.975 - 1e-12, rtaps)
     @test rbank.bs_mvar > 0.0
     @test minimum(r.outer_iteration for r in rres.trace if r.controller_type == "ShuntVoltageControl") == minimum(r.outer_iteration for r in rtaps if r.at_limit) + 1
@@ -794,7 +794,7 @@ function run_tap_controller_tests()
     ptbr.tap_ratio_points = [0.95, 0.9625, 0.98, 0.99, 1.0, 1.0125, 1.025, 1.05]
     pres = run_control!(pnet)
     ptaps = filter(r -> r.controller_type == "PowerTransformerControl", pres.trace)
-    @test ptbr.tap_ratio == 0.98 && only(Sparlectra._tap_controllers(pnet)).at_limit
+    @test ptbr.tap_ratio == 0.98 && only(Sparlectra.tap_controllers(pnet)).at_limit
     @test all(r -> r.tap_ratio in ptbr.tap_ratio_points && r.tap_ratio >= 0.975, ptaps)
     @test pbank.bs_mvar > 0.0
     @test minimum(r.outer_iteration for r in pres.trace if r.controller_type == "ShuntVoltageControl") == minimum(r.outer_iteration for r in ptaps if r.at_limit) + 1
@@ -869,7 +869,7 @@ function run_tap_controller_tests()
       e
     end
     tnet, _, _ = build(1)
-    tctrl = only(Sparlectra._tap_controllers(tnet))
+    tctrl = only(Sparlectra.tap_controllers(tnet))
     @test apply_tap(tnet, Dict{String,Any}("tap_min" => 0.975)) == 0
     @test (tctrl.tap_min, tctrl.tap_max) == (0.975, nothing)
     @test apply_tap(tnet, Dict{String,Any}("tap_max" => 1.0)) == 0
@@ -882,7 +882,7 @@ function run_tap_controller_tests()
     e = apply_err(tnet, Dict{String,Any}("target_bus" => "Load", "target_vm_pu" => 1.0, "tap_max" => 1.2))
     @test e isa ArgumentError && occursin("control.controllers.tap", e.msg) && occursin("tap_max = 1.2 lies outside", e.msg)
     @test apply_tap(tnet, Dict{String,Any}("target_bus" => "Load", "target_vm_pu" => 1.0, "tap_min" => 0.975)) == 1
-    @test only(Sparlectra._tap_controllers(tnet)).tap_min == 0.975
+    @test only(Sparlectra.tap_controllers(tnet)).tap_min == 0.975
 
     # a start ratio of 1.0 outside the control range (tap_min above it)
     # goes onto the nearer end of the range in the first pass, whatever the
@@ -927,7 +927,7 @@ function run_tap_controller_tests()
       sres = @test_logs (:warn, start_warning) run_control!(snet)
       @test sbr.tap_ratio ≈ ratio_in atol = 1e-12
       @test first(r.tap_ratio for r in sres.trace if r.controller_type == "PowerTransformerControl") ≈ ratio_in atol = 1e-12
-      @test sres.status === :blocked && only(Sparlectra._tap_controllers(snet)).at_limit
+      @test sres.status === :blocked && only(Sparlectra.tap_controllers(snet)).at_limit
     end
   end)() end
 

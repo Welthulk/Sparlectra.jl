@@ -43,7 +43,7 @@ _tap_wrap_deg(d::Float64)::Float64 = d - 360.0 * round(d / 360.0)
 # derived from the typed models of a resolved winding (origin :typed); the
 # set derived from the branch fields (origin :fields). An empty set means the
 # branch has no tap changer and is never released.
-function _effective_tap_changers(br::Branch)::Union{Nothing,SETapChangerSet}
+function effective_tap_changers(br::Branch)::Union{Nothing,SETapChangerSet}
   br.ratio == 0.0 && return nothing
   br.se_tap_changers === nothing || return br.se_tap_changers
   (br.taps_derived && br.tap_winding !== nothing) && return _typed_tap_changers(br, br.tap_winding)
@@ -143,7 +143,7 @@ end
 # branch through _du_tap_split. A ratio changer and a Delta-u changer along
 # the real axis cannot be split when t has a phase part (_du_tap_split
 # throws there); the set then starts both at neutral and the start position
-# search (_tap_s_from_branch) reports the mismatch. The test below is the
+# search (tap_s_from_branch) reports the mismatch. The test below is the
 # one _du_tap_split makes before it throws.
 function _tap_du_positions(br::Branch, psi_deg::Float64)::Tuple{Float64,Float64}
   if br.has_ratio_tap && br.tap_step > 0.0 && abs(sin(deg2rad(psi_deg))) < 1e-9
@@ -200,8 +200,8 @@ end
 # order. An additive changer adds its steps to the ratio; every other one
 # multiplies (side :from) or divides (side :to) by its factor magnitude and
 # adds or subtracts its angle.
-function _tap_set_ratio_shift(set::SETapChangerSet, s::AbstractVector{<:Real})::Tuple{Float64,Float64}
-  length(s) == length(set.changers) || throw(ArgumentError("_tap_set_ratio_shift: $(length(s)) step states for $(length(set.changers)) changers."))
+function tap_set_ratio_shift(set::SETapChangerSet, s::AbstractVector{<:Real})::Tuple{Float64,Float64}
+  length(s) == length(set.changers) || throw(ArgumentError("tap_set_ratio_shift: $(length(s)) step states for $(length(set.changers)) changers."))
   R = set.ratio_n
   Phi = set.shift_n_deg
   for (c, ch) in enumerate(set.changers)
@@ -226,7 +226,7 @@ end
 # dPhi = e da. The additive changer is the first of its set and the later
 # changers multiply onto R_a = R_n + s step_abs, so dR = step_abs R / R_a.
 function _tap_set_partials(set::SETapChangerSet, s::AbstractVector{<:Real}, c::Int)::NTuple{4,Float64}
-  R, Phi = _tap_set_ratio_shift(set, s)
+  R, Phi = tap_set_ratio_shift(set, s)
   ch = set.changers[c]
   ch.additive && return (R, Phi, ch.step_abs * R / (set.ratio_n + s[c] * ch.step_abs), 0.0)
   m, _ = _tap_changer_factor(ch, s[c])
@@ -456,7 +456,7 @@ end
 # release mode of a transformer from the roles of its effective set:
 # :both, :ratio, :pst, or nothing (line, or no tap changer)
 function _tap_release_mode(br::Branch)::Union{Nothing,Symbol}
-  set = _effective_tap_changers(br)
+  set = effective_tap_changers(br)
   (set === nothing || isempty(set.changers)) && return nothing
   hr = any(ch -> ch.role === :ratio, set.changers)
   hp = any(ch -> ch.role === :phase, set.changers)
@@ -472,7 +472,7 @@ end
 function _case_has_tap_changers(net::Net)::Bool
   for (k, br) in enumerate(net.branchVec)
     br.ratio == 0.0 && continue
-    _branch_terminal_state(br) == :closed || continue
+    branch_terminal_state(br) == :closed || continue
     _tap_release_mode(br) === nothing && continue
     _is_machine_transformer(net, k) && continue
     return true
@@ -525,10 +525,10 @@ end
 # is separable; inseparable steps (two ratio changers on one branch) cannot
 # be read from one complex number. Needed because tap controllers, a
 # write-back or user edits move the branch after the import.
-function _tap_s_from_branch(set::SETapChangerSet, br::Branch)::Union{Nothing,Vector{Float64}}
+function tap_s_from_branch(set::SETapChangerSet, br::Branch)::Union{Nothing,Vector{Float64}}
   s = Float64[ch.step - ch.neutral for ch in set.changers]
   function resid(x)
-    R, Phi = _tap_set_ratio_shift(set, x)
+    R, Phi = tap_set_ratio_shift(set, x)
     return [R / br.tap_ratio - 1.0, deg2rad(_tap_wrap_deg(Phi - br.phase_shift_deg))]
   end
   r = resid(s)

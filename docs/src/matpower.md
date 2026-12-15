@@ -37,7 +37,7 @@ net = result.net
 the user case cache and returns the absolute path; a `.jl` name
 (`ensure_casefile("case14.jl")`) requests a generated `.jl` companion
 file. Pass `path` for local files and `config` for a loaded configuration
-(`load_sparlectra_config("examples/configuration.yaml")`).
+(`load_sparlectra_config("config/configuration.yaml")`).
 
 `run_sparlectra_cases` runs several configured cases in order; a non-empty
 `runtime.cases` list wins over `runtime.case`, and performance profiles
@@ -108,10 +108,11 @@ case_name, baseMVA, busData, genData, branchData = casefileparser("case9.m")
 println("Number of buses: $(size(busData, 1))")
 ```
 
-`examples/powerflow/matpower_import.jl` resolves `runtime.julia_threads`
+[`examples/powerflow/matpower_import.jl`](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/examples/powerflow/matpower_import.jl) resolves `runtime.julia_threads`
 after the CLI (`--julia-threads=8`) and environment
 (`SPARLECTRA_JULIA_THREADS`) overrides and re-executes itself once with
-that `--threads` setting when it differs from `Threads.nthreads()`:
+that `--threads` setting when it differs from `Threads.nthreads()`. In a
+checkout of SparlectraWorkshops.jl:
 
 ```bash
 julia --threads=8 --project=. examples/powerflow/matpower_import.jl
@@ -228,12 +229,12 @@ state scores below 0.1 pu. In `apply` mode a changed option is shown as
 reproduce a run, copy the logged final effective options (or enable
 `diagnostics.log_effective_config`) into a tracked configuration file.
 
-`examples/powerflow/matpower_import_multi_config.jl` runs one case against
+[`examples/powerflow/matpower_import_multi_config.jl`](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/examples/powerflow/matpower_import_multi_config.jl) runs one case against
 several YAML files (repeated `--config=...`, or `--configs=A,B,C`) to
 check whether `model.auto_profile`, `power_flow.wrong_branch_detection` or
 start-mode settings change the final solver status; `--status-only` prints
 the status and wrong-branch fields per configuration, `--runner` delegates
-to `Sparlectra.run_matpower_case`:
+to `Sparlectra.run_matpower_case`. In a checkout of SparlectraWorkshops.jl:
 
 ```bash
 julia --project=. examples/powerflow/matpower_import_multi_config.jl \

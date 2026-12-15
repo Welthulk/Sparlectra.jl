@@ -1,0 +1,62 @@
+# Copyright 2023–2026 Udo Schmitz
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# file: lib/SparlectraAdapters/test/test_transformer_phase_shift.jl
+# purpose: tests transformer tap and phase-shift sign conventions, the
+#          central impedance-correction factor in equicircuit.jl, and that
+#          MATPOWER import applies the configured tap-changer model
+
+function run_transformer_phase_shift_tests()
+  function _make_pi_trafo_branch(; shift_deg::Float64, ratio::Float64 = 1.0)::Branch
+    net = Net(name = "phase_shift_probe", baseMVA = 100.0)
+    addBus!(net = net, busName = "B1", vn_kV = 110.0)
+    addBus!(net = net, busName = "B2", vn_kV = 110.0)
+    addPIModelTrafo!(net = net, fromBus = "B1", toBus = "B2", r_pu = 0.01, x_pu = 0.10, b_pu = 0.02, status = 1, ratio = ratio, shift_deg = shift_deg)
+    return only(net.branchVec)
+  end
+
+  @testset "MATPOWER import applies configured tap-changer model" begin (function ()
+    function _mpc_with_transformer(; ratio::Float64, angle::Float64)
+      return (
+        name = "tap_model_probe",
+        baseMVA = 100.0,
+        bus = [
+          1 3 0.0 0.0 0.0 0.0 1 1.0 0.0 110.0 1 1.1 0.9
+          2 1 0.0 0.0 0.0 0.0 1 1.0 0.0 110.0 1 1.1 0.9
+        ],
+        gen = [1 0.0 0.0 999.0 -999.0 1.0 100.0 1 999.0 0.0 0 0 0 0 0 0 0 0 0 0 0;],
+        branch = [1 2 0.01 0.10 0.0 9999.0 0.0 0.0 ratio angle 1 -60.0 60.0;],
+        gencost = nothing,
+        bus_name = nothing,
+      )
+    end
+
+    ratio = 0.95
+    mpc = _mpc_with_transformer(ratio = ratio, angle = 0.0)
+
+    net_ideal = SparlectraAdapters.createNetFromMatPowerCase(mpc = mpc, log = false, flatstart = false, tap_changer_model = :ideal)
+    net_corrected = SparlectraAdapters.createNetFromMatPowerCase(mpc = mpc, log = false, flatstart = false, tap_changer_model = :impedance_correction)
+
+    branch_ideal = only(net_ideal.branchVec)
+    branch_corrected = only(net_corrected.branchVec)
+
+    expected_factor = 1.0 / ratio^2
+    @test isapprox(branch_ideal.r_pu, 0.01; atol = 1e-12)
+    @test isapprox(branch_ideal.x_pu, 0.10; atol = 1e-12)
+    @test isapprox(branch_corrected.r_pu, 0.01 * expected_factor; atol = 1e-12)
+    @test isapprox(branch_corrected.x_pu, 0.10 * expected_factor; atol = 1e-12)
+  end)() end
+
+  return nothing
+end

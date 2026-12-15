@@ -90,12 +90,12 @@ mutable struct MachineVoltageControl <: AbstractOuterController
 end
 
 """
-    _machine_controllers(net) -> Vector{MachineVoltageControl}
+    machine_controllers(net) -> Vector{MachineVoltageControl}
 
 Collect the machine voltage controllers stored on `net`. Guarded with
 `hasproperty` because `collect_outer_controllers` accepts `net::Any`.
 """
-function _machine_controllers(net)::Vector{MachineVoltageControl}
+function machine_controllers(net)::Vector{MachineVoltageControl}
   hasproperty(net, :machineControls) || return MachineVoltageControl[]
   return MachineVoltageControl[c for c in net.machineControls if c isa MachineVoltageControl]
 end
@@ -258,7 +258,7 @@ function addMachineVoltageControl!(
   end
 
   # per-actuator and per-target exclusivity, mirroring the tap-controller rule
-  for c in _machine_controllers(net)
+  for c in machine_controllers(net)
     c.enabled || continue
     c.prosumer_idx == ps_idx && error("MachineVoltageControl: machine at $(bus) already has an active controller")
     c.target_bus == target_bus && error("MachineVoltageControl: target bus $(target_bus) is already regulated by the controller of $(c.name)")
@@ -447,7 +447,7 @@ Typed report rows for machine voltage controllers, one per controller;
 """
 function buildMachineControllerReportRows(net::Net; only::Union{Nothing,MachineVoltageControl} = nothing)::Vector{NamedTuple}
   rows = NamedTuple[]
-  for ctrl in _machine_controllers(net)
+  for ctrl in machine_controllers(net)
     only === nothing || ctrl === only || continue
     achieved = get_bus_vm_pu(net, ctrl.target_bus)
     push!(
@@ -482,7 +482,7 @@ end
 Print a compact summary block for all configured machine voltage controllers.
 """
 function printMachineControllerSummary(io::IO, net::Net)
-  ctrls = _machine_controllers(net)
+  ctrls = machine_controllers(net)
   isempty(ctrls) && return
   println(io, "\nMachine Voltage Control Summary")
   println(io, "-------------------------------")

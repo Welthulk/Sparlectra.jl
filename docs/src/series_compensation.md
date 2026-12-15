@@ -1,5 +1,7 @@
 # Series Compensation (TCSC)
 
+Symbols and units follow the [Notation](notation.md) page.
+
 A TCSC (thyristor controlled series capacitor) is a variable series
 reactance in a line branch. Steered onto a branch active-power target, it
 redistributes flow between the parallel paths of a meshed network.
@@ -14,8 +16,8 @@ registered with `addSeriesReactanceControl!` on the
 
 ## The branch as a four-terminal element
 
-The TCSC acts through $X$ inside the series admittance
-$y_{ser} = 1/(R + jX)$ of the branch matrix ([Branch Model](branchmodel.md))
+The TCSC acts through $x$ inside the series admittance
+$y_s = 1/(r + jx)$ of the branch matrix ([Branch Model](branchmodel.md))
 only: the controller assigns a new `x_pu` to its line branch, and the outer
 loop re-stamps the Y-bus before the next solve. The tap-dependent
 reactance $X(\alpha)$ of a phase-shifting transformer uses the same
@@ -26,7 +28,7 @@ mechanism ([tap controller](control_framework.md)).
 For a lossless line between buses 1 and 2
 
 ```math
-P_{12} = \frac{V_1 V_2}{X}\,\sin(\delta_1 - \delta_2) .
+P_{12} = \frac{V_1 V_2}{x}\,\sin(\theta_1 - \theta_2) .
 ```
 
 A lower series reactance carries more power on that path at a given angle

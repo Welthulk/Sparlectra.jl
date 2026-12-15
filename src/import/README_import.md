@@ -12,7 +12,7 @@ single path.
 
 | File | Responsibility | Key functions |
 |---|---|---|
-| `case_import.jl` | `ImportedCase`, format detection, per-format construction, the configured CGMES import | `import_case`, `_detect_case_format`, `importCGMES(config; ...)` |
+| `case_import.jl` | `ImportedCase`, format detection, per-format construction, the configured CGMES import | `import_case`, `detect_case_format`, `importCGMES(config; ...)` |
 
 ## Conventions
 

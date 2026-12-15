@@ -140,7 +140,7 @@ A mutable structure representing the tap settings of a power transformer.
 - `neutralU_ratio::Float64`: The ratio of the neutral voltage to the rated voltage.
 - `tapStepPercent::Float64`: The percentage change in voltage per step.
 - `tapSign::Integer`: The direction of the tap changer, 1 for increasing voltage with increasing step, -1 for decreasing.
-- `convention::Symbol`: The ratio-tap correction convention. Only `:neutral_relative` is currently supported: the [`calcRatioTapCorrection`](@ref) factor is applied as a **divisor** on the winding ratio (`ratio / corr`), matching `calcTransformerRatio`.
+- `convention::Symbol`: The ratio-tap correction convention. Only `:neutral_relative` is currently supported: the [`calcRatioTapCorrection`](@ref) factor multiplies the winding ratio in the resolver that drives the branch (`resolve_winding_taps`, `ratio * corr`); `calcTransformerRatio` divides by it (`ratio / corr`).
 
 # Constructors
 - `PowerTransformerTaps(; Vn_kV::Float64, step::Int, lowStep::Int, highStep::Int, neutralStep::Int, voltageIncrement_kV::Float64, neutralU::Union{Nothing,Float64} = nothing, neutralU_ratio::Union{Nothing,Float64} = nothing, convention::Symbol = :neutral_relative)`: Creates a new `PowerTransformerTaps` instance.
@@ -772,7 +772,13 @@ end
 """
     calcTransformerRatio(x) -> Float64
 
-The effective winding ratio of the transformer at its current tap.
+The winding ratio of a two-winding transformer at its current tap, computed as
+`(Vn1 * ratedU2) / (Vn2 * ratedU1)` divided by the ratio-tap correction of the
+tap winding. This is the reciprocal of the off-nominal ratio `|tau|` of the
+branch stamp (`(ratedU1 / ratedU2) / (Vn1 / Vn2)`, as the CGMES importer and
+`resolve_winding_taps` use it); the two agree only at rated voltages equal to the
+bus voltages and the neutral step. `add2WTrafo!` calls it on windings without
+taps whose rated voltages are the bus voltages, where it returns 1.
 """
 function calcTransformerRatio(x::PowerTransformer)
   @assert x.isBiWinder "Transformer is not a 2WT"
