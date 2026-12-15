@@ -949,7 +949,7 @@ function generateMeasurementsFromPF(
     # no flow measurements on branches that are fully open or open at one
     # terminal (r0.9.10): the estimator's measurement model rejects the
     # partial case, see the runse! scope guard
-    _branch_terminal_state(br) == :closed || continue
+    branch_terminal_state(br) == :closed || continue
     # a nominally closed branch hanging on an isolated bus carries no flow
     (is_iso(Int(br.fromBus)) || is_iso(Int(br.toBus))) && continue
     if includePflow
@@ -1201,7 +1201,7 @@ function writeMeasurementsCSV(net::Net; file::AbstractString, headerComments::Ve
   resolved = format isa NamedTuple ? format : _resolve_detailed_csv_format(String(format))
   delim = string(resolved.delimiter)
   number(v) = (t = repr(v isa AbstractFloat ? _export_float(v) : v); resolved.decimal_separator == '.' ? t : replace(t, "." => string(resolved.decimal_separator)))
-  name_by_idx = _bus_name_by_idx(net)
+  name_by_idx = bus_name_by_idx(net)
   # :mrid (CGMES only): reference buses by their preserved ENTSO-E UUID;
   # falls back to the name where no mRID is recorded. MATPOWER/DTF nets
   # have no mRIDs and always write bus numbers/names.
@@ -1254,10 +1254,10 @@ end
 ## empty string when the net is not CGMES-sourced or the object was not
 ## recorded. MATPOWER/DTF nets have no mRIDs; bus numbers stay the
 ## reference there.
-function _bus_mrid(net::Net, busIdx::Int; name_by_idx::AbstractDict = _bus_name_by_idx(net))::String
+function _bus_mrid(net::Net, busIdx::Int; name_by_idx::AbstractDict = bus_name_by_idx(net))::String
   nm = get(name_by_idx, busIdx, "")
   isempty(nm) && return ""
-  return get(net.cgmes_ids, CGMESImporter.cgmesKeyTopologicalNode(nm), "")
+  return get(net.cgmes_ids, cgmesKeyTopologicalNode(nm), "")
 end
 
 ## branchIdx -> PowerTransformer mRID for every transformer branch, using
@@ -1266,14 +1266,14 @@ end
 function _transformer_mrids(net::Net)::Dict{Int,String}
   out = Dict{Int,String}()
   isempty(net.cgmes_ids) && return out
-  nby = _bus_name_by_idx(net)
+  nby = bus_name_by_idx(net)
   counter = Dict{Tuple{String,String},Int}()
   for (k, br) in enumerate(net.branchVec)
     br.ratio != 0.0 || continue
     a = get(nby, Int(br.fromBus), string(Int(br.fromBus)))
     b = get(nby, Int(br.toBus), string(Int(br.toBus)))
-    kk = CGMESImporter.cgmesNextParallelIndex!(counter, a, b)
-    m = get(net.cgmes_ids, CGMESImporter.cgmesKeyPowerTransformer(a, b, kk), "")
+    kk = cgmesNextParallelIndex!(counter, a, b)
+    m = get(net.cgmes_ids, cgmesKeyPowerTransformer(a, b, kk), "")
     isempty(m) || (out[k] = m)
   end
   return out
@@ -1291,7 +1291,7 @@ function _measurement_csv_bus_key(net::Net, name::AbstractString)::String
   # component-id fallback: CGMES-style files may reference buses by the
   # component name or id instead of the busDict key (the two diverge on
   # CGMES imports); a unique match resolves, ambiguity errors
-  name_by_idx = _bus_name_by_idx(net)
+  name_by_idx = bus_name_by_idx(net)
   cid_hits = Int[]
   for (i, nd) in enumerate(net.nodeVec)
     (getCompName(nd.comp) == name || nd.comp.cID == name) && push!(cid_hits, i)

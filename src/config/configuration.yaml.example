@@ -1,6 +1,6 @@
 # Sparlectra central default configuration.
 #
-# Copy this file to examples/configuration.yaml for local user overrides.
+# Copy this file to config/configuration.yaml for local user overrides.
 # The local override file is intentionally ignored by Git.
 
 # Version of the configuration file format. Files without it read as
@@ -781,6 +781,9 @@ cgmes_import:
   # the substation), or none. A boundary node takes the smallest area among
   # its neighbours; the areas are numbered by name.
   area_source: model_authority
+  # reader that builds the CGMES store from the delivery. default: the built-in reader;
+  # another name only when an alternative CGMES reader is registered.
+  reader: default
   # Plausibility band for a voltage RegulatingControl target, in p.u. of the
   # regulated bus's nominal voltage. Outside the band the target is treated as a
   # placeholder: ignored, unit held PV at the bus voltage derived from the

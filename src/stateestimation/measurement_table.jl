@@ -406,7 +406,7 @@ end
 Resolution of measurement-table keys to network locations: built from the
 mRIDs of a CGMES import (`cgmesMeasurementKeys`) or from the element names
 of any net (`nameMeasurementKeys`). With `canonical = true` (mRID keys)
-all keys are in canonical form (`_measurement_key`: no leading `_`, no
+all keys are in canonical form (`measurement_key`: no leading `_`, no
 `urn:uuid:`) and so is every key of a row before the lookup; with
 `canonical = false` (name keys) keys and row keys are compared as written,
 without surrounding whitespace.
@@ -437,7 +437,7 @@ end
 MeasurementKeyIndex(terminals, nodes, analogs, groups, bus_kV) = MeasurementKeyIndex(terminals, nodes, analogs, groups, bus_kV, true)
 
 """Canonical form of an mRID key: without `urn:uuid:` and without a leading `_`."""
-function _measurement_key(s::AbstractString)::String
+function measurement_key(s::AbstractString)::String
   k = strip(s)
   startswith(k, "urn:uuid:") && (k = k[10:end])
   startswith(k, "_") && (k = k[2:end])
@@ -450,7 +450,7 @@ end
 _name_key(s::AbstractString)::String = String(strip(s))
 
 # the key of a table cell in the form of the index
-_index_key(index::MeasurementKeyIndex, s::AbstractString)::String = index.canonical ? _measurement_key(s) : _name_key(s)
+_index_key(index::MeasurementKeyIndex, s::AbstractString)::String = index.canonical ? measurement_key(s) : _name_key(s)
 
 # --- name index for cases without CGMES ------------------------------------------
 
@@ -498,7 +498,7 @@ function _name_measurement_targets(net::Net)
     # no key for a branch without a name; it belongs to no bus sum
     isempty(name) && continue
     nbranch[name] > 1 && (name = string(name, "#", k))
-    state = _branch_terminal_state(br)
+    state = branch_terminal_state(br)
     for (dir, bus) in ((:from, Int(br.fromBus)), (:to, Int(br.toBus)))
       target = if state !== :closed
         MeasurementTarget(:not_modelled, bus, 0, :none, "branch $(name) is not closed at both ends")

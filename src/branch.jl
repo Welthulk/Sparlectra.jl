@@ -398,7 +398,7 @@ mutable struct Branch <: AbstractBranch
   # per-terminal service state (r0.9.10): 1 = closed, 0 = open. The
   # aggregate `status` stays the user-facing switch and is kept consistent
   # by the setters (status = 1 iff both terminals closed); consumers must
-  # read the state through _branch_terminal_state, never the raw fields.
+  # read the state through branch_terminal_state, never the raw fields.
   from_status::Int
   to_status::Int
   # open-end voltage of a one-sided open branch (result, not a bus
@@ -449,7 +449,7 @@ mutable struct Branch <: AbstractBranch
   # tap changers for the tap estimation (0.60.0), stored by an import that
   # knows them (CGMES, PowSyBl, SCF `estimation` key); an empty set means
   # "no tap changer". nothing: derived on demand from the typed models or
-  # the fields above (_effective_tap_changers). Power flow, controllers and
+  # the fields above (effective_tap_changers). Power flow, controllers and
   # export do not read it.
   se_tap_changers::Union{Nothing,SETapChangerSet}
   # true when a nameplate row (applyTapNameplate!: MATPOWER
@@ -592,8 +592,8 @@ mutable struct Branch <: AbstractBranch
     print(io, "ratio: ", b.ratio, ", ")
     print(io, "angle: ", b.angle, ", ")
     print(io, "status: ", b.status, ", ")
-    if _branch_terminal_state(b) != :closed
-      print(io, "terminal_state: ", _branch_terminal_state(b), ", ")
+    if branch_terminal_state(b) != :closed
+      print(io, "terminal_state: ", branch_terminal_state(b), ", ")
     end
     if !isnothing(b.sn_MVA)
       print(io, "sn_MVA: ", b.sn_MVA, ", ")
@@ -656,7 +656,7 @@ the FULL line charging `g + jb` (not half of it).
 """
 function _open_terminal_yin(branch::Branch)::ComplexF64
   Y11, Y12, Y21, Y22 = calcAdmittance(branch, 1.0, 1.0)
-  st = _branch_terminal_state(branch)
+  st = branch_terminal_state(branch)
   if st == :open_to
     abs(Y22) < 1e-12 && return 0.0 + 0.0im
     return Y11 - Y12 * Y21 / Y22
@@ -678,7 +678,7 @@ adding a node to the solved system.
 """
 function _open_end_voltage(branch::Branch, u_closed::ComplexF64)::ComplexF64
   Y11, Y12, Y21, Y22 = calcAdmittance(branch, 1.0, 1.0)
-  st = _branch_terminal_state(branch)
+  st = branch_terminal_state(branch)
   if st == :open_to
     abs(Y22) < 1e-12 && return u_closed
     return -Y21 / Y22 * u_closed
@@ -701,7 +701,7 @@ function setBranchFlow!(branch::Branch, tfBranchFlow::BranchFlow, fBranchFlow::B
 end
 
 """
-    _branch_terminal_state(br::Branch) -> Symbol
+    branch_terminal_state(br::Branch) -> Symbol
 
 Single source of truth for the service state of a branch: `:closed` (both
 terminals in service), `:open_from` / `:open_to` (exactly one terminal
@@ -710,7 +710,7 @@ bus), or `:open` (out of service: aggregate `status == 0` with untouched
 terminal flags, or both flags open). Every consumer reads the state
 through this helper, never the raw fields.
 """
-function _branch_terminal_state(br::Branch)::Symbol
+function branch_terminal_state(br::Branch)::Symbol
   # aggregate forced open without touching the terminal flags (legacy
   # direct writes of br.status): both flags still 1 means fully open
   (br.status == 0 && br.from_status == 1 && br.to_status == 1) && return :open

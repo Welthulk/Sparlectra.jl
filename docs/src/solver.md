@@ -1,5 +1,7 @@
 # Solver Guide
 
+Symbols and units follow the [Notation](notation.md) page.
+
 The internal power-flow path is the sparse rectangular complex-state
 Newton-Raphson solver: `runpf_rectangular!` (network level,
 `src/powerflow_rectangular/rectangular_network_solver.jl`) over
@@ -101,10 +103,19 @@ applied to every non-slack bus:
 | value | update | property |
 |---|---|---|
 | `rectangular` | `V ← V + ΔV` | A pure rotation `ΔV/V = jb` inflates the magnitude by `sqrt(1 + b²)`. |
-| `polar` (default) | `V ← V (1 + a) e^{jb}` with `ΔV/V = a + jb` | Magnitude times `1 + a`, angle plus `b`: exact for rotations and for scalings. |
+| `polar` (default) | `V ← V (1 + a) e^{jb}` with `ΔV/V = a + jb` | Magnitude times `\|1 + a\|`, angle plus `b`: exact for rotations and for scalings. |
 
-Same Jacobian, same solution, different iterates; from a flat start on a
-large transmission case the difference decides convergence. Damping
+The polar update gives $\lvert V_{new} \rvert = \lvert V \rvert \, \lvert 1 + a
+\rvert$. The implementation does not prevent a step with $a < -1$; such a
+step turns the voltage by an additional $\pi$ (the factor $1 + a$ is
+negative), and only for $a \ge -1$ is the magnitude $\lvert V \rvert (1 + a)$.
+Damping shortens the step before it is applied, which reduces $a$ with it.
+
+Both updates solve the same power-flow equations with the same Newton
+Jacobian, but their iteration paths and convergence behaviour can differ:
+one may converge where the other does not, and where the equations have
+several solutions the two need not reach the same one. From a flat start
+on a large transmission case the difference decides convergence. Damping
 (`autodamp`, the merit line search, the trust region) scales the step
 before it is applied and works with either update. Example and
 measurements: [Newton update](newton_update.md); recipes per case:
@@ -367,7 +378,7 @@ measures the ratio profile (`start_projection_ratio_profile`, key
 `power_flow.start_mode.ratio_profile`): the flat magnitudes of the PQ buses
 multiplied by the product of the off-nominal transformer ratios on the path
 from the reference (the ratio sits on the from side: a step from the from
-bus to the to bus divides by $\lvert t \rvert$, the reverse step multiplies
+bus to the to bus divides by $\lvert \tau \rvert$, the reverse step multiplies
 by it), so that no transformer carries a circulating current at the start.
 The projection keeps the candidate with the smallest residual 2-norm when it
 is at least 10 percent below the raw seed's, which helps avoid wrong
@@ -586,4 +597,4 @@ Always on, without configuration:
 |---|---|
 | Result field | classic result log: one `Jacobian cond.` line with the verdict (one Hager estimate on the LU the solver factored; non-NR runs reconstruct the Jacobian); run metadata `jacobian_condition_estimate` / `_verdict` / `_line` |
 | Web UI | run overview row `Jacobian condition` for rectangular NR runs (`n/a` for APSLF or DC); Diagnose runs (`run_diagnostics = true`, the Diagnose button) add the estimate and a recommendation for an ill-conditioned Jacobian to the `diagnose.log` Diagnosis section |
-| Example | `examples/powerflow/exp_condition_number.jl`, including how conditioning collapses when a bus becomes nearly disconnected |
+| Example | [`examples/powerflow/exp_condition_number.jl`](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/examples/powerflow/exp_condition_number.jl), including how conditioning collapses when a bus becomes nearly disconnected |

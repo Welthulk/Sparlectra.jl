@@ -15,14 +15,20 @@
 # Author: Udo Schmitz (https://github.com/Welthulk)
 # Purpose: prepare the title/body of the "JuliaRegistrator register" issue
 #          for the "Request Julia Registration" workflow (.github/workflows/request_registration.yml)
+# Usage:   julia .github/scripts/prepare_registration_issue.jl [package]
+#          package: Sparlectra (default, the repository root) or
+#          SparlectraAdapters (lib/SparlectraAdapters). Both share the
+#          changelog docs/src/changelog.md; they are released together with
+#          the same version. A package in a subdirectory is registered with
+#          `subdir=`, and TagBot tags it as `<package>-vX.Y.Z`.
 
 using TOML
 using Downloads
 
 const REPO_ROOT = normpath(joinpath(@__DIR__, "..", ".."))
-const REGISTRY_VERSIONS_URL = "https://raw.githubusercontent.com/JuliaRegistries/General/master/S/Sparlectra/Versions.toml"
+# the packages of this repository and their folders
+const PACKAGE_SUBDIRS = Dict("Sparlectra" => "", "SparlectraAdapters" => "lib/SparlectraAdapters")
 const CHANGELOG_FILE = joinpath(REPO_ROOT, "docs", "src", "changelog.md")
-const PROJECT_TOML_FILE = joinpath(REPO_ROOT, "Project.toml")
 const TITLE_FILE = joinpath(REPO_ROOT, "release_issue_title.txt")
 const BODY_FILE = joinpath(REPO_ROOT, "release_issue_body.txt")
 const BREAKING_FILE = joinpath(REPO_ROOT, "release_issue_breaking.txt")
@@ -65,13 +71,20 @@ end
 
 # Latest version registered in the General registry, or nothing if the
 # lookup fails (network hiccup must not block a registration request).
-function latestRegisteredVersion()::Union{VersionNumber,Nothing}
+# `missing` when the registry answers 404: the package is not registered yet
+# and this is its first version.
+function latestRegisteredVersion(package::AbstractString)::Union{VersionNumber,Nothing,Missing}
+  url = "https://raw.githubusercontent.com/JuliaRegistries/General/master/$(first(package))/$(package)/Versions.toml"
   try
     buf = IOBuffer()
-    Downloads.download(REGISTRY_VERSIONS_URL, buf)
+    Downloads.download(url, buf)
     versions = keys(TOML.parse(String(take!(buf))))
     return maximum(VersionNumber.(collect(versions)))
   catch err
+    if err isa Downloads.RequestError && err.response.status == 404
+      println("::notice::$(package) is not in the General registry yet; this is its first registration (AutoMerge waits three days for a new package).")
+      return missing
+    end
     println("::warning::Could not query the General registry ($err); skipping sequential-version check.")
     return nothing
   end
@@ -100,10 +113,11 @@ mentionsBreakingOrChangelog(text::AbstractString)::Bool = occursin(r"breaking|ch
 # Offline stand-in for the registry lookup: TagBot creates a vX.Y.Z tag after
 # every merged registration, so the highest tag tracks the registry closely
 # enough to decide whether this bump is breaking.
-function highestTaggedVersion(tags)::Union{VersionNumber,Nothing}
+function highestTaggedVersion(tags, prefix::AbstractString = "")::Union{VersionNumber,Nothing}
   versions = VersionNumber[]
+  tagRe = Regex("^" * prefix * raw"v([0-9]+\.[0-9]+\.[0-9]+)$")
   for tag in tags
-    m = match(r"^v([0-9]+\.[0-9]+\.[0-9]+)$", tag)
+    m = match(tagRe, tag)
     isnothing(m) || push!(versions, VersionNumber(m.captures[1]))
   end
   return isempty(versions) ? nothing : maximum(versions)
@@ -138,35 +152,50 @@ function checkSequentialVersion(next::VersionNumber, latest::Union{VersionNumber
   end
 end
 
-function main()
+function main(args::Vector{String})
+  package = isempty(args) ? "Sparlectra" : args[1]
+  haskey(PACKAGE_SUBDIRS, package) || error("Unknown package $(package); this repository registers $(join(sort(collect(keys(PACKAGE_SUBDIRS))), " and ")).")
+  subdir = PACKAGE_SUBDIRS[package]
+  projectFile = joinpath(REPO_ROOT, subdir, "Project.toml")
+  project = TOML.parsefile(projectFile)
+  project["name"] == package || error("$(projectFile) names $(project["name"]), not $(package).")
+  # TagBot tags the root package as vX.Y.Z and a package in a subdirectory
+  # as <package>-vX.Y.Z
+  prefix = isempty(subdir) ? "" : "$(package)-"
+
   entries = parseChangelog(CHANGELOG_FILE)
   tags = registeredTags()
 
-  idx = findfirst(e -> "v$(e.version)" ∉ tags, entries)
+  idx = findfirst(e -> "$(prefix)v$(e.version)" ∉ tags, entries)
   isnothing(idx) && error("Every changelog version already has a matching git tag; nothing to register.")
   entry = entries[idx]
 
-  projectVersion = VersionNumber(TOML.parsefile(PROJECT_TOML_FILE)["version"])
+  projectVersion = VersionNumber(project["version"])
   if entry.version != projectVersion
-    error("Unreleased changelog version ($(entry.version)) does not match Project.toml ($projectVersion). " * "Align docs/src/changelog.md and Project.toml before requesting registration.")
+    error("Unreleased changelog version ($(entry.version)) does not match $(projectFile) ($projectVersion). " * "Align docs/src/changelog.md and the project before requesting registration.")
   end
 
   # One registry lookup per run, used for both the sequential-version check
-  # and the breaking decision; the local tags stand in when it fails.
-  previous = latestRegisteredVersion()
-  isnothing(previous) && (previous = highestTaggedVersion(tags))
+  # and the breaking decision; the local tags stand in when it fails. A
+  # package not yet in the registry has neither; its first version is not
+  # a breaking bump.
+  previous = latestRegisteredVersion(package)
+  firstRegistration = ismissing(previous)
+  firstRegistration && (previous = nothing)
+  isnothing(previous) && !firstRegistration && (previous = highestTaggedVersion(tags, prefix))
   checkSequentialVersion(entry.version, previous)
 
   breaking = !isnothing(previous) && isBreakingBump(previous, entry.version)
-  if isnothing(previous)
+  if isnothing(previous) && !firstRegistration
     println("::warning::Neither the registry nor a vX.Y.Z tag gave a previous version; the release notes carry no breaking notice. If this bump IS breaking, AutoMerge will block the registry PR until you re-trigger with notes that mention \"breaking\".")
   elseif breaking
     println("::notice::Breaking bump $previous -> $(entry.version): the release notes state it, which is what AutoMerge requires.")
   end
 
-  title = "JuliaRegistrator register v$(entry.version)"
+  title = isempty(subdir) ? "JuliaRegistrator register v$(entry.version)" : "JuliaRegistrator register $(package) v$(entry.version)"
+  trigger = isempty(subdir) ? "@JuliaRegistrator register" : "@JuliaRegistrator register subdir=$(subdir)"
   body = """
-  @JuliaRegistrator register
+  $(trigger)
 
   Release notes:
 
@@ -180,12 +209,12 @@ function main()
   write(BODY_FILE, body)
   write(BREAKING_FILE, breaking ? "true" : "false")
 
-  println("Prepared registration issue for v$(entry.version): \"$title\"")
+  println("Prepared registration issue for $(package) v$(entry.version): \"$title\"")
 end
 
 # Base.invokelatest: Julia 1.12 warns when a script entry point is called from
 # a world older than its definition. The guard also lets a test include this
 # file to exercise the helpers without creating an issue.
 if abspath(PROGRAM_FILE) == @__FILE__
-  Base.invokelatest(main)
+  Base.invokelatest(main, ARGS)
 end

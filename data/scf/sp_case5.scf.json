@@ -110,15 +110,18 @@
         "u_rated": 110000.0
       }
     ],
-    "sym_gen": [
+    "source": [
       {
-        "id": 13,
+        "id": 11,
         "node": 4,
-        "p_specified": 0.0,
-        "q_specified": 0.0,
+        "rx_ratio": 0.1,
+        "sk": 2.0e9,
         "status": 1,
-        "type": 0
-      },
+        "u_ref": 1.02,
+        "u_ref_angle": 0.0
+      }
+    ],
+    "sym_gen": [
       {
         "id": 14,
         "node": 5,
@@ -130,7 +133,7 @@
     ],
     "sym_load": [
       {
-        "id": 11,
+        "id": 12,
         "node": 2,
         "p_specified": 2.0e7,
         "q_specified": 6.0e6,
@@ -138,7 +141,7 @@
         "type": 0
       },
       {
-        "id": 12,
+        "id": 13,
         "node": 3,
         "p_specified": 1.2e7,
         "q_specified": 4.0e6,
@@ -378,28 +381,28 @@
         "name": "Lindhof_110_20"
       },
       "11": {
-        "element_index": 3,
-        "external_id": "#Ld_110.0\\_4\\_#3",
-        "name": "Ld_110.0",
-        "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
-      },
-      "12": {
-        "element_index": 4,
-        "external_id": "#Ld_20.0\\_5\\_#4",
-        "name": "Ld_20.0",
-        "prosumption_class": "Consumption",
-        "prosumption_type": "Load"
-      },
-      "13": {
         "element_index": 1,
         "external_id": "#Gen_110\\_1\\_#1",
         "name": "Gen_110",
         "prosumption_class": "Injection",
-        "prosumption_type": "Generator",
+        "prosumption_type": "ExternalNetworkInjection",
         "reference_pri": true,
         "regulated": true,
         "vm_pu": 1.02
+      },
+      "12": {
+        "element_index": 3,
+        "external_id": "#Ld_110.0\\_4\\_#3",
+        "name": "Ld_110.0",
+        "prosumption_class": "Consumption",
+        "prosumption_type": "EnergyConsumer"
+      },
+      "13": {
+        "element_index": 4,
+        "external_id": "#Ld_20.0\\_5\\_#4",
+        "name": "Ld_20.0",
+        "prosumption_class": "Consumption",
+        "prosumption_type": "EnergyConsumer"
       },
       "14": {
         "element_index": 2,
@@ -409,7 +412,7 @@
         "min_q_mvar": -20.0,
         "name": "Gen_110",
         "prosumption_class": "Injection",
-        "prosumption_type": "Generator",
+        "prosumption_type": "SynchronousMachine",
         "regulated": true
       },
       "2": {
@@ -469,7 +472,7 @@
         "name": "Steinau_Lindhof"
       }
     },
-    "format_version": "1.3",
+    "format_version": "1.4",
     "measurements": {
       "provenance": {
         "noise": true,
@@ -753,7 +756,7 @@
     },
     "meta": {
       "case_name": "sp_case5",
-      "created_by": "Sparlectra 1.4.1",
+      "created_by": "Sparlectra 1.5.0",
       "f_nom": 50.0,
       "intended_calculations": ["power_flow", "state_estimation", "short_circuit", "contingency", "scenarios"],
       "notes": "Self-built Sparlectra demo network; the bus count in the name does not make it the IEEE case of that size, and no data was taken from MATPOWER, DTF or any other source.",
@@ -785,13 +788,13 @@
           "ops": [
             {
               "factor": 1.15,
-              "id": 11,
+              "id": 12,
               "op": "scale",
               "target": "load"
             },
             {
               "factor": 1.15,
-              "id": 12,
+              "id": 13,
               "op": "scale",
               "target": "load"
             }

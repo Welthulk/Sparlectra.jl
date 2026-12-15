@@ -198,7 +198,7 @@ function addSeriesReactanceControl!(
     rev === nothing && error("SeriesReactanceControl: no branch between $(fromBus) and $(toBus).")
     error("SeriesReactanceControl: the branch is stored in the orientation $(toBus) to $(fromBus); register the controller with that bus order (the pair also fixes the measurement direction of achieved_p_mw).")
   end
-  # repo convention (see _find_trafo_branch): transformer branches carry a
+  # repo convention (see find_trafo_branch): transformer branches carry a
   # nonzero ratio, line branches carry ratio 0. Taps own transformer
   # reactance, so the series controller only accepts line branches.
   br.ratio == 0.0 || error("SeriesReactanceControl: branch $(fromBus) to $(toBus) is a transformer branch; transformer reactance is owned by the tap machinery (X(alpha)), attach the controller to a line branch instead.")

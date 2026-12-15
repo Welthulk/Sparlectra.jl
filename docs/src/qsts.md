@@ -1,5 +1,11 @@
 # Quasi-Static Time Series (QSTS)
 
+!!! note "Provisional submodule Sparlectra.Batch"
+    The QSTS engine (`runQsts` solves through it), the metrics, the charts and the result writers live in the submodule `Sparlectra.Batch` since 2.0.0: load it
+    with `using Sparlectra.Batch` after `using Sparlectra`. The submodule is
+    provisional: in 2.1.0 it becomes the package SparlectraBatch.jl, loaded
+    with `using SparlectraBatch`; the names stay the same.
+
 QSTS solves a network over a sequence of operating states, one power flow per
 step. No dynamics are modelled between steps.
 
@@ -489,7 +495,7 @@ timestamp,measurement_mrid,terminal_mrid,node_mrid,type,value,sigma,source,valid
 
 | Tool | Input | Output |
 |---|---|---|
-| `tools/cgmes_ssh_series.jl` | one CGMES snapshot, role file (TOML), steps, step length, seed, optional event list | one bundle per step and `manifest.toml`; EQ, TP, boundary unchanged, SSH varied |
+| `lib/SparlectraAdapters/tools/cgmes_ssh_series.jl` | one CGMES snapshot, role file (TOML), steps, step length, seed, optional event list | one bundle per step and `manifest.toml`; EQ, TP, boundary unchanged, SSH varied |
 | `tools/build_scf_series.jl` | SCF case | SCF series zip; without `--write` it checks the shipped file against a fresh build |
 
 Roles: `load` (daily profile), `wind` (ramp), `thermal` (balance),
@@ -524,7 +530,7 @@ bundle. A mapping without `[range]` writes the same bytes as before the
 table existed.
 
 ```
-julia --project=. tools/cgmes_ssh_series.jl base.zip boundary.zip out --roles roles.toml --steps 96 --minutes 15
+julia --project=lib/SparlectraAdapters lib/SparlectraAdapters/tools/cgmes_ssh_series.jl base.zip boundary.zip out --roles roles.toml --steps 96 --minutes 15
 ```
 
 An event list (CSV with the header `step,element_id,action,value`, action

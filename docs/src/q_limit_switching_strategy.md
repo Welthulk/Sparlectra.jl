@@ -1,5 +1,7 @@
 # Q-limits in power flow: why switching strategy matters
 
+Symbols and units follow the [Notation](notation.md) page.
+
 A PV bus holds its voltage magnitude; the reactive power that takes is part
 of the solution. When it leaves the generator's admissible range, the bus
 becomes a PQ bus with reactive power fixed at the violated limit. On

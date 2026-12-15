@@ -81,7 +81,7 @@ function calcNetLosses!(net::Net, V::Vector{ComplexF64})
   # -------------------------------------------------------------------------
   # Local helper: complex branch power S_ij (per unit) from bus `from` to `to`
   # -------------------------------------------------------------------------
-  # the main loop dispatches on _branch_terminal_state and calls this helper
+  # the main loop dispatches on branch_terminal_state and calls this helper
   # only for fully closed branches; the formula lives in the module-level
   # _closed_branch_flow_pu so the contingency screening shares it
   calcBranchFlow(from::Int, to::Int, br::Branch, tapSide::Int) = _closed_branch_flow_pu(V, from, to, br, tapSide)
@@ -97,7 +97,7 @@ function calcNetLosses!(net::Net, V::Vector{ComplexF64})
   ∑qv    = 0.0
 
   for br in branchVec
-    state = _branch_terminal_state(br)
+    state = branch_terminal_state(br)
     if state == :open
       @debug "Branch: $(br.comp.cName) is out of service"
       setBranchLosses!(br, 0.0, 0.0)
@@ -319,7 +319,7 @@ function _link_flow_allocation!(net::Net; tol::Float64 = 1e-6, pMeas = nothing, 
     # only fully open branches carry no terminal power; a one-sided open
     # branch (r0.9.10) contributes its closed-terminal charging draw here
     # (the stored open-side flow is zero, adding it is a no-op)
-    _branch_terminal_state(br) == :open && continue
+    branch_terminal_state(br) == :open && continue
     if !isnothing(br.fBranchFlow)
       P_branch_out[br.fromBus] += br.fBranchFlow.pFlow
       Q_branch_out[br.fromBus] += br.fBranchFlow.qFlow

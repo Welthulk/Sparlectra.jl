@@ -254,7 +254,7 @@ const DISTRIBUTED_SLACK_FALLBACK_VALUES = (:error, :ref_only)
 
 Correlated contingency events (`contingency.events.*`): elements that trip
 together, added to a generated N-1 list of an SCF case
-([`generateCorrelatedEvents`](@ref)).
+([`generateCorrelatedEvents`](@ref Sparlectra.Batch.generateCorrelatedEvents)).
 
 # Fields
 - `enabled::Bool`: add the events at all (default `false`).
@@ -288,7 +288,7 @@ const CONTINGENCY_PAIR_RULE_VALUES = (:all,)
     ContingencyPairsConfig
 
 N-2 branch pairs (`contingency.pairs.*`) added to a generated N-1 list of an
-SCF case ([`generateBranchPairs`](@ref)).
+SCF case ([`generateBranchPairs`](@ref Sparlectra.Batch.generateBranchPairs)).
 
 # Fields
 - `enabled::Bool`: add the pairs (default `false`).
@@ -319,7 +319,7 @@ events (`events`, a [`ContingencyEventsConfig`](@ref)) and the N-2 pairs
   duplicate-free subset of `(:warm, :apslf, :dc, :flat)`. Default `[:warm]`
   reproduces the pre-#331 single warm solve. Each stage is one bounded solve
   with a distinct start recipe, tried in order until one converges. The allowed
-  stages and their recipes are documented on [`runContingencies!`](@ref); the
+  stages and their recipes are documented on [`runContingencies!`](@ref Sparlectra.Batch.runContingencies!); the
   set is validated (subset, no duplicates) by `_validate_contingency_ladder`.
 - `screening_mode::Symbol`: contingency screening on the base factorization
   `:off` (default) gives every scenario the full solve,
@@ -1155,110 +1155,6 @@ Base.@kwdef struct StateEstimationConfig
   multi_area::MultiAreaConfig = MultiAreaConfig()
 end
 
-"""
-    CGMESImportConfig
-
-Options of the `cgmes_import` configuration block, the ENTSO-E CGMES import
-(see `importCGMES`). `path` accepts a folder, a ZIP, or several of both
-(base case plus boundary set) separated by `;`.
-
-# Fields
-- `path::String`: delivery location(s); `;`-separated for multi-part deliveries.
-- `base_mva::Float64`: system base, which CGMES does not define.
-- `require_boundary::Bool`: fail when topology references stay unresolved.
-- `tap_control::Bool`: start from the SSH tap positions and attach the
-  CGMES-defined outer-loop tap controllers instead of importing the solved
-  `SvTapStep` positions as fixed taps.
-- `machine_control::Bool`: attach outer-loop remote voltage controllers
-  (`MachineVoltageControl`) for machines whose voltage `RegulatingControl`
-  points at a different bus, instead of holding those machines PV at their
-  own bus.
-- `ignore_connected::Bool`: diagnostic override that treats every terminal as
-  connected, for snapshots whose SSH flags contradict their own SV state.
-- `map_energy_source::Bool`: map every in-service, connected `EnergySource`
-  as a fixed PQ injection (`p = -activePower`, `q = -reactivePower` from the
-  SSH, load sign convention). Off by default: the objects are then left out
-  and counted in one import notice.
-- `map_power_electronics::Bool`: map every in-service, connected CGMES 3.0
-  `PowerElectronicsConnection` as an injection (`p = -p`, `q = -q` from the
-  SSH, load sign convention), PV with an enabled voltage
-  `RegulatingControl`, else PQ. Off by default: the objects are then left
-  out and counted in one import notice.
-- `shunt_control::Bool`: attach a switched-bank voltage controller
-  (`ShuntVoltageControl`) to every mapped `LinearShuntCompensator` whose
-  `controlEnabled` and voltage `RegulatingControl` are set and regulate its
-  own bus. Off by default: the banks stay at their SSH sections.
-- `read_dynamics::Bool`: read the DY profile and give the machines their
-  `DynamicData` (inertia, damping, droop, governor time constant; see
-  `importCGMES`). Off by default: the DY file is skipped. No calculation
-  reads the data; the island slack choice reads the unit type.
-- `equivalent_injection_as_source::Bool`: import an `EquivalentInjection`
-  on the SV angle reference node or on a boundary node as a
-  voltage-regulating source at the SV voltage of its node (the one on the
-  SV angle reference is the slack), with the short-circuit power from its
-  `r`/`x` where the EQ states them. Off by default: the injection stays as
-  mapped (PQ at the SSH p and q, PV with `regulationStatus`, slack when it
-  holds the SV angle reference).
-- `area_source::Symbol`: where the area of a bus (`Node._area`, the
-  partition of the multi-area state estimation) comes from.
-  `:model_authority` (default): the model of each operator in a CGM
-  (`Model.modelingAuthoritySet` of the EQ that defines the bus container);
-  `:sub_geographical_region` and `:geographical_region`: the region of the
-  substation; `:none`: no area. A boundary node takes the smallest area
-  among its neighbours; the areas are numbered by name, the names go to
-  `net.area_names`.
-- `vset_min_pu`, `vset_max_pu::Float64`: plausibility band for a voltage
-  `RegulatingControl.targetValue`, in p.u. of the regulated bus's nominal
-  voltage. A target outside the band is treated as a placeholder: it is ignored
-  and the unit is held PV at the bus voltage derived from the nominal data, with
-  a `warning:` message. Widen the band to accept a delivery's own values, or set
-  `vset_min_pu = 0` and a large `vset_max_pu` to disable the check entirely.
-- `multi_slack::Bool`: give every electrical island its own SV-declared angle
-  reference (at most one per island). Required for multi-island deliveries:
-  without it every island beyond the primary one has no reference and the
-  island-wise power flow refuses to run. Disable only to force the legacy
-  single-reference behavior.
-- `equivalent_branch_min_z_pu::Float64`: an `EquivalentBranch` whose
-  impedance (`|z12|` and `|z21|`, per unit on the base of terminal 1) lies
-  below this value builds no branch: its two buses are joined as a link,
-  with a notice, like a closed switch. Default `1e-6`; 0 switches it off.
-- `start_values::Symbol`: Newton-Raphson start state for CGMES runs. `:flat`
-  (default) uses a synthetic flat start: the solver earns the solution
-  itself; `:sv` starts from the delivery's imported `SvVoltage` state and
-  force-disables the competing start-value machines for the run. On CGMES
-  runs this key wins over `power_flow.flatstart` /
-  `power_flow.start_mode.flatstart`; MATPOWER and DTF runs ignore it. The
-  SV comparison artifact (`sv_compare.csv`) is written either way.
-"""
-Base.@kwdef struct CGMESImportConfig
-  path::String = ""
-  base_mva::Float64 = 100.0
-  require_boundary::Bool = true
-  tap_control::Bool = false
-  machine_control::Bool = false
-  ignore_connected::Bool = false
-  map_energy_source::Bool = false
-  map_power_electronics::Bool = false
-  shunt_control::Bool = false
-  read_dynamics::Bool = false
-  equivalent_injection_as_source::Bool = false
-  vset_min_pu::Float64 = 0.5
-  vset_max_pu::Float64 = 1.5
-  multi_slack::Bool = true
-  equivalent_branch_min_z_pu::Float64 = 1e-6
-  start_values::Symbol = :auto
-  placeholder_guards::Symbol = :warn_skip
-  # Reconstruct missing nominal voltages (SV snap + transformer ratedU +
-  # propagation) when the BaseVoltage catalog is absent, see
-  # _inferNominalVoltages. Pair with require_boundary = false.
-  infer_base_voltages::Bool = false
-  # HVDC converter handling (#297 Draft B): :injections keeps the Stage-0
-  # fixed PCC injections, :paired_control additionally attaches one
-  # steerable HvdcPairControl per detected converter pair.
-  hvdc_mode::Symbol = :injections
-  # area per bus from the operator model or the region, see the docstring
-  area_source::Symbol = :model_authority
-end
 
 """
     ShortCircuitConfig
@@ -1294,26 +1190,6 @@ Base.@kwdef struct ShortCircuitConfig
   takahashi_min_buses::Int = 50
 end
 
-"""
-    MatpowerImportConfig
-
-Typed MATPOWER import/example configuration for case selection and import
-conventions.
-"""
-Base.@kwdef struct MatpowerImportConfig
-  pv_voltage_source::Symbol = :gen_vg
-  pv_voltage_mismatch_tol_pu::Float64 = 1.0e-4
-  compare_voltage_reference::Symbol = :imported_setpoint
-  shift_unit::Symbol = :deg
-  shift_sign::Float64 = 1.0
-  ratio::Symbol = :normal
-  enable_pq_gen_controllers::Bool = true
-  apply_bus_names::Bool = false
-  apply_branch_names::Bool = false
-  apply_branch_kind::Bool = false
-  import_for001_contingencies::Bool = true
-  matpower_dcline_mode::Symbol = :pf_injections
-end
 
 """
     ModelConfig
@@ -1335,13 +1211,10 @@ equivalent circuit:
 The option applies to all transformers of an imported case and is read by
 every importer.
 
-`auto_profile` (`:off`, `:recommend`, `:apply`) drives the read-only import
-analysis with convention recommendations; `auto_profile_log` writes its
-artifact. `auto_profile_max_fit_pu` (default 0.1) is the largest power
-mismatch (pu, worst bus) at which the stored VM/VA columns still count as a
-solved state: when the best of the eight convention readings scores above
-it, the scan recommends no convention change, because a state that fits no
-reading says nothing about the file's convention.
+The keys `model.auto_profile`, `model.auto_profile_log` and
+`model.auto_profile_max_fit_pu` stay in the `model:` block of the YAML file
+but belong to the MATPOWER import (SparlectraAdapters reads them into its
+`matpower_import` section).
 `preallocate_network`/`preallocate_min_buses` control container
 preallocation for large cases.
 
@@ -1354,34 +1227,11 @@ SCF/PGM `c1`); the MATPOWER conversion to SCF writes it as `f_nom`.
 Base.@kwdef struct ModelConfig
   bus_shunt_model::Symbol = :admittance
   tap_changer_model::Symbol = :ideal
-  auto_profile::Symbol = :off
-  auto_profile_log::Bool = true
-  auto_profile_max_fit_pu::Float64 = 0.1
   preallocate_network::Symbol = :auto
   preallocate_min_buses::Int = 500
   nominal_frequency_hz::Float64 = 50.0
 end
 
-"""
-    MatpowerExportConfig
-
-Typed MATPOWER export configuration.
-
-`write_solution` selects whether [`writeMatpowerCasefile`](@ref) writes the
-solved AC power-flow state back into the exported case:
-- `true` (default): `mpc.bus` `VM`/`VA` reflect the solved node state and
-  `mpc.branch` gains the standard MATPOWER result columns 14-17
-  (`PF`, `QF`, `PT`, `QT`), sourced from the existing branch-flow report path.
-  A `mpc.sparlectra.solution_written = 1` marker documents this. If the network
-  has not been solved, the exporter warns and falls back to the 13-column
-  model-only export instead of writing empty result columns.
-- `false`: the export is a pure model file. `mpc.branch` keeps its historical
-  13 columns, and `VM = 1.0`/`VA = 0.0` for all non-slack/non-PV buses (slack
-  and PV setpoints are preserved).
-"""
-Base.@kwdef struct MatpowerExportConfig
-  write_solution::Bool = true
-end
 
 """
     PerformanceConfig
@@ -1603,99 +1453,13 @@ function with_export_significant_digits(f, digits::Integer)
   return Base.ScopedValues.with(f, _EXPORT_SIGNIFICANT_DIGITS => d)
 end
 
-"""
-    WebUIConfig
 
-Web UI presentation preferences that are not part of the solver/API contract.
-"""
-Base.@kwdef struct WebUIConfig
-  show_case_settings_notice::Bool = true
-  # How far the operation log reaches back. Every Web UI start drops entries
-  # older than this; 0 keeps only the current session. The environment
-  # variable SPARLECTRA_WEBUI_OPERATION_LOG_RETENTION_DAYS still wins, for
-  # headless runs that never read this file.
-  operation_log_retention_days::Int = 10
-  # Base URL of the published documentation the help icons open (the Web UI
-  # carries no documentation of its own). Override for a local docs build,
-  # the dev site or a pinned version folder. A link only, never fetched.
-  docs_base_url::String = "https://welthulk.github.io/Sparlectra.jl/"
-  # Size (pixels) of the app window the Web UI opens, and its position once
-  # Stop Web UI has saved one (nothing = the browser places the window).
-  # Stop Web UI writes the current size and position here unless the window
-  # is minimized; Ctrl+C and close(server) write nothing.
-  window_width::Int = 1500
-  window_height::Int = 950
-  window_x::Union{Nothing,Int} = nothing
-  window_y::Union{Nothing,Int} = nothing
-  # Remote mode (start with --remote or start_sparlectra_webui(remote = true)).
-  # ssh: the server stays on 127.0.0.1 and the user connects through an SSH
-  # tunnel. Without a token every user with a login on the host and every
-  # local process can open 127.0.0.1:<port>; remote_ssh_require_token = true
-  # asks for the access token in this mode too. direct: the server binds
-  # remote_bind_address and asks for the access token; the traffic is plain
-  # HTTP. An empty token makes the server generate one at every start.
-  remote_mode::Symbol = :ssh
-  remote_bind_address::String = "0.0.0.0"
-  remote_port::Int = 8080
-  remote_access_token::String = ""
-  remote_ssh_require_token::Bool = false
-end
-
-const WEBUI_REMOTE_MODES = [:ssh, :direct]
-
-# A configured access token goes into a URL and a cookie, so it is limited to
-# characters both carry unescaped; 16 characters is the floor for a secret
-# that guards a server on the network. The YAML reader types an unquoted
-# scalar: a token of digits comes back as a number (leading zeros lost), so
-# anything but text is refused with the hint to quote it.
-function _validate_webui_access_token(token)::String
-  token === nothing && return ""
-  token isa AbstractString || throw(ArgumentError("webui.remote_access_token must be text, the configuration gives a value of type $(typeof(token)) (the value is not shown, it is a secret). Write the token in quotes, for example remote_access_token: \"0123456789abcdef\": unquoted digits are read as a number."))
-  isempty(token) && return ""
-  occursin(r"^[A-Za-z0-9._~-]{16,}$", token) || throw(ArgumentError("webui.remote_access_token must be empty (generated at start) or at least 16 characters of A-Z, a-z, 0-9, '.', '_', '~', '-'."))
-  return String(token)
-end
-
-"""
-    PowsyblImportConfig
-
-Options of the `powsybl_import` configuration block (alias of the
-canonical section `powsybl`): the PowSyBl IIDM import (see
-`docs/src/powsybl_import.md`).
-
-# Fields
-- `base_mva::Float64`: system base in MVA.
-- `hvdc_mode::Symbol`: `:fixed_injection` (converter stations as fixed PCC
-  injections, the rectifier drawing `target_p / (1 - loss_factor / 100)`,
-  the inverter delivering `target_p * (1 - loss_factor / 100)`) or
-  `:paired_control` (not implemented for PowSyBl sources in this release,
-  rejected with the mode named).
-- `slack_ids::Vector{String}`: generator ids that override the slack
-  choice of their synchronous component; a YAML list or one string with
-  `;` between the ids.
-- `multi_slack::Bool`: one slack per synchronous component; `false` keeps
-  only the component of the first slack and reports the others.
-- `remote_regulation::Symbol`: a generator whose regulated bus is not its
-  own: `:remote` (default) makes it PQ and attaches an outer-loop
-  `MachineVoltageControl` on the regulated bus (the same machinery as
-  `cgmes_import.machine_control`; reproduces OpenLoadFlow's remote voltage
-  control, and falls back to `:hold_local` where the control cannot be
-  attached), `:hold_local` keeps it PV at its own bus with the target in pu
-  of the regulated bus, `:pq` makes it PQ with `target_q`.
-"""
-Base.@kwdef struct PowsyblImportConfig
-  base_mva::Float64 = 100.0
-  hvdc_mode::Symbol = :fixed_injection
-  slack_ids::Vector{String} = String[]
-  multi_slack::Bool = true
-  remote_regulation::Symbol = :remote
-end
 
 """
     QstsSeriesConfig
 
 Series check of CGMES snapshot deliveries (`qsts.series.*`,
-[`checkCGMESSeries`](@ref)): consecutive snapshots of one model belong to
+`checkCGMESSeries` (SparlectraAdapters)): consecutive snapshots of one model belong to
 one series while their structure agrees.
 
 # Fields
@@ -1773,38 +1537,216 @@ const QSTS_SEQUENTIAL_START_VALUES = (:previous, :snapshot)
 
 Central typed configuration assembled once at application or example boundaries.
 Module-specific sections own their parsing and validation through constructors
-such as `PowerFlowConfig(raw)` and `MatpowerImportConfig(raw)`.
+such as `PowerFlowConfig(raw)`.
+
+The sections of other packages (the import sections `matpower`, `cgmes`,
+`powsybl`, `matpower_export` of SparlectraAdapters, `webui` of
+SparlectraApp) are registered with [`register_config_section!`](@ref) and
+read as properties like the core sections (`config.matpower`). A section of
+a package that is not loaded raises an error naming the package.
 """
-Base.@kwdef struct SparlectraConfig
-  powerflow::PowerFlowConfig = PowerFlowConfig()
-  state_estimation::StateEstimationConfig = StateEstimationConfig()
-  matpower::MatpowerImportConfig = MatpowerImportConfig()
-  cgmes::CGMESImportConfig = CGMESImportConfig()
-  powsybl::PowsyblImportConfig = PowsyblImportConfig()
-  shortcircuit::ShortCircuitConfig = ShortCircuitConfig()
-  matpower_export::MatpowerExportConfig = MatpowerExportConfig()
-  model::ModelConfig = ModelConfig()
-  performance::PerformanceConfig = PerformanceConfig()
-  benchmark::BenchmarkConfig = BenchmarkConfig()
-  contingency::ContingencyConfig = ContingencyConfig()
-  qsts::QstsConfig = QstsConfig()
-  runtime::RuntimeConfig = RuntimeConfig()
-  diagnostics::DiagnosticsConfig = DiagnosticsConfig()
-  output::OutputConfig = OutputConfig()
-  control::ControlConfig = ControlConfig()
-  webui::WebUIConfig = WebUIConfig()
+struct SparlectraConfig
+  powerflow::PowerFlowConfig
+  state_estimation::StateEstimationConfig
+  shortcircuit::ShortCircuitConfig
+  model::ModelConfig
+  performance::PerformanceConfig
+  benchmark::BenchmarkConfig
+  contingency::ContingencyConfig
+  qsts::QstsConfig
+  runtime::RuntimeConfig
+  diagnostics::DiagnosticsConfig
+  output::OutputConfig
+  control::ControlConfig
+  # the values of the registered sections of other packages, by property
+  # name; a registered section without a value here reads as its default
+  sections::Dict{Symbol,Any}
   # dotted keys the USER set explicitly (user YAML file, cli_overrides, or
   # API overrides), filled by load_sparlectra_config. The auto power-flow
   # mode only fills keys NOT in this set: explicit user choices always win.
   # Empty for configs built directly from keywords (conservative: auto may
   # then fill everything).
-  user_set_keys::Set{String} = Set{String}()
+  user_set_keys::Set{String}
+end
+
+# The keyword constructor: the core sections by name, every other keyword is
+# the value of a registered section (`SparlectraConfig(; matpower = ...)`).
+function SparlectraConfig(; powerflow::PowerFlowConfig = PowerFlowConfig(), state_estimation::StateEstimationConfig = StateEstimationConfig(),
+                          shortcircuit::ShortCircuitConfig = ShortCircuitConfig(), model::ModelConfig = ModelConfig(),
+                          performance::PerformanceConfig = PerformanceConfig(), benchmark::BenchmarkConfig = BenchmarkConfig(),
+                          contingency::ContingencyConfig = ContingencyConfig(), qsts::QstsConfig = QstsConfig(), runtime::RuntimeConfig = RuntimeConfig(),
+                          diagnostics::DiagnosticsConfig = DiagnosticsConfig(), output::OutputConfig = OutputConfig(), control::ControlConfig = ControlConfig(),
+                          sections::AbstractDict = Dict{Symbol,Any}(), user_set_keys::AbstractSet = Set{String}(), section_values...)
+  secs = Dict{Symbol,Any}(Symbol(k) => v for (k, v) in sections)
+  for (name, value) in section_values
+    sec = _config_section(name)
+    sec === nothing && throw(ArgumentError(_unregistered_config_section_message(name)))
+    value isa sec.type || throw(ArgumentError("SparlectraConfig: the section $(name) takes a $(sec.type); got a $(typeof(value))."))
+    secs[name] = value
+  end
+  return SparlectraConfig(powerflow, state_estimation, shortcircuit, model, performance, benchmark, contingency, qsts, runtime, diagnostics, output, control,
+                          secs, Set{String}(user_set_keys))
+end
+
+"""
+    ConfigSection
+
+A configuration section of another package, registered with
+[`register_config_section!`](@ref): the property name on
+[`SparlectraConfig`](@ref), the top-level YAML key, the section type, its
+parser and default, the validator of its dotted keys and the keys the Web UI
+may edit.
+"""
+struct ConfigSection
+  key::Symbol
+  yaml_key::String
+  type::Type
+  parse::Function
+  default::Function
+  validator::Union{Nothing,Function}
+  gui_keys::Vector{String}
+end
+
+const _CONFIG_SECTIONS = Dict{Symbol,ConfigSection}()
+const _CONFIG_SECTIONS_LOCK = ReentrantLock()
+
+# the sections of the packages split off in 2.0.0, for the message when one
+# is read without its package
+const _KNOWN_CONFIG_SECTIONS = Dict{Symbol,Tuple{String,Symbol}}(
+  :matpower => ("matpower_import", :SparlectraAdapters),
+  :cgmes => ("cgmes_import", :SparlectraAdapters),
+  :powsybl => ("powsybl_import", :SparlectraAdapters),
+  :matpower_export => ("matpower_export", :SparlectraAdapters),
+  :webui => ("webui", :SparlectraApp),
+)
+
+"""
+    register_config_section!(key::Symbol, type::Type, yaml_key::AbstractString; parse = raw -> type(raw), default = () -> type(), validator = nothing, gui_keys = String[]) -> ConfigSection
+
+Register a configuration section of a package. After the registration
+`config.<key>` returns the section of a [`SparlectraConfig`](@ref),
+`SparlectraConfig(raw)` parses it with `parse(raw)` (the whole raw
+configuration dictionary), and the dotted keys in `gui_keys` become editable
+overrides of the Web UI and the case configuration file. `validator(key,
+value)` checks one dotted override value of the section and throws an
+`ArgumentError` for a bad one; it returns `true` for a key it knows and
+`false` otherwise. A second registration of the same key replaces the first.
+Packages call it in their `__init__`.
+"""
+function register_config_section!(key::Symbol, type::Type, yaml_key::AbstractString; parse::Function = raw -> type(raw), default::Function = () -> type(),
+                                  validator::Union{Nothing,Function} = nothing, gui_keys = String[])::ConfigSection
+  hasfield(SparlectraConfig, key) && throw(ArgumentError("register_config_section!: $(key) is a core section of SparlectraConfig."))
+  sec = ConfigSection(key, String(yaml_key), type, parse, default, validator, String[String(k) for k in gui_keys])
+  lock(_CONFIG_SECTIONS_LOCK) do
+    _CONFIG_SECTIONS[key] = sec
+    union!(GUI_EDITABLE_CONFIG_KEYS, sec.gui_keys)
+  end
+  return sec
+end
+
+_config_section(key::Symbol)::Union{Nothing,ConfigSection} = lock(() -> get(_CONFIG_SECTIONS, key, nothing), _CONFIG_SECTIONS_LOCK)
+_config_sections()::Vector{ConfigSection} = lock(() -> sort!(collect(values(_CONFIG_SECTIONS)); by = s -> String(s.key)), _CONFIG_SECTIONS_LOCK)
+
+function _unregistered_config_section_message(key::Symbol)::String
+  known = get(_KNOWN_CONFIG_SECTIONS, key, nothing)
+  known === nothing && return "SparlectraConfig has no section $(key)."
+  return string("The configuration section ", known[1], " (config.", key, ") belongs to the package ", known[2],
+    "; add it to the environment and run `using ", known[2], "` first.")
+end
+
+function Base.getproperty(cfg::SparlectraConfig, name::Symbol)
+  # the core sections: a field read, folded at compile time for a literal name
+  hasfield(SparlectraConfig, name) && return getfield(cfg, name)
+  return _config_section_value(cfg, name)
+end
+
+function _config_section_value(cfg::SparlectraConfig, name::Symbol)
+  secs = getfield(cfg, :sections)
+  haskey(secs, name) && return secs[name]
+  sec = _config_section(name)
+  sec === nothing && throw(ArgumentError(_unregistered_config_section_message(name)))
+  return sec.default()
+end
+
+Base.propertynames(cfg::SparlectraConfig, private::Bool = false) = (fieldnames(SparlectraConfig)..., (s.key for s in _config_sections())...)
+
+# the validator of the registered section that knows `key`; a key nobody
+# knows passes, as before the split (the GUI key set has refused it already)
+function _validate_registered_section_value(key::String, value)
+  for sec in _config_sections()
+    sec.validator === nothing && continue
+    sec.validator(key, value) === true && return nothing
+  end
+  return nothing
 end
 
 const _SPARLECTRA_CONFIG_CACHE = Ref{Union{Nothing,NamedTuple}}(nothing)
 const ACTIVE_SPARLECTRA_CONFIG = Ref{SparlectraConfig}(SparlectraConfig())
 const DEFAULT_SPARLECTRA_CONFIG_PATH = normpath(joinpath(@__DIR__, "configuration.yaml.example"))
-const USER_SPARLECTRA_CONFIG_PATH = normpath(joinpath(@__DIR__, "..", "..", "examples", "configuration.yaml"))
+# The user configuration lies in the user's project folder: config/ next to
+# the Project.toml of the active Julia project (a checkout started with
+# --project=. reads its own untracked config/configuration.yaml as before).
+# Up to 1.5 the path was fixed to config/ of the library folder, which a
+# registered install keeps read only. The package only reads this file.
+const _NO_ACTIVE_PROJECT_MESSAGE = "no active Julia project: the user configuration is config/configuration.yaml in the folder of the active project; start Julia with --project=<your project folder> (or activate one) to use it"
+
+"""
+    user_config_path([project]) -> Union{Nothing,String}
+
+The user configuration file `config/configuration.yaml` in the folder of the
+active Julia project (`dirname(Base.active_project())`, or of the given
+`Project.toml`), or `nothing` when no project is active. The package folder
+is never used in its place.
+"""
+function user_config_path(project::Union{Nothing,AbstractString} = Base.active_project())::Union{Nothing,String}
+  project === nothing && return nothing
+  return normpath(joinpath(dirname(project), "config", "configuration.yaml"))
+end
+
+"""
+    user_config_folder([project]; writable = false) -> String
+
+The folder of the user configuration (`config/` of the active project).
+Throws an `ArgumentError` that says why when no project is active, and with
+`writable = true` also when the folder (or the project folder it would be
+created in) cannot be written. Nothing falls back to the package folder.
+"""
+function user_config_folder(project::Union{Nothing,AbstractString} = Base.active_project(); writable::Bool = false)::String
+  path = user_config_path(project)
+  path === nothing && throw(ArgumentError(_NO_ACTIVE_PROJECT_MESSAGE))
+  folder = dirname(path)
+  writable || return folder
+  # the first existing folder on the way up decides (config/ may not exist yet)
+  probe = folder
+  while !isdir(probe)
+    probe = dirname(probe)
+  end
+  _folder_writable(probe) || throw(ArgumentError("the user configuration folder $(folder) cannot be written (no write permission on $(probe)); Sparlectra does not write into another folder in its place"))
+  return folder
+end
+
+# write permission of a folder, tested by creating and removing a file
+function _folder_writable(folder::AbstractString)::Bool
+  probe = joinpath(folder, ".sparlectra_write_probe_$(getpid())")
+  try
+    touch(probe)
+    rm(probe; force = true)
+    return true
+  catch err
+    # the expected failure: no write permission (or a read-only file system)
+    (err isa Base.IOError || err isa SystemError) || rethrow()
+    return false
+  end
+end
+
+# the user file the loaders read when the caller names none: the file of the
+# active project, or "" (no user file, packaged defaults) with one notice
+function _default_user_config_path(project::Union{Nothing,AbstractString} = Base.active_project())::String
+  path = user_config_path(project)
+  path === nothing || return path
+  @warn "Sparlectra configuration: $(_NO_ACTIVE_PROJECT_MESSAGE); the packaged defaults apply." maxlog = 1 _id = :sparlectra_no_active_project
+  return ""
+end
 
 const SUPPORTED_POWERFLOW_METHOD = :rectangular
 const POWERFLOW_MODE_VALUES = (:manual, :auto)
@@ -1812,18 +1754,6 @@ const SHORT_CIRCUIT_SWEEP_METHOD_VALUES = (:auto, :solves, :takahashi)
 const POWERFLOW_START_ANGLE_MODE_VALUES = (:classic, :dc, :bus_va_blend, :matpower_va)
 const POWERFLOW_START_VOLTAGE_MODE_VALUES = (:classic, :pv_gen_vg, :pv_bus_vm, :all_bus_vm, :profile_blend)
 const POWERFLOW_START_PROFILE_SOURCE_VALUES = (:flat, :dc, :bus_metadata, :historical_profile, :matpower_reference, :state_estimation, :se_snapshot, :scada_snapshot)
-# CGMES-only start-value selection: :flat = synthetic flat start (the solver
-# earns the solution itself), :sv = start from the delivery's imported
-# SvVoltage state. Wins over power_flow(.start_mode).flatstart on CGMES runs.
-const CGMES_START_VALUES_VALUES = (:auto, :flat, :sv)
-# placeholder-guard behavior: warn_skip keeps completeness-set filler values
-# out of the solve with a warning; strict aborts the import instead, for
-# deliveries where silently dropping data is not acceptable
-const CGMES_PLACEHOLDER_GUARDS_VALUES = (:warn_skip, :strict)
-const CGMES_HVDC_MODE_VALUES = (:injections, :paired_control)
-const CGMES_AREA_SOURCE_VALUES = (:model_authority, :sub_geographical_region, :geographical_region, :none)
-const POWSYBL_HVDC_MODE_VALUES = (:fixed_injection, :paired_control)
-const POWSYBL_REMOTE_REGULATION_VALUES = (:hold_local, :pq, :remote)
 const TRUST_REGION_STEP_MODE_VALUES = (:scaled, :dogleg)
 const QLIMIT_START_MODE_VALUES = (:iteration, :auto, :iteration_or_auto)
 const QLIMIT_ENFORCEMENT_MODE_VALUES = (:active_set, :classic_simultaneous, :classic_one_at_a_time)
@@ -1846,13 +1776,7 @@ const STATE_ESTIMATION_PMU_REF_OFFSET_VALUES = (:auto, :off)
 const STATE_ESTIMATION_LINEAR_SOLVER_VALUES = (:umfpack, :klu)
 # no :on, see TapEstimationConfig
 const STATE_ESTIMATION_TAP_IMPEDANCE_CORRECTION_VALUES = [:auto, :off]
-const MATPOWER_PV_VOLTAGE_SOURCE_VALUES = (:gen_vg, :bus_vm, :auto, :strict_check)
-const MATPOWER_COMPARE_VOLTAGE_REFERENCE_VALUES = (:bus_vm, :gen_vg, :imported_setpoint, :hybrid)
-const MATPOWER_SHIFT_UNIT_VALUES = (:deg, :rad)
-const MATPOWER_RATIO_VALUES = (:normal, :reciprocal)
 const MATPOWER_BUS_SHUNT_MODEL_VALUES = (:admittance, :voltage_dependent_injection)
-const MATPOWER_AUTO_PROFILE_VALUES = (:off, :recommend, :apply)
-const MATPOWER_DCLINE_MODE_VALUES = (:reject_active, :ignore_inactive, :pf_injections, :paired_control)
 
 const TRANSFORMER_TAP_CHANGER_MODEL_VALUES = (:ideal, :impedance_correction)
 const PERFORMANCE_LEVEL_VALUES = (:off, :summary, :iteration, :full)
@@ -2019,18 +1943,6 @@ The `power_flow` section of the active configuration.
 """
 powerflow_config()::PowerFlowConfig = active_sparlectra_config().powerflow
 """
-    matpower_import_config() -> MatpowerImportConfig
-
-The `matpower_import` section of the active configuration.
-"""
-matpower_import_config()::MatpowerImportConfig = active_sparlectra_config().matpower
-"""
-    matpower_export_config() -> MatpowerExportConfig
-
-The `matpower_export` section of the active configuration.
-"""
-matpower_export_config()::MatpowerExportConfig = active_sparlectra_config().matpower_export
-"""
     model_config() -> ModelConfig
 
 The `model` section of the active configuration: how an imported case
@@ -2130,7 +2042,9 @@ function _as_string_vector_cfg(x)::Vector{String}
   any(isempty, values) && throw(ArgumentError("matpower_import.cases must not contain empty case names."))
   return values
 end
-_as_symbol_cfg(x)::Symbol = x isa Symbol ? x : (x isa Bool ? (x ? :on : :off) : Symbol(lowercase(String(x))))
+# any other value (a number) becomes its text, so the check of the allowed
+# values names the key instead of failing in the conversion
+_as_symbol_cfg(x)::Symbol = x isa Symbol ? x : (x isa Bool ? (x ? :on : :off) : Symbol(lowercase(string(x))))
 function _as_auto_profile_symbol_cfg(x)::Symbol
   x === false && return :off
   x === true && return :apply
@@ -2843,6 +2757,17 @@ function SEStartModeConfig(raw::AbstractDict)
   return SEStartModeConfig(rotate_behind_pst = _as_bool_cfg(_raw_get(merged, "rotate_behind_pst", false)))
 end
 
+# a list of ids or names: a YAML list or, from a dotted override, one string
+# with ";" between the entries (powsybl_import.slack_ids,
+# state_estimation.tap_estimation.exclude)
+function _config_id_list(x)::Vector{String}
+  x === nothing && return String[]
+  x isa AbstractVector && return String[strip(_as_string_cfg(item)) for item in x if !isempty(strip(_as_string_cfg(item)))]
+  text = strip(_as_string_cfg(x))
+  isempty(text) && return String[]
+  return String[strip(part) for part in split(text, ';') if !isempty(strip(part))]
+end
+
 # `raw` is the merged state_estimation section. A scalar where the block
 # belongs (`tap_estimation: true`, the shape of the Web UI checkbox) is
 # refused with the full path; `_raw_section` would name only "tap_estimation".
@@ -2857,7 +2782,7 @@ function TapEstimationConfig(raw::AbstractDict)
     impedance_correction = _validate_allowed_symbol(key, _as_symbol_cfg(_raw_get(merged, "impedance_correction", :auto)), STATE_ESTIMATION_TAP_IMPEDANCE_CORRECTION_VALUES),
     # a YAML list, or one string with ";" between the entries (a dotted
     # override); the same reader as powsybl_import.slack_ids
-    exclude = _powsybl_id_list(_raw_get(merged, "exclude", nothing)),
+    exclude = _config_id_list(_raw_get(merged, "exclude", nothing)),
     include_machine_transformers = _as_bool_cfg(_raw_get(merged, "include_machine_transformers", false)),
   )
 end
@@ -2925,52 +2850,6 @@ function StateEstimationConfig(raw::AbstractDict)
   )
 end
 
-function CGMESImportConfig(raw::AbstractDict)
-  merged = _merged_section(raw, "cgmes")
-  return CGMESImportConfig(
-    path = strip(_as_string_cfg(_raw_get(merged, "path", ""))),
-    base_mva = _validate_positive("cgmes_import.base_mva", _as_float_cfg(_raw_get(merged, "base_mva", 100.0))),
-    require_boundary = _as_bool_cfg(_raw_get(merged, "require_boundary", true)),
-    tap_control = _as_bool_cfg(_raw_get(merged, "tap_control", false)),
-    machine_control = _as_bool_cfg(_raw_get(merged, "machine_control", false)),
-    ignore_connected = _as_bool_cfg(_raw_get(merged, "ignore_connected", false)),
-    map_energy_source = _as_bool_cfg(_raw_get(merged, "map_energy_source", false)),
-    map_power_electronics = _as_bool_cfg(_raw_get(merged, "map_power_electronics", false)),
-    shunt_control = _as_bool_cfg(_raw_get(merged, "shunt_control", false)),
-    read_dynamics = _as_bool_cfg(_raw_get(merged, "read_dynamics", false)),
-    equivalent_injection_as_source = _as_bool_cfg(_raw_get(merged, "equivalent_injection_as_source", false)),
-    vset_min_pu = _validate_nonnegative("cgmes_import.vset_min_pu", _as_float_cfg(_raw_get(merged, "vset_min_pu", 0.5))),
-    vset_max_pu = _validate_positive("cgmes_import.vset_max_pu", _as_float_cfg(_raw_get(merged, "vset_max_pu", 1.5))),
-    multi_slack = _as_bool_cfg(_raw_get(merged, "multi_slack", true)),
-    equivalent_branch_min_z_pu = _validate_nonnegative("cgmes_import.equivalent_branch_min_z_pu", _as_float_cfg(_raw_get(merged, "equivalent_branch_min_z_pu", 1e-6))),
-    start_values = _validate_allowed_symbol("cgmes_import.start_values", _as_symbol_cfg(_raw_get(merged, "start_values", :auto)), CGMES_START_VALUES_VALUES),
-    placeholder_guards = _validate_allowed_symbol("cgmes_import.placeholder_guards", _as_symbol_cfg(_raw_get(merged, "placeholder_guards", :warn_skip)), CGMES_PLACEHOLDER_GUARDS_VALUES),
-    infer_base_voltages = _as_bool_cfg(_raw_get(merged, "infer_base_voltages", false)),
-    hvdc_mode = _validate_allowed_symbol("cgmes_import.hvdc_mode", _as_symbol_cfg(_raw_get(merged, "hvdc_mode", :injections)), CGMES_HVDC_MODE_VALUES),
-    area_source = _validate_allowed_symbol("cgmes_import.area_source", _as_symbol_cfg(_raw_get(merged, "area_source", :model_authority)), CGMES_AREA_SOURCE_VALUES),
-  )
-end
-
-# slack_ids arrives as a YAML list or, from a dotted override, as one
-# string with ";" between the ids
-function _powsybl_id_list(x)::Vector{String}
-  x === nothing && return String[]
-  x isa AbstractVector && return String[strip(_as_string_cfg(item)) for item in x if !isempty(strip(_as_string_cfg(item)))]
-  text = strip(_as_string_cfg(x))
-  isempty(text) && return String[]
-  return String[strip(part) for part in split(text, ';') if !isempty(strip(part))]
-end
-
-function PowsyblImportConfig(raw::AbstractDict)
-  merged = _merged_section(raw, "powsybl")
-  return PowsyblImportConfig(
-    base_mva = _validate_positive("powsybl_import.base_mva", _as_float_cfg(_raw_get(merged, "base_mva", 100.0))),
-    hvdc_mode = _validate_allowed_symbol("powsybl_import.hvdc_mode", _as_symbol_cfg(_raw_get(merged, "hvdc_mode", :fixed_injection)), POWSYBL_HVDC_MODE_VALUES),
-    slack_ids = _powsybl_id_list(_raw_get(merged, "slack_ids", nothing)),
-    multi_slack = _as_bool_cfg(_raw_get(merged, "multi_slack", true)),
-    remote_regulation = _validate_allowed_symbol("powsybl_import.remote_regulation", _as_symbol_cfg(_raw_get(merged, "remote_regulation", :remote)), POWSYBL_REMOTE_REGULATION_VALUES),
-  )
-end
 
 function ShortCircuitConfig(raw::AbstractDict)
   merged = _merged_section(raw, "short_circuit")
@@ -2990,59 +2869,18 @@ function ShortCircuitConfig(raw::AbstractDict)
   )
 end
 
-function MatpowerImportConfig(raw::AbstractDict)
-  merged = _merged_section(raw, "matpower")
-  return MatpowerImportConfig(
-    pv_voltage_source = _validate_allowed_symbol("matpower_import.pv_voltage_source", _as_symbol_cfg(_raw_get(merged, "pv_voltage_source", _raw_get(merged, "matpower_pv_voltage_source", :gen_vg))), MATPOWER_PV_VOLTAGE_SOURCE_VALUES),
-    pv_voltage_mismatch_tol_pu = _validate_nonnegative("matpower.pv_voltage_mismatch_tol_pu", _as_float_cfg(_raw_get(merged, "pv_voltage_mismatch_tol_pu", _raw_get(merged, "matpower_pv_voltage_mismatch_tol_pu", 1.0e-4)))),
-    compare_voltage_reference = _validate_allowed_symbol("matpower_import.compare_voltage_reference", _as_symbol_cfg(_raw_get(merged, "compare_voltage_reference", :imported_setpoint)), MATPOWER_COMPARE_VOLTAGE_REFERENCE_VALUES),
-    shift_unit = _validate_allowed_symbol("matpower_import.shift_unit", _as_symbol_cfg(_raw_get(merged, "shift_unit", _raw_get(merged, "matpower_shift_unit", :deg))), MATPOWER_SHIFT_UNIT_VALUES),
-    shift_sign = _as_float_cfg(_raw_get(merged, "shift_sign", _raw_get(merged, "matpower_shift_sign", 1.0))),
-    ratio = _validate_allowed_symbol("matpower_import.ratio", _as_symbol_cfg(_raw_get(merged, "ratio", _raw_get(merged, "matpower_ratio", :normal))), MATPOWER_RATIO_VALUES),
-    enable_pq_gen_controllers = _as_bool_cfg(_raw_get(merged, "enable_pq_gen_controllers", true)),
-    apply_bus_names = _as_bool_cfg(_raw_get(merged, "apply_bus_names", false)),
-    apply_branch_names = _as_bool_cfg(_raw_get(merged, "apply_branch_names", false)),
-    apply_branch_kind = _as_bool_cfg(_raw_get(merged, "apply_branch_kind", false)),
-    import_for001_contingencies = _as_bool_cfg(_raw_get(merged, "import_for001_contingencies", true)),
-    matpower_dcline_mode = _validate_allowed_symbol("matpower_import.matpower_dcline_mode", _as_symbol_cfg(_raw_get(merged, "matpower_dcline_mode", :pf_injections)), MATPOWER_DCLINE_MODE_VALUES),
-  )
-end
 
 function ModelConfig(raw::AbstractDict)
   merged = _merged_section(raw, "model")
   return ModelConfig(
     bus_shunt_model = _validate_allowed_symbol("model.bus_shunt_model", _as_symbol_cfg(_raw_get(merged, "bus_shunt_model", :admittance)), MATPOWER_BUS_SHUNT_MODEL_VALUES),
     tap_changer_model = _validate_allowed_symbol("model.tap_changer_model", _as_symbol_cfg(_raw_get(merged, "tap_changer_model", :ideal)), TRANSFORMER_TAP_CHANGER_MODEL_VALUES),
-    auto_profile = _validate_allowed_symbol("model.auto_profile", _as_auto_profile_symbol_cfg(_raw_get(merged, "auto_profile", :off)), MATPOWER_AUTO_PROFILE_VALUES),
-    auto_profile_log = _as_bool_cfg(_raw_get(merged, "auto_profile_log", true)),
-    auto_profile_max_fit_pu = _validate_nonnegative("model.auto_profile_max_fit_pu", _as_float_cfg(_raw_get(merged, "auto_profile_max_fit_pu", 0.1))),
     preallocate_network = _validate_allowed_symbol("model.preallocate_network", _as_symbol_cfg(_raw_get(merged, "preallocate_network", :auto)), [:off, :on, :auto]),
     preallocate_min_buses = _as_int_cfg(_raw_get(merged, "preallocate_min_buses", 500)),
     nominal_frequency_hz = _validate_positive("model.nominal_frequency_hz", _as_float_cfg(_raw_get(merged, "nominal_frequency_hz", 50.0))),
   )
 end
 
-function MatpowerExportConfig(raw::AbstractDict)
-  merged = _merged_section(raw, "matpower_export")
-  return MatpowerExportConfig(
-    write_solution = _as_bool_cfg(_raw_get(merged, "write_solution", true)),
-  )
-end
-
-"""
-    configured_matpower_cases(config) -> Vector{String}
-
-Return configured cases in deterministic execution order. A non-empty
-`runtime.cases` list takes precedence over the compatible single-case
-`runtime.case` setting.
-"""
-function configured_matpower_cases(runtime_cfg::RuntimeConfig)::Vector{String}
-  !isempty(runtime_cfg.cases) && return copy(runtime_cfg.cases)
-  case_name = strip(runtime_cfg.case)
-  return isempty(case_name) ? String[] : [case_name]
-end
-
-configured_matpower_cases(cfg::SparlectraConfig)::Vector{String} = configured_matpower_cases(cfg.runtime)
 
 function PerformanceConfig(raw::AbstractDict)
   merged = _merged_section(raw, "performance")
@@ -3291,51 +3129,12 @@ function ControlConfig(raw::AbstractDict)
   )
 end
 
-function WebUIConfig(raw::AbstractDict)
-  merged = _merged_section(raw, "webui")
-  return WebUIConfig(
-    show_case_settings_notice = _as_bool_cfg(_raw_get(merged, "show_case_settings_notice", true)),
-    operation_log_retention_days = Int(_validate_nonnegative("webui.operation_log_retention_days", _as_int_cfg(_raw_get(merged, "operation_log_retention_days", 10)))),
-    docs_base_url = String(_as_string_cfg(_raw_get(merged, "docs_base_url", "https://welthulk.github.io/Sparlectra.jl/"))),
-    window_width = Int(_validate_positive("webui.window_width", _as_int_cfg(_raw_get(merged, "window_width", 1500)))),
-    window_height = Int(_validate_positive("webui.window_height", _as_int_cfg(_raw_get(merged, "window_height", 950)))),
-    window_x = _as_optional_int_cfg(_raw_get(merged, "window_x", nothing)),
-    window_y = _as_optional_int_cfg(_raw_get(merged, "window_y", nothing)),
-    remote_mode = _validate_allowed_symbol("webui.remote_mode", _as_symbol_cfg(_raw_get(merged, "remote_mode", :ssh)), WEBUI_REMOTE_MODES),
-    remote_bind_address = _validate_webui_bind_address(_raw_get(merged, "remote_bind_address", "0.0.0.0")),
-    remote_port = _validate_webui_port("webui.remote_port", _as_int_cfg(_raw_get(merged, "remote_port", 8080))),
-    remote_access_token = _validate_webui_access_token(_raw_get(merged, "remote_access_token", nothing)),
-    remote_ssh_require_token = _as_bool_cfg(_raw_get(merged, "remote_ssh_require_token", false)),
-  )
-end
-
-# The address syntax is checked when the server binds (the application owns
-# the socket layer); here an empty value is refused, and a value that is not
-# text: the YAML reader takes an unquoted ::1 or :: for a Symbol (":1", ":").
-# The message shows such a Symbol as written in the file (::1), not as its
-# repr (:(:) for ::).
-function _validate_webui_bind_address(x)::String
-  shown = x isa Symbol ? string(":", x) : repr(x)
-  x === nothing || x isa AbstractString || throw(ArgumentError("webui.remote_bind_address must be text, the configuration gives a value of type $(typeof(x)) ($(shown)). Write the address in quotes, for example remote_bind_address: \"::1\": an unquoted ::1 or :: is not read as text."))
-  address = x === nothing ? "" : strip(x)
-  isempty(address) && throw(ArgumentError("webui.remote_bind_address must not be empty; use 0.0.0.0 for every interface or the address of one."))
-  return String(address)
-end
-
-function _validate_webui_port(name::AbstractString, port::Int)::Int
-  1 <= port <= 65535 || throw(ArgumentError("$(name) must be between 1 and 65535; got $(port)."))
-  return port
-end
 
 function SparlectraConfig(raw::AbstractDict)
   return SparlectraConfig(
     powerflow = PowerFlowConfig(raw),
     state_estimation = StateEstimationConfig(raw),
-    matpower = MatpowerImportConfig(raw),
-    cgmes = CGMESImportConfig(raw),
-    powsybl = PowsyblImportConfig(raw),
     shortcircuit = ShortCircuitConfig(raw),
-    matpower_export = MatpowerExportConfig(raw),
     model = ModelConfig(raw),
     performance = PerformanceConfig(raw),
     benchmark = BenchmarkConfig(raw),
@@ -3345,7 +3144,8 @@ function SparlectraConfig(raw::AbstractDict)
     diagnostics = DiagnosticsConfig(raw),
     output = OutputConfig(raw),
     control = ControlConfig(raw),
-    webui = WebUIConfig(raw),
+    # the sections registered by other packages, parsed from the same raw dictionary
+    sections = Dict{Symbol,Any}(sec.key => sec.parse(raw) for sec in _config_sections()),
   )
 end
 
@@ -3674,12 +3474,147 @@ end
 _config_file_hash(path::AbstractString) = isfile(path) ? bytes2hex(sha256(read(path))) : ""
 _config_file_mtime(path::AbstractString) = isfile(path) ? stat(path).mtime : 0.0
 
+# --- value fallback of user configuration files -------------------------
+# Off by default: a value outside the domain of its key is an error that
+# names the key. With the fallback on (the Web UI turns it on for its
+# requests, see with_config_value_fallback), a user file whose values do not
+# all hold still loads: every key whose value fails on its own falls back to
+# its default, a notice names file, key, value and the allowed values, and
+# the rest of the file applies. A file that is not valid YAML, an override
+# and a combination of keys that only fails together stay errors.
+const _CONFIG_VALUE_FALLBACK = Base.ScopedValues.ScopedValue(false)
+
+# the notices of the last load of each user file (absolute path => lines)
+const _CONFIG_VALUE_NOTICES = Dict{String,Vector{String}}()
+const _CONFIG_VALUE_NOTICES_LOCK = ReentrantLock()
+
+"""
+    with_config_value_fallback(f; enabled = true)
+
+Run `f()` with the value fallback of user configuration files switched on
+(or off with `enabled = false`). With it, a key of the user file whose value
+is outside its domain (a name that is not among the allowed values, a number
+out of range) falls back to its default instead of failing the load; the rest
+of the file applies and [`config_value_notices`](@ref) names every key that
+fell back. A file that is not valid YAML stays an error. The Web UI runs its
+requests this way; library calls outside it keep the error.
+"""
+with_config_value_fallback(f; enabled::Bool = true) = Base.ScopedValues.with(f, _CONFIG_VALUE_FALLBACK => enabled)
+
+"""
+    config_value_notices(path) -> Vector{String}
+
+The notices of the last load of the configuration file `path` under
+[`with_config_value_fallback`](@ref): one line per key whose value was not
+valid, naming the file, the key, the value, the allowed values and the
+default that applies instead. Empty when every value held.
+"""
+function config_value_notices(path::AbstractString)::Vector{String}
+  isempty(path) && return String[]
+  return lock(_CONFIG_VALUE_NOTICES_LOCK) do
+    copy(get(_CONFIG_VALUE_NOTICES, abspath(path), String[]))
+  end
+end
+
+function _record_config_value_notices!(path::AbstractString, notices::Vector{String})
+  isempty(path) && return nothing
+  lock(_CONFIG_VALUE_NOTICES_LOCK) do
+    _CONFIG_VALUE_NOTICES[abspath(path)] = copy(notices)
+  end
+  return nothing
+end
+
+# The value checks a load runs: the solver keys and the construction of every
+# section (core and registered). Warnings of the sections are left to the
+# construction the caller makes afterwards, so a check does not repeat them.
+function _check_config_values(raw::AbstractDict)
+  Logging.with_logger(Logging.NullLogger()) do
+    _validate_powerflow_solver_config!(raw)
+    SparlectraConfig(raw)
+  end
+  return nothing
+end
+
+# keys whose value is a mapping or table of its own; they are checked as a
+# whole with their own error (file and line) and never fall back by row
+_config_fallback_skips(key::AbstractString)::Bool =
+  any(p -> key == p || startswith(key, p * "."), _FREEFORM_MAPPING_CONFIG_KEYS)
+
+# A value outside the domain of its key (ArgumentError of a check) or of
+# another type than the key takes (InexactError, MethodError of the
+# conversion, a list where a number belongs).
+_config_value_fault(err)::Bool = err isa Union{ArgumentError,InexactError,MethodError}
+
+# The one-line notice of a key that fell back: the reason is the list of the
+# allowed values where the check names them, otherwise its first line.
+function _config_value_notice(path::AbstractString, key::AbstractString, value, default, err::Exception)::String
+  msg = err isa ArgumentError ? err.msg : sprint(showerror, err)
+  # the two forms the checks name the allowed values in: an "Allowed values:"
+  # line, or "must be one of [:a, :b]" of the Symbol checks
+  m = match(r"Allowed values:\n([^\n]*)", msg)
+  one_of = match(r"must be one of \[([^\]]*)\]", msg)
+  reason = m !== nothing ? string("allowed values: ", m.captures[1]) :
+           one_of !== nothing ? string("allowed values: ", replace(one_of.captures[1], ":" => "")) :
+           strip(first(split(msg, '\n')))
+  return string(path, ": ", key, " = ", repr(value), " is not valid (", reason, "); the default ", repr(default), " applies, the rest of the file is used.")
+end
+
+# With the fallback off this is the plain check. With it on, a failing check
+# looks for the keys of the user file that fail on their own (each set alone
+# on the defaults), puts their defaults into `raw` (unless an override
+# replaced the user value anyway) and checks again; that second check fails
+# with its own error when the fault is not one of a single key. Returns the
+# notices.
+function _check_config_values_with_fallback!(raw::AbstractDict, defaults::AbstractDict, user::AbstractDict, user_path::AbstractString)::Vector{String}
+  (_CONFIG_VALUE_FALLBACK[] && isfile(user_path)) || (_check_config_values(raw); return String[])
+  first_error = try
+    _check_config_values(raw)
+    return String[]
+  catch err
+    # the expected failures: a value outside the domain of its key, or of
+    # another type than the key takes (the conversion fails)
+    _config_value_fault(err) || rethrow()
+    err
+  end
+  dflat = _flatten_config_values!(Dict{String,Any}(), defaults)
+  uflat = _flatten_config_values!(Dict{String,Any}(), user)
+  notices = String[]
+  for key in sort!(collect(keys(uflat)))
+    (haskey(dflat, key) && !_config_fallback_skips(key)) || continue
+    value = uflat[key]
+    isequal(value, dflat[key]) && continue
+    # an override decided this key; the user value is not in `raw`
+    isequal(_dotted_config_get(raw, key), value) || continue
+    probe = _dotted_config_set!(deepcopy(defaults), key, value)
+    fault = try
+      _check_config_values(probe)
+      nothing
+    catch err
+      # the expected failures as above; the defaults alone pass the check,
+      # so the fault is this value's
+      _config_value_fault(err) || rethrow()
+      err
+    end
+    fault === nothing && continue
+    _dotted_config_set!(raw, key, dflat[key])
+    push!(notices, _config_value_notice(user_path, key, value, dflat[key], fault))
+  end
+  isempty(notices) && throw(first_error)
+  _check_config_values(raw)
+  for n in notices
+    @warn n maxlog = 1 _id = Symbol("config_value_fallback_", hash(n))
+  end
+  return notices
+end
+
 # `strict_keys = true` makes an unknown key of the user file an error too;
 # the Web UI configuration editor uses it to reject a typo while the text
 # is being edited. A stored file at run time loads with `false`.
 function _load_and_validate_config(default_path::AbstractString, user_path::AbstractString; cli_overrides::AbstractDict, overrides::AbstractDict, user_set_out::Union{Nothing,Set{String}} = nothing, case_scope_from_defaults::Bool = false, strict_keys::Bool = false)
   isfile(default_path) || throw(ArgumentError("Default Sparlectra config file not found: $(default_path)"))
-  if abspath(user_path) != abspath(USER_SPARLECTRA_CONFIG_PATH) && !isfile(user_path)
+  # an explicitly named user file must exist; the file of the active project may be absent
+  default_user = user_config_path()
+  if !isempty(user_path) && (default_user === nothing || abspath(user_path) != abspath(default_user)) && !isfile(user_path)
     throw(ArgumentError("Sparlectra user config file not found: $(user_path)"))
   end
   defaults = load_yaml_dict(default_path)
@@ -3711,7 +3646,9 @@ function _load_and_validate_config(default_path::AbstractString, user_path::Abst
   raw = merge_yaml_dict!(deepcopy(defaults), canon_user)
   raw = _merge_config_overrides(raw, cli_overrides)
   raw = _merge_config_overrides(raw, overrides)
-  _validate_powerflow_solver_config!(raw)
+  # the value checks; under with_config_value_fallback a key of the user
+  # file whose value fails falls back to its default with a notice
+  _record_config_value_notices!(user_path, _check_config_values_with_fallback!(raw, defaults, canon_user, user_path))
   if user_set_out !== nothing
     # every dotted key the USER decided; the auto power-flow mode treats
     # these as untouchable. User YAML files are usually full template
@@ -4016,9 +3953,10 @@ Load the configuration from the user YAML over the packaged defaults, apply
 overrides, and return it WITHOUT installing it as the active configuration.
 Results are cached per path unless `reload` is set.
 """
-function load_sparlectra_config(user_path::AbstractString = USER_SPARLECTRA_CONFIG_PATH; default_path::AbstractString = DEFAULT_SPARLECTRA_CONFIG_PATH, reload::Bool = false, cli_overrides::AbstractDict = Dict{String,Any}(), overrides::AbstractDict = Dict{String,Any}())
+function load_sparlectra_config(user_path::AbstractString = _default_user_config_path(); default_path::AbstractString = DEFAULT_SPARLECTRA_CONFIG_PATH, reload::Bool = false, cli_overrides::AbstractDict = Dict{String,Any}(), overrides::AbstractDict = Dict{String,Any}())
   abspath_default = abspath(default_path)
-  abspath_user = abspath(user_path)
+  # "" stands for no user file (no active project)
+  abspath_user = isempty(user_path) ? "" : abspath(user_path)
   default_mtime = _config_file_mtime(abspath_default)
   user_mtime = _config_file_mtime(abspath_user)
   default_digest = _config_file_hash(abspath_default)
@@ -4032,6 +3970,7 @@ function load_sparlectra_config(user_path::AbstractString = USER_SPARLECTRA_CONF
      cached.user_mtime == user_mtime &&
      cached.default_hash == default_digest &&
      cached.user_hash == user_digest &&
+     cached.fallback == _CONFIG_VALUE_FALLBACK[] &&
      isempty(cli_overrides) &&
      isempty(overrides)
     return cached.config
@@ -4043,7 +3982,7 @@ function load_sparlectra_config(user_path::AbstractString = USER_SPARLECTRA_CONF
   # effective_config.yaml and be rejected as an unknown key on reload
   config = _copy_sparlectra_with_user_keys(SparlectraConfig(raw), user_set)
   if isempty(cli_overrides) && isempty(overrides)
-    _SPARLECTRA_CONFIG_CACHE[] = (; default_path = abspath_default, user_path = abspath_user, default_mtime, user_mtime, default_hash = default_digest, user_hash = user_digest, user_found, config)
+    _SPARLECTRA_CONFIG_CACHE[] = (; default_path = abspath_default, user_path = abspath_user, default_mtime, user_mtime, default_hash = default_digest, user_hash = user_digest, fallback = _CONFIG_VALUE_FALLBACK[], user_found, config)
   end
   return config
 end
@@ -4055,7 +3994,7 @@ end
 Like [`load_sparlectra_config`](@ref), and additionally installs the result
 as the active configuration of the process.
 """
-function load_sparlectra_config!(user_path::AbstractString = USER_SPARLECTRA_CONFIG_PATH; default_path::AbstractString = DEFAULT_SPARLECTRA_CONFIG_PATH, reload::Bool = false, cli_overrides::AbstractDict = Dict{String,Any}(), overrides::AbstractDict = Dict{String,Any}())
+function load_sparlectra_config!(user_path::AbstractString = _default_user_config_path(); default_path::AbstractString = DEFAULT_SPARLECTRA_CONFIG_PATH, reload::Bool = false, cli_overrides::AbstractDict = Dict{String,Any}(), overrides::AbstractDict = Dict{String,Any}())
   return set_sparlectra_config!(load_sparlectra_config(user_path; default_path = default_path, reload = reload, cli_overrides = cli_overrides, overrides = overrides))
 end
 
@@ -4081,11 +4020,13 @@ Print an `Effective Sparlectra Configuration` block with typed module sections.
 function print_effective_config(io::IO, config::SparlectraConfig)
   println(io, "==================== Effective Sparlectra Configuration ====================")
   println(io, "default_file: ", DEFAULT_SPARLECTRA_CONFIG_PATH)
-  println(io, "user_file: ", USER_SPARLECTRA_CONFIG_PATH)
-  println(io, "user_file_found: ", isfile(USER_SPARLECTRA_CONFIG_PATH))
+  user_file = user_config_path()
+  println(io, "user_file: ", user_file === nothing ? "none (no active Julia project)" : user_file)
+  println(io, "user_file_found: ", user_file !== nothing && isfile(user_file))
   _print_config_section(io, "power_flow", config.powerflow)
   _print_config_section(io, "state_estimation", config.state_estimation)
-  _print_config_section(io, "matpower_import", config.matpower)
+  # the MATPOWER import section where SparlectraAdapters registered it
+  _config_section(:matpower) === nothing || _print_config_section(io, "matpower_import", config.matpower)
   _print_config_section(io, "model", config.model)
   _print_config_section(io, "performance", config.performance)
   _print_config_section(io, "runtime", config.runtime)

@@ -1,5 +1,7 @@
 # [Newton update: rectangular versus polar](@id newton_update_page)
 
+Symbols and units follow the [Notation](notation.md) page.
+
 Every Newton step solves `J dx = -f` for a correction and applies it.
 Sparlectra's rectangular solver and a polar solver such as MATPOWER's
 `newtonpf` solve the same linear system (one Jacobian in different
@@ -15,12 +17,16 @@ change by the fraction `a` and a turn by the angle `b`.
 | update | new voltage | magnitude after the step |
 |---|---|---|
 | rectangular | `V_new = V (1 + a + jb)` | `\|V\| sqrt((1 + a)^2 + b^2)` |
-| polar | `V_new = \|V\| (1 + a) e^{j(theta + b)}` | `\|V\| (1 + a)` |
+| polar | `V_new = \|V\| (1 + a) e^{j(theta + b)}` | `\|V\| \|1 + a\|` |
 
-The polar update applies exactly that. The rectangular update adds the
-correction as a vector, and a turn by `b` inflates the magnitude by
-`sqrt(1 + b^2)` although none was asked for. For small corrections the two
-agree, so both converge to the same state; for a large turn they do not: a
+The polar update applies exactly that. The solver does not prevent a step
+with `a < -1`: the factor `1 + a` is then negative and turns the voltage by
+an additional 180 degrees; only for `a >= -1` is the magnitude
+`|V| (1 + a)`. The rectangular update adds the correction as a vector,
+and a turn by `b` inflates the magnitude by `sqrt(1 + b^2)` although none
+was asked for. For small corrections the two agree; for a large turn they
+do not, their paths can end in different states, or only one of them
+converges. An example of a large turn: a
 bus at 1.00 pu that has to turn by 60 degrees (1.05 rad) ends at 1.00 pu
 and 60 degrees with the polar update, and at `1 + 1.05j`, 1.45 pu at 46
 degrees, with the rectangular one.

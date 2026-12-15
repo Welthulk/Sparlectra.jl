@@ -57,6 +57,7 @@
 #   behind a header with commit, Julia, threads, device, cuDSS version.
 
 using Sparlectra, CUDA, CUDSS, KLU, LinearAlgebra, Printf, Dates, Statistics, SHA
+using Sparlectra.Batch
 
 const QUIET = OutputConfig(logfile_results = :off, console_summary = false, startup_latency_hint = false)
 const CASES = ["case14", "case118", "case1354pegase", "case2869pegase", "case6495rte", "case9241pegase", "case_ACTIVSg10k", "case_ACTIVSg25k", "case_ACTIVSg70k"]
@@ -145,8 +146,8 @@ end
 # thread as inside the batch (UMFPACK gives other bits with another BLAS
 # thread count)
 function single_check(net, sc, ref)
-  cfg = Sparlectra._injection_batch_config(net, nothing)
-  template, cfg = START === :base ? Sparlectra._injection_warm_template(net, cfg)[1:2] : (net, cfg)
+  cfg = Sparlectra.Batch._injection_batch_config(net, nothing)
+  template, cfg = START === :base ? Sparlectra.Batch._injection_warm_template(net, cfg)[1:2] : (net, cfg)
   blas = BLAS.get_num_threads()
   BLAS.set_num_threads(1)
   try
@@ -160,7 +161,7 @@ function _single_check(template, sc, ref, cfg)
   ok = true
   for s = 1:min(SINGLE_CHECKS, length(sc))
     w = deepcopy(template)
-    Sparlectra._apply_load_scale!(w, sc.load_scale[:, s])
+    Sparlectra.Batch._apply_load_scale!(w, sc.load_scale[:, s])
     runpf!(w; config = cfg)
     vm = [nd._vm_pu for nd in w.nodeVec]
     va = [nd._va_deg for nd in w.nodeVec]

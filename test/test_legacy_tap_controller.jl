@@ -90,7 +90,7 @@ function run_legacy_tap_controller_tests()
       # mapping unit checks through the controller-resolution path
       net, tbr = build_xalpha(model = formula_model())
       addPowerTransformerControl!(net; trafo = string(tbr.branchIdx), mode = :branch_active_power, target_branch = ("Slack", "Mid"), p_target_mw = 0.0, control_ratio = false, control_phase = true, deadband_p_mw = 2.0)
-      ctrl = only(Sparlectra._tap_controllers(net))
+      ctrl = only(Sparlectra.tap_controllers(net))
       @test Sparlectra._phase_tap_model_of(net, ctrl) === net.trafos[1].side1.phase_taps
       @test Sparlectra._phase_tap_reactance_at(net, ctrl, 0.0) ≈ 0.08 atol = 1e-12
       x5 = Sparlectra._phase_tap_reactance_at(net, ctrl, 5.0)
@@ -122,7 +122,7 @@ function run_legacy_tap_controller_tests()
       r1 = run_sparlectra(net = net1, config = _runner_cfg())
       @test r1.numerical_converged
       @test abs(tbr1.phase_shift_deg) > 0.0
-      mctrl1 = only(Sparlectra._tap_controllers(net1))
+      mctrl1 = only(Sparlectra.tap_controllers(net1))
       xexp = Sparlectra._phase_tap_reactance_at(net1, mctrl1, tbr1.phase_shift_deg)
       @test xexp !== nothing
       @test tbr1.x_pu ≈ xexp atol = 1e-12
@@ -141,7 +141,7 @@ function run_legacy_tap_controller_tests()
       net3, tbr3 = build_xalpha(model = formula_model())
       run_sparlectra(net = net3, config = _runner_cfg())
       addPowerTransformerControl!(net3; trafo = string(tbr3.branchIdx), mode = :branch_active_power, target_branch = ("Slack", "Mid"), p_target_mw = 0.0, control_ratio = false, control_phase = true)
-      ctrl3 = only(Sparlectra._tap_controllers(net3))
+      ctrl3 = only(Sparlectra.tap_controllers(net3))
       x_before = tbr3.x_pu
       phi_before = tbr3.phase_shift_deg
       dir_model = Sparlectra._phase_probe_direction(net3, tbr3, ctrl3, probe_cfg)
@@ -150,7 +150,7 @@ function run_legacy_tap_controller_tests()
       net4, tbr4 = build_xalpha()
       run_sparlectra(net = net4, config = _runner_cfg())
       addPowerTransformerControl!(net4; trafo = string(tbr4.branchIdx), mode = :branch_active_power, target_branch = ("Slack", "Mid"), p_target_mw = 0.0, control_ratio = false, control_phase = true)
-      ctrl4 = only(Sparlectra._tap_controllers(net4))
+      ctrl4 = only(Sparlectra.tap_controllers(net4))
       dir_static = Sparlectra._phase_probe_direction(net4, tbr4, ctrl4, probe_cfg)
       @test dir_model == dir_static
       @test abs(dir_model) == 1.0
@@ -298,8 +298,8 @@ function run_legacy_tap_controller_tests()
       addPowerTransformerControl!(gnet; trafo = ids[1], followers = [ids[2]], mode = :voltage, target_bus = "Feeder", target_vm_pu = 1.03, deadband_vm_pu = 5e-3)
       gres = run_control!(gnet)
       @test gres.converged
-      b1 = Sparlectra._find_trafo_branch(gnet, ids[1])
-      b2 = Sparlectra._find_trafo_branch(gnet, ids[2])
+      b1 = Sparlectra.find_trafo_branch(gnet, ids[1])
+      b2 = Sparlectra.find_trafo_branch(gnet, ids[2])
       @test b1.tap_ratio != 1.0                                  # the master actually moved
       @test isapprox(b1.tap_ratio, b2.tap_ratio; atol = 1e-9)    # taps stay aligned
       @test abs(get_bus_vm_pu(gnet, "Feeder") - 1.03) <= 5e-3 + 1e-9
@@ -325,7 +325,7 @@ function run_legacy_tap_controller_tests()
       ynet, yids = build_substation()
       ycfg = ControlConfig(enabled = true, controllers = Any[Dict{String,Any}("type" => "power_transformer", "trafo" => yids[1], "followers" => Any[yids[2]], "mode" => "voltage", "target_bus" => "Feeder", "target_vm_pu" => 1.0)])
       @test applyConfiguredControllers!(ynet, ycfg) == 1
-      yc = only(Sparlectra._tap_controllers(ynet))
+      yc = only(Sparlectra.tap_controllers(ynet))
       @test yc.followers == [yids[2]]
     end)() end
 

@@ -161,20 +161,20 @@ function run_dc_powerflow_tests()
     # Each generator bus is a stub behind one transformer (1-4 x 0.06 tap 1,
     # 2-7 x 0.065 tap 0.98, 3-9 x 0.06 tap 1.025), so the DC flow through it
     # is the bus injection and theta_g - theta_h = P_g * x * tap (pu).
-    # MATPOWER dcpf (rundcpf!): the slack injects 78.602 - 3.602 = 75 MW.
+    # MATPOWER dcpf (rundcpf!, on the SCF conversion sp_case9.scf.json): the slack injects 78.602 - 3.602 = 75 MW.
     # DC start: every generator gives up D * Pg / 318.602.
     # PQ start magnitude: (1.04 + 1.025 + 1.025) / 3 = 1.03 pu.
-    path = joinpath(dirname(@__DIR__), "data", "mpower", "sp_case9.m")
+    path = joinpath(dirname(@__DIR__), "data", "scf", "sp_case9.scf.json")
     bus_of(net) = Dict(get(net.busOrigIdxDict, k, k) => k for k in eachindex(net.nodeVec))
     factor = 1.0 - 3.602 / 318.602
     dtheta(net, b, g, h) = deg2rad(net.nodeVec[b[g]]._va_deg - net.nodeVec[b[h]]._va_deg)
 
-    net_mp = createNetFromMatPowerFile(filename = path)
+    net_mp = Sparlectra.importSCF(path)
     rundcpf!(net_mp)
     b = bus_of(net_mp)
     @test isapprox(dtheta(net_mp, b, 1, 4), 0.75 * 0.06; atol = 1e-12)
 
-    net = createNetFromMatPowerFile(filename = path)
+    net = Sparlectra.importSCF(path)
     Sparlectra._dc_seed_rectangular_angles!(net, PowerFlowConfig())
     b = bus_of(net)
     @test isapprox(dtheta(net, b, 1, 4), 0.78602 * factor * 0.06; atol = 1e-12)
@@ -184,14 +184,14 @@ function run_dc_powerflow_tests()
     @test all(isapprox(net.nodeVec[b[k]]._vm_pu, 1.03; atol = 1e-12) for k in 4:9)
 
     # the flat start puts the PQ buses at the same magnitude, angles flat
-    V0, _ = Sparlectra.initialVrect(createNetFromMatPowerFile(filename = path); flatstart = true)
+    V0, _ = Sparlectra.initialVrect(Sparlectra.importSCF(path); flatstart = true)
     @test all(isapprox(V0[b[k]], 1.03 + 0.0im; atol = 1e-12) for k in 4:9)
 
     # a Q limit that moves the PV bus 2 to PQ does not move the mean: the
     # regulating machine still counts, (1.04 + 1.025 + 1.025) / 3 = 1.03 pu
     # before and after (the mean of the buses typed slack or PV after the
     # switch would be (1.04 + 1.025) / 2 = 1.0325 pu)
-    net_q = createNetFromMatPowerFile(filename = path)
+    net_q = Sparlectra.importSCF(path)
     b = bus_of(net_q)
     pq_before = Sparlectra._pq_start_magnitudes(net_q)
     Sparlectra.setNodeType!(net_q.nodeVec[b[2]], "PQ")

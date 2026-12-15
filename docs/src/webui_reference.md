@@ -19,21 +19,22 @@ directory and the configuration editor.
 ### One-line install
 
 Installs Julia if missing (via juliaup), downloads the latest tagged release
-into `Sparlectra/` in the current directory and starts the Web UI:
+of [SparlectraApp.jl](https://github.com/Welthulk/SparlectraApp.jl) into
+`SparlectraApp/` in the current directory and starts the Web UI:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Welthulk/Sparlectra.jl/main/tools/install_webui.sh | sh
+curl -fsSL https://raw.githubusercontent.com/Welthulk/SparlectraApp.jl/main/tools/install_webui.sh | sh
 ```
 
 ```powershell
-iwr -useb https://raw.githubusercontent.com/Welthulk/Sparlectra.jl/main/tools/install_webui.bat -OutFile install_webui.bat; .\install_webui.bat
+iwr -useb https://raw.githubusercontent.com/Welthulk/SparlectraApp.jl/main/tools/install_webui.bat -OutFile install_webui.bat; .\install_webui.bat
 ```
 
 The scripts (`tools/install_webui.sh`, `tools/install_webui.bat`) ask
 three questions:
 
 - **Update** when an existing copy is older than the latest release; the old
-  copy is kept as `Sparlectra.old`.
+  copy is kept as `SparlectraApp.old`.
 - **Sysimage**: built only with `SPARLECTRA_BUILD_SYSIMAGE=1`, otherwise
   left to the Web UI start ([Sysimage](sysimage.md)).
 - **Desktop shortcut**: Windows `Sparlectra Web UI.lnk`; Linux an
@@ -42,7 +43,7 @@ three questions:
 
 Unattended installs answer with `SPARLECTRA_UPDATE=1/0`,
 `SPARLECTRA_BUILD_SYSIMAGE=1/0` and `SPARLECTRA_CREATE_SHORTCUT=1/0`.
-`SPARLECTRA_INSTALL_DIR` names the folder for `Sparlectra/` instead of the
+`SPARLECTRA_INSTALL_DIR` names the folder for `SparlectraApp/` instead of the
 current one, `SPARLECTRA_START_WEBUI=0` ends the script without starting
 the Web UI; the update from the Web UI uses both ([Updates](@ref webui_update)).
 The option `--no-start` does the same as `SPARLECTRA_START_WEBUI=0`.
@@ -51,7 +52,7 @@ The option `--no-start` does the same as `SPARLECTRA_START_WEBUI=0`.
 
 ### Start script
 
-From a checkout or an installed copy:
+From a SparlectraApp checkout or an installed copy:
 
 ```sh
 julia --project=. start_webui.jl
@@ -61,8 +62,8 @@ julia --project=. start_webui.jl
 install script when Julia is missing; a Windows desktop shortcut is
 right-click `start_webui.bat`, *Send to > Desktop (create shortcut)*. The
 script resolves, instantiates and compiles a missing dependency or
-manifest once, for the library and for `app/` (`--env-only` does only
-that), then looks for a usable sysimage and offers to build one
+manifest once, for the environment of the application, which carries the
+library and the format adapters (`--env-only` does only that), then looks for a usable sysimage and offers to build one
 ([Sysimage](sysimage.md)). The start scripts set `JULIA_NUM_THREADS=auto`
 unless it is set; a case with several islands then solves its large
 islands in parallel ([Parallel Execution](parallel_execution.md)).
@@ -71,7 +72,7 @@ islands in parallel ([Parallel Execution](parallel_execution.md)).
 
 ```julia
 using Pkg
-Pkg.activate("path/to/Sparlectra/app")
+Pkg.activate("path/to/SparlectraApp")   # a checkout or an installed copy
 Pkg.instantiate()   # first time only
 using SparlectraApp
 
@@ -98,16 +99,26 @@ Results go to `%LOCALAPPDATA%\Sparlectra\WebUI\runs` (Windows),
 `~/.local/state/sparlectra/webui/runs` (Linux) or
 `~/Library/Application Support/Sparlectra/WebUI/runs` (macOS). The
 operation log is in the sibling `logs`, the browser profile of the app
-window in `browser`, downloaded and generated cases in
-the sibling `data/mpower`, shared with `ensure_casefile` and the test
-suite (`SPARLECTRA_LARGE_CASES_DIR` overrides it for all three). The
-bundled `warmup_case*.jl` workloads land there too, hidden from the
-selector.
+window in `browser`. The case folder is the sibling `data/mpower`, the
+same folder as in 1.x: uploads, saved copies, case settings, weights,
+scenarios and measurement sets go there, and the bundled
+`warmup_case*.jl` workloads, hidden from the selector. Downloaded and
+large cases go to the folder of `SparlectraAdapters.large_cases_dir()`, a
+scratch space of SparlectraAdapters in the Julia depot, shared with
+`ensure_casefile` and the test suites (`SPARLECTRA_LARGE_CASES_DIR`
+overrides it for all three); with an output root of your own they stay in
+its own case folder. A bare case name is looked up in the case folder,
+then in the scratch space, then among the shipped cases; a case that is
+in none of them gets a message that names every place searched.
 
 The first start copies the package configuration template to the
 user-writable `config/configuration.yaml` (`output_root = "..."` and
 `config_file = "..."` override the defaults; an explicit file is never
-overwritten). Next to it: `configuration.template.yaml` (a key still at
+overwritten). With an output root of your own, the folders `config`,
+`logs`, `browser`, `data/mpower` and `sysimage` lie next to it, in its
+parent folder, so give it a parent folder of its own, for example
+`output_root = "<folder>/runs"`. Next to the configuration file:
+`configuration.template.yaml` (a key still at
 an old template default follows a new default at start, reported, the
 previous file kept as `configuration.yaml.template-follow.bak`; a key
 this version no longer reads, such as
@@ -121,10 +132,11 @@ links to the Sysimage page and checks for updates.
 ### [Updates](@id webui_update)
 
 **Check for updates** in the **Info** panel asks GitHub for the latest
-release of `Welthulk/Sparlectra.jl` (the page `releases/latest`, which
+release of `Welthulk/SparlectraApp.jl` (the page `releases/latest`, which
 redirects to the tag of the latest release; not the REST API, whose
 anonymous limit of 60 requests per hour is shared by every machine behind
-one network address) and compares it with the running version. The page
+one network address) and compares it with the running version of
+SparlectraApp. The page
 says up to date, names the newer release with a link to its release notes, or names
 why the check failed (no network, timeout, HTTP error, an address without
 a release tag). The request has a timeout of 10 s and carries no data
@@ -142,7 +154,7 @@ starts the Web UI as before; `--no-update-check` or
 
 What happens with a newer release depends on how the copy was installed:
 
-- **Installed copy**: a folder named `Sparlectra` without `.git`, with
+- **Installed copy**: a folder named `SparlectraApp` without `.git`, with
   `start_webui.jl` and `tools/install_webui.sh` (`.bat` on Windows), the
   layout the one-line install creates. **Install update**, after a
   confirm, writes an updater and a copy of the install script to
@@ -152,7 +164,7 @@ What happens with a newer release depends on how the copy was installed:
   sysimage is rebuilt when the copy has one, the desktop launcher is
   written again when it exists) and starts the new version through
   `start_webui.sh` or `start_webui.bat`. The previous copy stays as
-  `Sparlectra.old`; the log is `logs/update/update.log`. On Linux and
+  `SparlectraApp.old`; the log is `logs/update/update.log`. On Linux and
   macOS the update and the new Web UI run without a terminal and write to
   that log. On Windows the update opens a console window of its own and
   waits until the console of the old Web UI is closed, because Windows
@@ -183,8 +195,11 @@ under `data/cgmes_demo` as `<case>_cgmes.zip`, and the PowSyBl IIDM files
 are hidden. FOR002-like `.DAT` files go into the optional **FOR002
 reference** field, for legacy reference comparison only.
 
-A shipped case is copied into the case directory on first use, together
-with its configuration file and measurement sets. When a new release ships
+A shipped case is read where the package ships it; the package folders
+stay read only. Only before something is written next to it (case
+settings, weights, scenarios, a generated or edited measurement set) is it
+copied into the case folder, together with its configuration file and
+measurement sets, and the copy is used from then on. When a new release ships
 a changed version, the Web UI replaces the copy at start, but only if the
 copy still has the content of an earlier committed version of that file
 (`data/shipped_hashes.toml` lists them; CRLF and LF line ends count as
@@ -253,6 +268,43 @@ selector shows, after an export also the file just written: only plain
 files inside the case directory, compared by real path (the state
 directory can sit behind a symlink); anything outside, and a CGMES
 delivery directory, is refused.
+
+### [Line diagram](@id webui_line_diagram)
+
+**Line diagram** opens the single-line diagram of the selected case in its
+own window: a CGMES delivery with a DL profile
+([Diagram layout](@ref cgmes_layout)) or an SCF file with a layout block
+([Diagram layout](@ref scf_layout)). The registered layout renderer draws
+it ([Drawing the layout](@ref layout_renderer)). Without one, the button
+opens an info box: line diagram drawing is not part of the open-source
+package and is available on request
+([Line diagram drawing](@ref line_diagram_drawing)); the address of the
+diagram page shows the same box. A case with several diagrams gets a
+chooser; the first one is shown. A click on an element opens a box with
+its set values, the input data of the case as the net holds them: for a
+bus the nominal voltage, the bus type, the load and generation set at the
+bus and its shunts; for a line or transformer the end buses, r, x and b in
+per unit, the rating, the status and for a transformer the ratio, the
+phase shift and the tap position with its range; for a unit its bus,
+kind, P and Q and for a generator the voltage setpoint and the Q limits;
+for a switch its state; for a shunt G and B. Up to four boxes stand side
+by side, a fifth click closes the oldest. The **Line diagram** button on a
+run result page opens the same diagram with a result column: the bus
+voltage in kV with two decimals and its angle, P and Q at both ends of a
+branch in MW and Mvar with three decimals, its losses and loading, the
+generation or load of the bus at a unit. A case without a layout gets a page that says so; an SCF
+file written by another program has none.
+
+A renderer package is chosen with `SPARLECTRA_LINE_DIAGRAM=<package>`.
+When Julia finds that package through the load path (the default
+environment, or one stacked in with `JULIA_LOAD_PATH`), the start loads it
+and prints `line diagram: <package> <version> loaded`; without it the line
+reads `line diagram: <package> not installed, the Line diagram button shows
+a note`, and a load error is named in the same line while the Web UI starts
+anyway. Unset, empty or `off` (the default) loads no renderer; `auto`, the
+value of earlier versions, and a value that is not a package name print one
+line and count as unset. The named package, when installed, goes into the
+sysimage and the app ([Sysimage](sysimage.md#Line-diagram-renderer)).
 
 ### Save case as
 

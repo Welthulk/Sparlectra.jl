@@ -16,7 +16,7 @@
 # purpose: fast-profile check that every docstring sits directly on the
 #          definition it documents. Replaces the
 #          line-based scan of the config-profile hygiene group, which covered
-#          src/test/examples only and missed one-line docstrings, a helper
+#          src/, test/ and the examples only and missed one-line docstrings, a helper
 #          placed directly below a docstring and doubled docstrings.
 
 # Measured on Julia 1.13.1: a docstring is
@@ -27,8 +27,9 @@
 # takes the docstring itself, so the documented function stays undocumented
 # and the helper carries text that names another function.
 #
-# The check therefore parses every tracked .jl file below src/, app/src/,
-# ext/, test/ and examples/ and reports
+# The check therefore parses every tracked .jl file below src/,
+# lib/SparlectraAdapters/src/, ext/ and test/ and reports
+# (SparlectraApp runs the same function on its own src/)
 #   1. a bare string at block level (module body, top level, begin/if
 #      blocks): a detached docstring or a stray string;
 #   2. a docstring whose signature line (its first indented line, the
@@ -101,7 +102,7 @@ Every detached or misplaced docstring below `dirs` (tracked `.jl` files of
 the repository at `repo`), one line each with file and line. Empty when all
 docstrings sit directly on the definition they document.
 """
-function docstring_violations(repo::AbstractString; dirs = ["src", "app/src", "ext", "test", "examples"])::Vector{String}
+function docstring_violations(repo::AbstractString; dirs = ["src", "lib/SparlectraAdapters/src", "ext", "test"])::Vector{String}
   violations = String[]
   files = filter(f -> endswith(f, ".jl"), split(chomp(read(`git -C $repo ls-files $dirs`, String)), "\n"))
   for rel in files

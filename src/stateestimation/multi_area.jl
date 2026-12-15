@@ -91,7 +91,7 @@ function area_partition(net::Net; areas::Union{Nothing,AbstractDict} = nothing):
   end
   ties = Int[]
   for (k, br) in enumerate(net.branchVec)
-    _branch_terminal_state(br) === :closed || continue
+    branch_terminal_state(br) === :closed || continue
     area[Int(br.fromBus)] != area[Int(br.toBus)] && push!(ties, k)
   end
   border = sort!(unique!(vcat(Int[Int(net.branchVec[k].fromBus) for k in ties], Int[Int(net.branchVec[k].toBus) for k in ties])))
@@ -138,7 +138,7 @@ function _se_area_subnet(net::Net, part::AreaPartition, a::Int, V::Vector{Comple
   copies = sort!(unique!([Int(net.branchVec[k].fromBus) in ownset ? Int(net.branchVec[k].toBus) : Int(net.branchVec[k].fromBus) for k in ties]))
   inner = Int[]
   for (k, br) in enumerate(net.branchVec)
-    st = _branch_terminal_state(br)
+    st = branch_terminal_state(br)
     f, t = Int(br.fromBus), Int(br.toBus)
     keep = st === :closed ? (f in ownset && t in ownset) : st === :open_to ? f in ownset : st === :open_from ? t in ownset : false
     keep && push!(inner, k)

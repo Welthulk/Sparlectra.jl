@@ -1,5 +1,7 @@
 # Remote Voltage Control
 
+Symbols and units follow the [Notation](notation.md) page.
+
 A machine regulates the voltage magnitude at a bus that is not its own
 connection point: its reactive output is the actuator, the voltage at the
 target bus the controlled variable. Sparlectra implements this as the
@@ -123,7 +125,7 @@ constant-Q controller.
 | Call | `addMachineVoltageControl!` (keywords in the example), `run_control!`, `collect_outer_controllers`, `printMachineControllerSummary` |
 | Config key | `cgmes_import.machine_control` (`importCGMES(machine_control = true)`): attaches the controllers for machines whose voltage `RegulatingControl` points at a foreign bus ([CGMES Import](cgmes_import.md)) |
 | Result field | report row: `converged`, `at_limit`, achieved voltage; STATCOM element row: the currently deliverable range |
-| Example | `examples/others/machine_remote_voltage_control.jl` |
+| Example | [`examples/others/machine_remote_voltage_control.jl`](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/examples/others/machine_remote_voltage_control.jl) |
 
 ```julia
 addMachineVoltageControl!(net;

@@ -84,6 +84,9 @@ key-value pairs (booleans, `null`/`~`, integers, floats, symbols such as
 
 ## Running the example
 
+The example is [`examples/powerflow/exp_synthetic_tiled_grid_pf_perf.jl`](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/examples/powerflow/exp_synthetic_tiled_grid_pf_perf.jl)
+of SparlectraWorkshops.jl; in a checkout of that repository:
+
 ```bash
 julia --project=. examples/powerflow/exp_synthetic_tiled_grid_pf_perf.jl
 julia --project=. examples/powerflow/exp_synthetic_tiled_grid_pf_perf.jl 100 300 1000
@@ -91,11 +94,12 @@ julia --project=. examples/powerflow/exp_synthetic_tiled_grid_pf_perf.jl 100 300
 
 Every argument is a bus limit; without one the runner builds one grid of
 at most 20 buses. The solver configuration comes from the file named in
-`SPARLECTRA_CONFIGURATION_YAML`, else from `examples/configuration.yaml`
+`SPARLECTRA_CONFIGURATION_YAML`, else from `config/configuration.yaml`
 if it exists, else from the built-in defaults. The runner prints one row
 per limit (limit, bus count, convergence flags, outcome, reason,
 iterations, solve time in milliseconds) and writes the same table to a
-timestamped log under `examples/_out`.
+timestamped log in the folder given as `outdir`, without one in
+`sparlectra_logs` under `tempdir()`.
 
 ## Limitations
 

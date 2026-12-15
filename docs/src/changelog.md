@@ -1,3 +1,12 @@
+# Version 2.0.0 - 2026-12-15
+
+Breaking release: Sparlectra is split into packages. See [Moving from 1.x to 2.0](migration_2_0.md).
+
+- **Packages.** `Sparlectra` is the core. Format adapters are in `SparlectraAdapters`, the Web UI in `SparlectraApp`, workshops and examples in `SparlectraWorkshops`.
+- **New.** Diagram layout from CGMES, CGMES state export, state estimation without a Slack bus.
+- **Documentation.** Notation page, revised theory chapters.
+- **Fixed.** State estimation replacement mode, tap estimation, CGMES ZIP paths.
+
 # Version 1.4.1 - 2026-12-06
 
 - **Fixed:** `calcLinkFlowsSE!` takes the balances at couplers and breakers from the estimated state instead of the scheduled loads.
@@ -730,8 +739,7 @@ with and without a TP, and the export round trip.
 - **Smaller things.** `analyzeCGMES` now loads with `using Sparlectra`;
   `print(summarizeCGMES(...))` renders the readable multi-line report
   instead of a one-line dump; and every workshop example carries a unique
-  number, a line diagram for each network it introduces, and a note on its
-  AI-assisted origin.
+  number and a line diagram for each network it introduces.
 
 # Version 0.9.15 - 2026-08-23
 
@@ -817,7 +825,7 @@ The workshop splits in two, and every solver reads the same network.
 
 - **The workshop tour splits into basic and advanced.** The basic tour
   carries Newcomer to Advanced (first network to Q(U) control); the new
-  [advanced tour](generated/workshop_tour_advanced.md) carries Expert and
+  [advanced tour](https://welthulk.github.io/SparlectraWorkshops.jl/generated/workshop_tour_advanced/) carries Expert and
   Beyond with room to breathe: remote voltage control, HVDC pairing,
   state estimation, the FACTS limit workshop (now with the in-range view
   and the generic element table), the N-1 workshop (now with worst-case
@@ -1031,7 +1039,7 @@ with honest `at_limit` when the target is out of reach. Shows up in the
 result tables like the tap controllers. Theory in
 [Series Compensation (TCSC)](series_compensation.md), example
 `exp_tcsc_series_reactance_control.jl`, Colab notebook
-[TCSC Flow Steering](generated/workshop_series_compensation.md). (#297)
+[TCSC Flow Steering](https://welthulk.github.io/SparlectraWorkshops.jl/generated/workshop_series_compensation/). (#297)
 
 ## Improvements
 
@@ -1065,8 +1073,8 @@ need no CGMES delivery for short-circuit studies. See
 
 - **Try Sparlectra in your browser:** two Colab workshop notebooks:
   an introduction (since merged into the
-  [workshop tour](generated/workshop_tour.md)) and
-  [Slack Types and Short Circuit](generated/workshop_slack_short_circuit.md).
+  [workshop tour](https://welthulk.github.io/SparlectraWorkshops.jl/generated/workshop_tour/)) and
+  [Slack Types and Short Circuit](https://welthulk.github.io/SparlectraWorkshops.jl/generated/workshop_slack_short_circuit/).
 - New theory page:
   [Slack Bus and External Grid Sources](slack_vs_source.md). (#299)
 

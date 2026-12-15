@@ -1,5 +1,7 @@
 # CGMES Import
 
+Symbols and units follow the [Notation](notation.md) page.
+
 Sparlectra reads ENTSO-E **CGMES 2.4.15** deliveries (Common Grid Model
 Exchange Standard) and builds a bus-branch `Net` that solves with `runpf!`.
 The importer reports everything it skips and validates against the
@@ -50,6 +52,7 @@ object to the element it became (kind and index).
 | `EnergySource` | only with `map_energy_source = true`: fixed PQ injection from the SSH `activePower`/`reactivePower`; no voltage regulation, a slack only in an island without other reference ([EnergySource](@ref cgmes_energy_source)) |
 | `PowerElectronicsConnection` (CGMES 3.0) | only with `map_power_electronics = true`: injection from the SSH `p`/`q`; PV with an enabled voltage `RegulatingControl`, else fixed PQ; a slack only in an island without other reference ([PowerElectronicsConnection](@ref cgmes_power_electronics)) |
 | `SvVoltage`, `SvPowerFlow`, `SvTapStep` | start values and validation reference; the tap step comes from `SvTapStep`, else from the SSH `step`, and a changer with neither sits at its middle position (`neutralStep`, the band middle without one), named in a notice |
+| DL profile (`Diagram`, `DiagramObject`, `DiagramObjectPoint`) | the single-line diagrams on `net.layout`, always read when present ([Diagram layout](@ref cgmes_layout)) |
 | DY profile (`SynchronousMachineDynamics` models, `GovSteam0`, `GovSteam1`, `GovHydro1`, `GovHydro2`) | only with `read_dynamics = true`: [`DynamicData`](@ref) of the machines, read by no calculation ([Dynamic data](@ref cgmes_dynamics)) |
 
 Lines, transformers, loads, machines and shunts keep their
@@ -122,17 +125,17 @@ transformer branch with ratio 1 and the phase stamp
 \varphi = \tfrac{1}{2}\arg\frac{z_{21}}{z_{12}}, \quad
 c = \frac{1}{z_{12}}\sqrt{\frac{|z_{12}|}{|z_{21}|}}, \quad
 z_s = \frac{e^{j\varphi}}{c}, \quad
-y_{0f} = c\,(1 - e^{-j\varphi}), \quad
-y_{0t} = c\,e^{-j\varphi}(e^{-j\varphi} - 1),
+y_{0,f} = c\,(1 - e^{-j\varphi}), \quad
+y_{0,t} = c\,e^{-j\varphi}(e^{-j\varphi} - 1),
 ```
 
 with the phase shift $\varphi$, the series impedance $z_s$ and the shunt
-arms $y_{0f}$, $y_{0t}$, both impedances on the base of terminal 1 (across
+arms $y_{0,f}$, $y_{0,t}$, both impedances on the base of terminal 1 (across
 two voltage levels with per-unit ratio 1). $|z_s|$ is the geometric mean
 $\sqrt{|z_{12}||z_{21}|}$, and the arms make both row sums of the two-port
-zero: $Y_{11} = -Y_{12} = c$, $Y_{22} = -Y_{21} = c\,e^{-2j\varphi}$. For
+zero: $Y_{ff} = -Y_{ft} = c$, $Y_{tt} = -Y_{tf} = c\,e^{-2j\varphi}$. For
 $|z_{21}| = |z_{12}|$ (a pure rotation) this is the two-port exactly. A
-branch always has $|Y_{12}| = |Y_{21}|$, so otherwise each entry is off in
+branch always has $|Y_{ft}| = |Y_{tf}|$, so otherwise each entry is off in
 magnitude by $\sqrt{|z_{21}|/|z_{12}|}$ or its inverse. The stamped branch
 gets no tap changer and no controller.
 
@@ -228,7 +231,7 @@ On SmallGrid with all 369 breakers retained the nodes split from 118 to
 487 buses and the power flow equals the plain import at every line end;
 opening a coupler with `setSwitchStatus!` agrees with a re-import of the
 delivery with that switch open in SSH to 1e-8 pu. See
-`examples/cgmes/cgmes_retained_switches.jl`.
+[`examples/cgmes/cgmes_retained_switches.jl`](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/examples/cgmes/cgmes_retained_switches.jl).
 
 ## [Configuration (`cgmes_import`)](@id cgmes-import-config)
 
@@ -254,6 +257,7 @@ The keys that steer a CGMES import: where the delivery is, the system base, whet
 | `cgmes_import.placeholder_guards` | `warn_skip` | Behavior of the placeholder guards (implausible shunt admittances, tap corrections outside 0.5 … 2.0). `warn_skip`: keep the filler value out of the solve with a warning. `strict`: abort the import with an error naming the object. Allowed values: `warn_skip`, `strict`. |
 | `cgmes_import.infer_base_voltages` | `false` | Reconstruct missing nominal voltages when the delivery ships without its `BaseVoltage` catalog: nodes are seeded from the SV voltages (kV, snapped to the standard level series) and transformer rated voltages, then the levels propagate across level-preserving equipment (anything but a transformer). All substitutions are summarized as one `warning:` with per-source and per-level counts. Pair with `require_boundary: false`; nodes that stay unresolved still abort with the import analysis. Allowed values: `true`, `false`. |
 | `cgmes_import.area_source` | `model_authority` | Area of each bus, the partition of the multi-area state estimation ([Bus areas](@ref cgmes_bus_areas)): `model_authority` (the operator model), `sub_geographical_region`, `geographical_region` (the region of the substation), or `none`. |
+| `cgmes_import.reader` | `default` | Reader that reads the headers of a delivery and builds the CGMES store from its documents. `default` is the built-in reader; another value names an alternative CGMES reader registered in the running session, an unknown name is an error. |
 | `cgmes_import.hvdc_mode` | `injections` | HVDC converter handling. `injections`: fixed PCC injections with the SSH operating point; areas joined only through HVDC stay separate islands. `paired_control`: the same injections plus one steerable `HvdcPairControl` per detected converter pair; the DC topology (`ACDCConverterDCTerminal`, `DCNode`, `DCLineSegment`) groups the converters into links, the transfer and loss are derived from the two SSH operating points, and the outer loop keeps the pairing exact. Detection runs in both modes and names every pair in the import messages; a pair that cannot be attached (skipped converter, inconsistent snapshot) degrades to the fixed injections with a notice. Allowed values: `injections`, `paired_control`. |
 | `cgmes_import.start_values` | `auto` | Newton-Raphson start state for CGMES runs. `auto`: the delivery's `SvVoltage` state when it carries one, else the flat start. `sv`: always the imported state. `flat`: always the flat start. With an SV start the other start-value machines (`start_projection`, `dc_seed_unconditional`, `start_mode.rotate_behind_pst`, `start_current_iteration`, `apslf_start`) are forced off for the run. An explicit `sv` or `flat` wins over `power_flow.flatstart`; under `auto` a set `power_flow.flatstart` chooses the flat start although the delivery carries an SV state. MATPOWER and DTF runs ignore this key. The resolved decision (what `auto` chose, overridden keys) is logged to `run.log` and `cgmes_import_report.md`; the SV comparison (`sv_compare.csv`) runs in every mode. Allowed values: `auto`, `flat`, `sv`. |
 
@@ -506,6 +510,67 @@ control stays fixed too, as its blocks are not uniform. One notice counts
 the regulators and the banks kept fixed. With the default `false` every
 bank stays at its SSH sections.
 
+## [Diagram layout (DL profile)](@id cgmes_layout)
+
+When the delivery has a DL profile, the import reads it and puts its
+diagrams on `net.layout` ([`NetLayout`](@ref)). Each `DiagramObject` is
+mapped onto the element its `IdentifiedObject` became in the net:
+
+| DL target | Drawn as |
+|---|---|
+| `TopologicalNode`, `ConnectivityNode`, `BusbarSection` | the bus of the node |
+| `ACLineSegment`, `EquivalentBranch`, two-winding `PowerTransformer` | the branch |
+| three-winding `PowerTransformer` | one point at the star bus with its three legs |
+| retained switch | the bus link; a switch the topology merged is drawn without element |
+| load, machine, network injection | the unit |
+| shunt compensator | the shunt |
+| `Terminal`, `Junction` | a connection line without element |
+
+The coordinates stay as delivered, without unit; a diagram with
+`orientation` `positive` (y up) is mirrored, so the layout always has the
+y axis pointing down. All diagrams are kept in delivery order, except one
+that shows no network element (a block diagram of the dynamics models,
+for example). An object without an element in the net is listed in
+`NetLayout.skipped` and counted in one import notice.
+
+`exportSCF` writes the layout into the SCF file
+([Diagram layout](@ref scf_layout)). `net.layout` is not exported as DL;
+[`writeCGMESDiagramLayout`](@ref) writes coordinates the caller computes.
+
+### [Drawing the layout](@id layout_renderer)
+
+Sparlectra keeps the layout but does not draw it. A renderer package draws
+it and registers itself with [`register_layout_renderer!`](@ref) when it is
+loaded; [`layout_renderer`](@ref) returns the registered one, `nothing`
+without. Sparlectra does not depend on a renderer package.
+
+The contract of a renderer:
+
+- it is called as `f(net; diagram, width)` and returns the SVG of diagram
+  number `diagram` of `net.layout` as a `String`, `width` pixels wide;
+- every drawn object that refers to an element of the net
+  (`LayoutItem.index != 0`) carries the attributes `data-kind` (the
+  `LayoutItem.kind`) and `data-index` (the `LayoutItem.index`), so a page can
+  attach values to it;
+- it throws `ArgumentError` when the net has no layout or no diagram of that
+  number;
+- it reads the net only through `net.layout` and [`layout_item_info`](@ref)
+  (name, nominal voltage, transformer sides, kind of unit and switch state of
+  one drawn object).
+
+Line diagram drawing is not part of the open-source package. It is
+available on request ([Line diagram drawing](@ref line_diagram_drawing)).
+
+In the Web UI the **Line diagram** button on the Case page opens the
+diagram of the selected case in its own window; the same button on a run
+result page shows the values of the run on click. Without a registered
+renderer both buttons open an info box that says so
+([Line diagram](@ref webui_line_diagram)).
+
+`importCGMES` with file paths reads the DL profile on its own. Given a
+loaded store, it takes the layout from that store, which has one only when
+it was loaded with `:DL` in its `profile_filter`.
+
 ## [Dynamic data (DY profile)](@id cgmes_dynamics)
 
 With `read_dynamics = true` the store reads the DY profile as well (profile
@@ -552,7 +617,7 @@ data (DY profile)** whenever the delivery carries a DY profile. With the
 switch it lists the DY files, the machines that got `DynamicData` and the
 lines above; without it one line says that the profile is present and not
 read. `dynamicsReportLines(result)` returns the same lines, and
-`examples/run_cgmes_suite.jl` prints them for the MicroGrid runs, which
+[`examples/run_cgmes_suite.jl`](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/examples/run_cgmes_suite.jl) prints them for the MicroGrid runs, which
 read the DY profile.
 
 The ENTSO-E MicroGrid carries a DY profile (machine models with inertia
@@ -606,7 +671,7 @@ profile:
   the fixed-reference self-check lists them in `self_check.log`.
 
 De-energized and isolated buses are excluded, except a bus that a closed
-switch joins to a bus with a branch. `examples/run_cgmes_suite.jl`
+switch joins to a bus with a branch. [`examples/run_cgmes_suite.jl`](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/examples/run_cgmes_suite.jl)
 sweeps every cached or fetchable test set.
 
 ## Limitations

@@ -6,6 +6,7 @@
 Modules = [Sparlectra]
 Pages = [
   "src/acpflow/acpflow.jl",
+  "src/performance_report.jl",
   "src/acpflow/apslf_execution.jl",
   "src/acpflow/auto_powerflow.jl",
   "src/acpflow/entrypoint.jl",
@@ -28,6 +29,7 @@ Private = false
 Modules = [Sparlectra]
 Pages = [
   "src/acpflow/acpflow.jl",
+  "src/performance_report.jl",
   "src/acpflow/apslf_execution.jl",
   "src/acpflow/auto_powerflow.jl",
   "src/acpflow/entrypoint.jl",

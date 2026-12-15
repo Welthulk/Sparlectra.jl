@@ -1,0 +1,1287 @@
+# Sparlectra central default configuration.
+#
+# Copy this file to examples/configuration.yaml for local user overrides.
+# The local override file is intentionally ignored by Git.
+
+# Version of the configuration file format. Files without it read as
+# version 0 and the documented key aliases are applied with a warning.
+config_version: 1
+# What this file configures: general (installation-wide). A case
+# configuration file next to a case declares scope: case instead.
+scope: general
+
+power_flow:
+  # Allowed values: rectangular
+  # Rectangular is the supported public AC power-flow path.
+  method: rectangular
+  # Allowed values: manual, auto
+  # manual keeps every option below exactly as configured. auto inspects the
+  # imported network (size, islands, R/X profile, phase shifters, start
+  # profile, generator Q limits) and fills the start-value, step-control,
+  # and Q-limit strategy for keys you did NOT set explicitly; explicit user
+  # keys always win. Decisions land in auto_mode_decision.log of the run.
+  mode: manual
+  # Selects which solver actually computes the power-flow solution.
+  # Allowed values: rectangular, apslf
+  # - rectangular: the internal Newton-Raphson solver (rectangular_network_solver.jl).
+  # - apslf: the AnalyticLoadFlow.jl-backed analytic power-series solver (ApslfSolver);
+  #   AnalyticLoadFlow.jl is a required dependency, so it is always available.
+  solver: rectangular
+  # Sparse linear-algebra backend for the Newton step of the rectangular
+  # solver (not to be confused with solver above, which picks the power-flow
+  # method). Allowed values: umfpack, umfpack_reuse
+  # - umfpack: standard sparse direct solve (current default behavior).
+  # - umfpack_reuse: same UMFPACK factorization, but the symbolic analysis of
+  #   the first iteration is reused via lu! across NR iterations, usually
+  #   the fastest choice on large cases.
+  # The reuse backend falls back to the umfpack chain on factorization errors.
+  # (A klu backend existed until 0.9.10; removed, measured no benefit on
+  # power-flow Jacobians.)
+  linear_solver: umfpack_reuse
+  # Where the Newton linear system is solved. mode: cpu (default), gpu
+  # (NVIDIA cuDSS, needs the CUDA extension: load CUDA and CUDSS next to
+  # Sparlectra) or auto (the GPU advisor decides from measured study values
+  # by bus count). gpu_precision: float64 or float32_mixed (Jacobian in
+  # Float32 on the GPU, mismatch in Float64). gpu_fallback_to_cpu: without a
+  # usable GPU, or on a GPU error, run on the CPU and record the reason.
+  # gpu_fast_mode: cuDSS without its deterministic mode, faster, but the last
+  # bits vary from run to run (a bus at its Q limit can end on either side).
+  compute_backend:
+    mode: cpu
+    gpu_precision: float64
+    gpu_fallback_to_cpu: true
+    gpu_fast_mode: false
+  # Options for solver: apslf.
+  apslf:
+    # Highest power-series coefficient to compute.
+    order: 24
+    # Run a Newton-Raphson polishing step on the series result (debugging
+    # aid; the series alone is a load-flow solution).
+    nr_polish: false
+    # Evaluate the APSLF convergence radius (distance of the nearest Pade
+    # pole to s = 1) and report it like the Jacobian condition. Costs about
+    # as much as the solve itself.
+    convergence_radius: true
+    # Arithmetic of the series and the Pade evaluation: float64 or
+    # double_double. double_double helps where float64 stagnates above the
+    # tolerance (diagnosis precision_limit); without nr_polish it needs
+    # order 48 or 56.
+    precision: float64
+  # Use the APSLF solver as a start-value generator ahead of the rectangular
+  # Newton-Raphson solve. Incompatible with solver: apslf (start generator is
+  # only meaningful ahead of NR). No nr_polish here: polishing is left
+  # to the downstream NR solve (nr_polish=false internally).
+  apslf_start:
+    enabled: false
+    order: 40
+  # Flat start (true = every bus at the slack angle, PV and slack at their
+  # setpoints, PQ buses at the mean setpoint of the slack and PV buses of
+  # their island, 1.0 pu without one; voltages stored in the case file are ignored;
+  # start_mode.rotate_behind_pst turns buses behind phase shifters). While it
+  # is on, the run switches start_mode.start_projection,
+  # start_mode.dc_seed_unconditional, the two start modes and
+  # start_mode.ratio_profile off, the last one also for the rescue and auto
+  # stages of the run. Kept: auxiliary buses (star points) start at the
+  # ratio of their stiffest winding.
+  # start_current_iteration and apslf_start follow their own keys.
+  # Default false: imported start voltages (MATPOWER VM/VA, CGMES SvVoltage) reach the
+  # solver: a flat start silently discarded the CGMES SV state (RealGrid divergence,
+  # case) while MATPOWER runs only masked it via the projected start modes.
+  flatstart: false
+  # Positive solver tolerance and iteration cap.
+  tol: 1.0e-5
+  # The same bound in MEGAWATT. null means unset, and then the per-unit
+  # tolerance above applies; a value here WINS and is converted with the
+  # network's own base when the tolerance meets the net
+  # (tol = tol_MW / baseMVA). The key has to BE here even when unset: the
+  # loader rejects every key this template does not carry, which is how
+  # tol_MW ended up documented, offered in the form, and refused on use.
+  tol_MW: null
+  max_iter: 80
+  # Automatic damping for difficult cases.
+  autodamp: true
+  autodamp_min: 0.05
+  # How a Newton step is applied to the bus voltages: polar (default)
+  # applies it as the polar Newton update (magnitude and angle), the update
+  # MATPOWER's newtonpf uses, which keeps the magnitudes in range on the
+  # large rotations of a flat start (case9241pegase converges from the flat
+  # start only this way); rectangular adds the step to the complex voltage
+  # (the update up to 0.20.5).
+  newton_update: polar
+  # Power mode for repeated solves on one network (scenario engine, N-1,
+  # benchmarks on a persistent model): the Ybus, the symbolic analysis of
+  # the sparse LU (KLU when `using KLU` is loaded next to Sparlectra) and
+  # the work arrays stay with the network between solves, the ranked
+  # mismatch diagnostics are skipped during the solve. Same Jacobian, same
+  # update, same solution; off for a single run.
+  power_mode: false
+  # Sparse LU of power mode: auto chooses once per network from KLU's
+  # symbolic flop estimate of the first Jacobian (KLU up to 5e7 flops,
+  # UMFPACK above; UMFPACK when KLU is not loaded); klu or umfpack fix the
+  # backend. Read only with power_mode: true.
+  power_mode_lu: auto
+  # Dishonest Newton: after a Newton step that cut the maximum mismatch by
+  # at least `jacobian_reuse_min_reduction`, the next step solves with the
+  # previous factorization (no Jacobian refill, no refactorization), at
+  # most `jacobian_reuse_max_steps` steps in a row. A reused step that does
+  # not reduce the mismatch by the factor makes the next step refactorize;
+  # never in the first two steps or after an active-set switch. Changes the
+  # iteration count, not the solution; pays off most with power mode on
+  # large transmission cases.
+  jacobian_reuse: false
+  jacobian_reuse_min_reduction: 10.0
+  jacobian_reuse_max_steps: 3
+  # Fixed Jacobian pattern: PV rows keep the Q entries as zeros, so a PV/PQ
+  # switch keeps the LU analysis. Same solution. auto: on for a network
+  # (island) of at least jacobian_fixed_pattern_min_buses buses; true:
+  # always; false: never. No effect with linear_solver umfpack; KLU (power
+  # mode) still analyses after a switch.
+  jacobian_fixed_pattern: auto
+  jacobian_fixed_pattern_min_buses: 5000
+  # Promote the strongest injection (external network injection preferred,
+  # then largest generator) to slack when the case registers none.
+  auto_slack: false
+  # Retry a non-converged AC solve from the original start state with a fixed
+  # strategy ladder: alternate start, autodamp, DC-seeded projection, and
+  # settled Q-limits (merit line search + low damping floor + Q-limit
+  # switching held back until the reactive requests settle). Only failed
+  # runs pay for the retries. Set false for solver studies that must see the
+  # raw failure instead of a rescued result.
+  rescue: true
+  dc:
+    # After a failed AC solve (and failed rescue ladder), run the standalone
+    # DC power flow so the net carries usable angles and branch P flows.
+    # The AC status honestly stays "not converged".
+    fallback: false
+    # Uniform angle offset added to every bus after the DC solve. The DC
+    # model fixes angle DIFFERENCES only, so this shifts the whole profile
+    # without changing a single flow.
+    angle_reference_deg: 0.0
+    # Documents that branches with status 0 stay out of the DC system, the
+    # same way they stay out of the AC solve.
+    ignore_out_of_service: true
+  # Wrong-branch plausibility checks after numerical convergence.
+  # Allowed values: off, warn, fail, rescue
+  wrong_branch_detection: warn
+  # Modes:
+  # - off: disable post-convergence plausibility checks
+  # - warn: keep converged PF result, but report suspicious branch-quality metadata
+  # - fail: treat suspicious converged result as PF failure
+  # - rescue: reserved mode; currently reports "rescue requested but not available"
+  #   and does not run retry attempts yet
+  wrong_branch_rescue: false
+  wrong_branch_min_vm_pu: 0.70
+  wrong_branch_max_vm_pu: 1.30
+  wrong_branch_max_angle_spread_deg: 180.0
+  # Maximum allowed absolute angle difference across active branches (degrees).
+  wrong_branch_max_branch_angle_deg: 90.0
+  wrong_branch_min_low_vm_count: 1
+  # Levels judged by the voltage band and the level-share rule: nominal
+  # voltage at or above this floor (below it distribution feeders sit at
+  # 0.67 to 0.78 pu by design); when no level reaches the floor, the
+  # highest level alone.
+  wrong_branch_min_vn_kV: 100.0
+  # A level counts as collapsed when this share of its buses is below
+  # wrong_branch_min_vm_pu (reason low_voltage_level_share).
+  wrong_branch_low_vm_share: 0.05
+  # Any judged bus angle beyond this bound, relative to the slack, is a
+  # wrong-branch indicator (reason bus_angle_exceeded).
+  wrong_branch_max_bus_angle_deg: 120.0
+  # Newton steps without a Q-limit switching event above this bound are
+  # reported (wrong_branch_plain_steps_exceeded), the status is unchanged.
+  wrong_branch_max_plain_steps: 20
+  # A bus below this magnitude is a wrong branch on every level, floor or
+  # not (reason voltage_collapse); 0 switches the rule off.
+  wrong_branch_collapse_vm_pu: 0.5
+  # Angle across every in-service branch at the reference bus, on any
+  # voltage level, phase shift compensated (degrees); beyond it the result
+  # is reported (reason reference_branch_angle_exceeded). 0 switches the
+  # rule off.
+  wrong_branch_max_reference_branch_angle_deg: 90.0
+  wrong_branch_rescue_max_attempts: 2
+
+  # Rectangular workspace handling.
+  rectangular_workspace_reuse: true
+  # Allowed values: off, on, auto
+  rectangular_preallocate_workspace: auto
+  rectangular_workspace_min_buses: 1000
+
+  # AC island diagnostic artifacts.
+  islands:
+    enabled: true
+    # Islands of at least this many buses are solved on their own Julia
+    # threads when two or more of them exist and Julia runs with more than
+    # one thread (runtime.parallel.enabled is the master switch); smaller
+    # islands follow on the calling thread. Results are identical to a
+    # serial solve, only the wall clock changes. (The former key `mode` is
+    # ignored with a warning since 0.30.2.)
+    parallel_min_buses: 200
+    # Allowed values: matpower_like
+    reference_policy: matpower_like
+    diagnostic_continue_after_failure: true
+
+  # Distributed active-power slack (issue #192): the REF bus keeps the angle
+  # reference, the island imbalance is absorbed by participating generators
+  # via one lambda_P per island. Disabled reproduces the classical behavior.
+  distributed_slack:
+    enabled: false
+    # Allowed values: pg_weighted, pmax_weighted, headroom_weighted, imported, explicit
+    # imported reads ProSumer.participationFactor (MATPOWER APF / CGMES normalPF).
+    p_mode: pg_weighted
+    # Diagnostic only: WARN when a corrected P leaves [minP, maxP]; no re-dispatch.
+    respect_p_limits: true
+    # Allowed values: error, ref_only (per-island fallback when no valid participant)
+    fallback: error
+    # explicit mode only: bus name (or index) => weight, block style:
+    #   weights:
+    #     B1: 2.0
+    #     B2: 1.0
+    weights: {}
+
+  # Compute the marked slack as a non-ideal external-grid source (issue #299):
+  # the reference voltage moves to a hidden internal bus behind the feeder
+  # impedance z = Un²/Sk'', so the former slack bus reacts to loading.
+  external_grid:
+    enabled: false
+    # Allowed values: auto, config. Auto prefers the Sk''/R-X values a CGMES
+    # delivery declares on the slack bus's ExternalNetworkInjection and falls
+    # back to the numbers below; config always uses the numbers below.
+    source: auto
+    sk_MVA: 2000.0
+    rx: 0.1
+
+  # Plausibility check of a converged AC solution. A converged run with an
+  # energized bus below vmin_warn (pu, every voltage level) gets a warning
+  # naming the lowest bus and its voltage; the run status stays unchanged.
+  # 0 switches the check off.
+  plausibility:
+    vmin_warn: 0.7
+
+  # Start projection and warmstart controls.
+  start_mode:
+    # Allowed values: classic, dc, bus_va_blend, matpower_va
+    angle_mode: dc
+    # Allowed values: classic, pv_gen_vg, pv_bus_vm, all_bus_vm, profile_blend
+    # To use imported MATPOWER reference values, keep profile_blend with profile_source: matpower_reference.
+    voltage_mode: profile_blend
+    # Allowed values: flat, dc, bus_metadata, historical_profile, matpower_reference, state_estimation, scada_snapshot
+    profile_source: matpower_reference
+    # Enable projection-based candidate selection instead of direct start.
+    start_projection: true
+    # Try a DC-angle candidate start.
+    try_dc_start: true
+    # Scan blend_lambdas as additional candidates.
+    try_blend_scan: true
+    # Apply branch sanity checks to candidate starts.
+    branch_guard: true
+    # Measure/score candidate starts before selection.
+    measure_candidates: true
+    # Accept DC start even without candidate measurements.
+    accept_unmeasured_dc_start: false
+    # Unconditionally run a DC power flow first and seed the rectangular
+    # Newton-Raphson solve from it: DC angles with the losses shared by the
+    # generators in proportion to Pg (solver: dc keeps them at the slack),
+    # Slack/PV buses at their setpoints, PQ buses at the mean setpoint of
+    # their island. Bypasses the angle_mode/try_dc_start/measure_candidates candidate
+    # selection above entirely -- no quality gate, matching rundcpf!'s
+    # seed_ac_start=true behavior. Mutually exclusive with
+    # power_flow.apslf_start.enabled and power_flow.solver in (apslf, dc).
+    dc_seed_unconditional: false
+    # A start projection candidate on a flat seed: the flat profile with
+    # every PQ bus magnitude scaled by the product of the off-nominal
+    # transformer ratios on its path from the reference (PV and slack keep
+    # their setpoints, angles stay 0), taken under the same rule as the DC
+    # and blend candidates; a requested DC start angle keeps precedence.
+    # When it acts it scales every PQ bus, not only star points.
+    # power_flow.flatstart: true switches it off for the whole run. Without
+    # the flat start the projection meets a flat seed in the rescue ladder's
+    # alternate start and dc_seed (power_flow.rescue; dc_seed requests DC
+    # angles, so the candidate never wins there) and in mode: auto.
+    # No effect on a start from stored voltages.
+    ratio_profile: true
+    # Flat start behind phase shifters: a bus the reference reaches only
+    # across phase-shifting transformers starts at the slack angle plus the
+    # shift sum of a path with the fewest shifters; a bus a path without
+    # shifter reaches keeps the slack angle (in a mesh the parallel path
+    # fixes its angle). Also turns a stored start that holds no angle.
+    # Default false: every bus starts at the slack angle, and a shifter
+    # starts with its whole shift across its series impedance.
+    rotate_behind_pst: false
+    # Reuse imported MATPOWER reference values during start generation.
+    reuse_import_data: true
+    # Candidate blend factors used when try_blend_scan=true.
+    blend_lambdas: [0.25, 0.5, 0.75]
+    # Positive DC-angle clamp in degrees, used only by the DC candidate of a
+    # net without a DC model (a branch with x_pu = 0, imag(Ybus) fallback).
+    dc_angle_limit_deg: 60.0
+
+  # Optional guarded current-injection pre-solve after start modes and before NR.
+  start_current_iteration:
+    enabled: false
+    max_iter: 10
+    tol: 1.0e-3
+    damping: 0.5
+    accept_only_if_improved: true
+    min_improvement_factor: 0.98
+    vm_min_pu: 0.5
+    vm_max_pu: 1.5
+    max_angle_step_deg: 30.0
+    only_for_large_cases: false
+
+  # Optional Armijo merit-function line search inside the autodamp backtracking
+  # loop. enabled=false (default) leaves today's max-mismatch autodamp behavior
+  # unchanged. enabled=true requires autodamp=true (validation error otherwise).
+  merit:
+    enabled: false
+    # Sufficient-decrease constant, must be in (0, 0.5).
+    armijo_c1: 1.0e-4
+    # Diagonal scaling weights for P/Q/voltage residuals (positive reals).
+    scale_p: 1.0
+    scale_q: 1.0
+    scale_v: 1.0
+    # true = fall back to the max-mismatch criterion if no trial satisfies Armijo;
+    # false = fall back to the most conservative finite trial (today's autodamp fallback).
+    fallback_max_mismatch: true
+
+  # Optional scaled-Newton trust-region step control: an alternative to
+  # autodamp that caps the Newton step norm at an adaptive radius and
+  # accepts/rejects steps by merit decrease. enabled=false (default) leaves
+  # the solver unchanged. Mutually exclusive with autodamp=true (validation
+  # error otherwise).
+  trust_region:
+    enabled: false
+    # Initial trust-region radius, in per-unit state-vector (2-)norm.
+    initial_radius: 1.0
+    # Radius floor; falling below it declares non-convergence
+    # (reason = :trust_region_collapsed) instead of looping forever.
+    min_radius: 1.0e-4
+    # Radius ceiling.
+    max_radius: 10.0
+    # Minimum actual/predicted reduction ratio (rho) required to accept a step.
+    eta_accept: 0.1
+    # Radius multiplier on a rejected step, in (0, 1).
+    shrink_factor: 0.5
+    # Radius multiplier on a strongly successful boundary step, > 1.
+    expand_factor: 2.0
+    # rho threshold (in (0, 1)) above which a boundary-hitting accepted step expands the radius.
+    expand_threshold: 0.75
+    # scaled: rescale the full Newton direction to the radius (default, unchanged
+    # behavior). dogleg: blend the Newton direction with a steepest-descent
+    # (Cauchy) step when the radius shrinks below the Newton step norm.
+    step_mode: scaled
+
+  # Reactive-power limit switching.
+  qlimits:
+    enabled: true
+
+    # Q-limit enforcement strategy.
+    # Allowed values:
+    # - active_set: dynamic in-iteration PV/PQ switching
+    # - classic_simultaneous: classical outer loop; solve the base PF first,
+    #   then switch all Q-limit violations after successful convergence
+    # - classic_one_at_a_time: classical outer loop; solve the base PF first,
+    #   then switch the largest Q-limit violation per outer-loop pass
+    enforcement_mode: active_set
+
+    # First iteration where Q-limit switching is allowed.
+    # Classical outer-loop modes ignore in-iteration switching and check Q limits
+    # only after a successful base PF.
+    start_iter: 3
+    # Allowed values: iteration, auto, iteration_or_auto
+    start_mode: iteration_or_auto
+    auto_q_delta_pu: 1.0e-4
+    hysteresis_pu: 0.01
+    cooldown_iters: 1
+    # Voltage margin (pu) of the PQ->PV release: a machine clamped at Qmax
+    # is released when its voltage sits above the setpoint by more than
+    # this, one clamped at Qmin when it sits below.
+    reenable_v_hyst_pu: 1.0e-4
+    # Size bound (pu) of the final Q-limit check every enforcement mode
+    # ends with: an overshoot up to hysteresis_pu is within the hysteresis
+    # (ok), up to final_q_accept_pu it is bounded (accepted with a warning),
+    # beyond it the run is not accepted. A number must be >= hysteresis_pu;
+    # auto is twice the hysteresis.
+    final_q_accept_pu: auto
+    # Pass limit of the classic outer loop (classic_simultaneous,
+    # classic_one_at_a_time): the power-flow solves after the base solve,
+    # one per Q-limit update. Violations found after the last of them stop
+    # the loop with the stop reason max_outer_iterations (run metadata
+    # q_limit_classic_outer_loop_stop); the run is then not converged and
+    # keeps the state of its last solve. Integer >= 1; the active-set mode
+    # does not read it.
+    classic_max_passes: 30
+    # Optional bus-id filters for focused diagnostics/policies.
+    trace_buses: []
+    lock_pv_to_pq_buses: []
+    guard:
+      enabled: true
+      min_q_range_pu: 0.02
+      # Allowed values: prefer_pq, lock_pq. lock_pq: PV inside the band,
+      # clamped at a limit it reaches, released only on a converged
+      # iterate; prefer_pq: PQ at the band middle from the start
+      narrow_range_mode: lock_pq
+      # Allowed values: lock_pq
+      zero_range_mode: lock_pq
+      # Allowed values: delayed_switch, lock_pq
+      violation_mode: lock_pq
+      # overshoot beyond a limit, in percent of the bus Q band Qmax - Qmin,
+      # from which lock_pq switches a machine to PQ
+      violation_threshold_pct: 1.0
+      max_switches: 3
+      max_remaining_violations: 0
+      accept_bounded_violations: false
+      freeze_after_repeated_switching: true
+      log: true
+
+state_estimation:
+  enabled: true
+  # Allowed values: wls
+  method: wls
+  # At the finite-difference noise floor (jac_eps), not below it: a tighter
+  # tolerance cannot be reached and the run clamps it with a log line.
+  tol: 1.0e-6
+  # The same cap the service and the Web UI form use. A CGMES run with
+  # released taps needed between 36 and 40 iterations in its first solve, so
+  # 30 was too tight; the count a run reports afterwards is that of the LAST
+  # solve and hides this.
+  max_iter: 50
+  # Flat start for state-estimation initialization: every |V| 1 pu and every
+  # angle 0 with the slack at 0 inside the estimate; false starts from the
+  # stored state against the stored slack angle. Results and the write-back
+  # keep the stored slack angle.
+  flatstart: true
+  # Start ladder: a WLS from the flat start that does not converge is solved
+  # once more from the voltages stored in the case (MATPOWER Vm/Va, CGMES
+  # SV, SCF start state); the result names the start that converged. No
+  # second try when the case stores no voltages. false: one try only.
+  start_ladder: true
+  start_mode:
+    # Flat start behind phase shifters: a bus the slack reaches only across
+    # phase-shifting transformers starts at their shift sum, the angles of
+    # the power flow flat start (power_flow.start_mode.rotate_behind_pst).
+    # Default false: every angle of the flat start is 0.
+    rotate_behind_pst: false
+  jac_eps: 1.0e-6
+  update_net: true
+  # PMU voltage-angle (VaMeas) reference handling. auto estimates a common
+  # reference-angle offset between the PMU time base and the angle reference
+  # of the model (the stored slack angle)
+  # as an additional state whenever Va measurements are present; off assumes
+  # PMU angles are in the angle reference of the model.
+  # Allowed values: auto, off
+  pmu_ref_offset: auto
+  # First WLS iteration in which current-magnitude rows (ImagMeas) enter the
+  # update step; earlier iterations run on power and voltage only.
+  imag_activation_iteration: 2
+  # Activity floor for PMU current ANGLES without a paired magnitude, in ampere.
+  ia_current_floor_A: 10.0
+  # Ia gate cycle guard: inside one solve a gated angle row returns only above
+  # 1.2 times its threshold, and from this iteration on the gate set is kept.
+  # 0 switches both off.
+  ia_gate_freeze_iteration: 8
+  # Write estimated shunt susceptances (on by default: a released shunt is
+  # released to be corrected, and the power flow from the estimate needs the
+  # corrected value) / fixed tap positions (off: an estimation never
+  # overwrites tap data silently) back into the model after a converged run.
+  update_shunts: true
+  update_taps: false
+  # Read measurement tables (CSV with one measurement set per timestamp,
+  # keyed by CGMES mRID or by element name) in the SE service.
+  # Off: such a file is refused with this key named.
+  measurement_table: true
+  # Zero-injection rows (ZI) at passive buses (no generation, load or
+  # shunt) that carry no injection measurement: on adds them in every SE
+  # path (generator, measurement CSV, case file, measurement table) as
+  # weighted rows, constraint adds the same rows and solves every ZI row as
+  # an equality constraint (Lagrange, KKT; exact, no sigma), off adds none.
+  # The Web UI generator checkbox "passive as zero-injection constraint"
+  # sets this key for the case (on or off; a case on constraint stays on
+  # constraint while the box is checked).
+  zero_injection: on
+  # Sigma of one ZI row under zero_injection: on, in MVA, the unit of the
+  # injection rows (MW, Mvar; 0.001 MVA is 1 kW). Smaller binds the balance
+  # harder and makes the gain matrix worse conditioned. Finite, positive.
+  zero_injection_sigma_mva: 0.001
+  # Measurement sigmas per voltage level in physical units, for rows that
+  # carry no sigma of their own (an empty sigma cell of a measurement
+  # table); the measurement table generators write them as well. Order:
+  # the row's own sigma, then the row of the level of the measuring bus
+  # (a branch end: the bus at that end), then the global defaults.
+  # One row per level in block style, keyed by the bus nominal voltage in
+  # kV with a decimal point where needed (10.5; the YAML subset has no
+  # "- item" lists and no {...} flow mappings), one column per
+  # line. Columns: p_mw (MW), q_mvar (MVAr), i_a (A), u_kv (kV), rel_pct
+  # (percent of the value, optional; the sigma is
+  # max(absolute, rel_pct/100 * |value|)). A missing column keeps the
+  # default for that type. The numbers below are placeholders: take them
+  # from your metering. Usually set per case in the case configuration
+  # (Web UI: State Estimation section).
+  #   sigma_by_voltage_level:
+  #     380:
+  #       p_mw: 2.0
+  #       q_mvar: 2.0
+  #       i_a: 20
+  #       u_kv: 0.5
+  #       rel_pct: 0.5
+  #     110:
+  #       p_mw: 1.0
+  #       q_mvar: 1.0
+  #       i_a: 30
+  #       u_kv: 0.3
+  #       rel_pct: 1.0
+  sigma_by_voltage_level: {}
+  # Residual-correlation (K-matrix) columns in the bad-data report: one
+  # dense m x m pass; above 20000 measurement rows the columns are skipped
+  # with a warning and the run goes on.
+  report_residual_correlation: true
+  # Bad data. Two limits, both on the NORMALIZED residual
+  # rn = r / sqrt(Omega_ii): k_eliminate REMOVES a row from the estimate,
+  # k_suppress DOWN-WEIGHTS it. See docs/src/state_estimation.md.
+  k_eliminate: 3.0
+  # Down-weighting family: off (plain WLS), staged (two-stage R modification
+  # with the knees below, on the raw ratio |r|/sigma), replacement (fixed
+  # replacement sigma past k_suppress, on rn).
+  # Allowed values: off, staged, replacement
+  robust_mode: off
+  # Deprecated alias for robust_mode = staged, read only while robust_mode
+  # is off. Set robust_mode instead, never both.
+  robust: false
+  robust_start_iteration: 3
+  robust_k1: 3.0
+  robust_k2: 6.0
+  k_suppress: 4.0
+  # NOT a limit: the sigma a down-weighted row is solved with, in the unit
+  # of the measurement. Statistics keep the original sigma.
+  suppression_sigma: 2000.0
+  # Budget of the sequential elimination: at most this many rows may be
+  # removed in one diagnostics run, one per round, so also the round limit
+  # of the elimination loop. 0 disables the elimination.
+  max_eliminations: 5
+  # FD-aware rank tolerance factor of the AC Jacobian rank (numerical_rank,
+  # criticality); the observability verdict comes from the decoupled models.
+  rank_tol_factor: 10.0
+  # Where the observability rank comes from: decomposition is the SVD of
+  # the Jacobian (sparse QR above 2000 states), the exact rank; pivots reads
+  # it from the LDLt factorization of the gain matrix H'H that the estimator
+  # already computes, exact for full rank, and hands any deficit to the
+  # decomposition. The report names the method used in rank_method.
+  rank_method: decomposition
+  # State count from which the residual diagnostics use the sparse Takahashi
+  # selected inverse instead of the dense pinv.
+  takahashi_min_states: 200
+  # Sparse LU of the WLS normal equations when the gain matrix is not exactly
+  # symmetric (an exactly symmetric one goes to the Cholesky factorization on
+  # either setting). klu needs the KLU package extension (`using KLU` next to
+  # Sparlectra) and falls back to umfpack with one warning without it.
+  # Allowed values: umfpack, klu
+  linear_solver: umfpack
+  # Build the gain matrix H'WH exactly symmetric (upper triangle mirrored),
+  # so the normal equations always take the Cholesky factorization instead
+  # of LU. The plain product is symmetric only up to rounding; on large
+  # networks the Cholesky route is several times faster per iteration. The
+  # estimates differ from the plain product at the 1e-10 pu level.
+  symmetric_gain: false
+  # How critical measurements are found: omega reads the diagonal of the
+  # residual covariance from one selected-inverse pass (no size budget),
+  # rank runs one rank test per row (the former method, budgeted).
+  criticality_method: omega
+  # Advisory topology pre-checks at the start of every estimation, and their
+  # sigma multiples. Findings warn; nothing is ever switched automatically.
+  topology_precheck: true
+  topology_open_flow_k: 4.0
+  topology_dead_flow_k: 4.0
+  topology_voltage_k: 4.0
+  topology_kcl_k: 4.0
+  topology_cluster_min: 3
+  observability:
+    # Weak class of the observability check: a branch flow with a standard
+    # deviation above weak_flow_sigma_mw (MW) or a voltage magnitude with
+    # one above weak_vm_sigma_pu (pu), from the covariance of the estimate,
+    # makes the set weakly observable. Before the estimation the class is
+    # provisional (at the stored state); the SE service decides at the
+    # estimated state and marks a weakly observable result unusable.
+    # weak_check_after_estimation: runse! determines the class at the
+    # estimate as well (it only reports; false for mass runs).
+    weak_flow_sigma_mw: 20.0
+    weak_vm_sigma_pu: 0.01
+    weak_check_after_estimation: true
+    # What runse! does with a set that is not observable. abort: estimate
+    # as is, no check before. observable_islands: estimate each observable
+    # island on its own with its own reference (relative angles, flows on
+    # unobservable branches and unestimated buses left empty). scheduled:
+    # close the deficit with replacement values from the schedule first,
+    # the rest like observable_islands. Under both runse! estimates again
+    # without the buses of a weak branch or bus at the estimate.
+    on_unobservable: abort
+    # Sigma of a P or Q replacement value as a share of its scheduled
+    # value, at least the default sigma of a P or Q measurement.
+    restore_sigma_rel: 0.30
+    # Sigma (pu) of a U replacement value at the nominal voltage, the last
+    # rule of the U order (stored state, unit set point, median of the
+    # measured U of the level, nominal voltage).
+    restore_vm_sigma_nominal_pu: 0.05
+    # Default cap on the steps of suggest_measurement_placement (one meter
+    # per step).
+    placement_max_steps: 20
+  # Transformer tap estimation. enabled: false estimates no tap, every
+  # changer keeps its transferred step (SSH profile or measurement file) and
+  # se_tap_estimates.csv lists it with status not_estimated, reason disabled.
+  # fallback: when the run with tap estimation does not converge, a second
+  # run without tap estimation on the same measurements is the result
+  # (reason fallback_not_converged); the SE service also falls back when the
+  # fixed estimate fits worse than its staged pre-solve (worse_fit); false
+  # switches off both and returns the first run as it is.
+  # impedance_correction acts on the analytic impedance correction of a
+  # released regulator, per transformer. Per-step data (tap table rows, the
+  # reactance curve of a phase tap changer with xMin/xMax, TapStepImpedance
+  # factors) always follow the step; for an imported changer set (CGMES,
+  # PowSyBl) the analytic correction is then off under both values. A typed
+  # model follows the power flow: its x curve or x table follows the step,
+  # the correction factor on r under model.tap_changer_model =
+  # impedance_correction applies under auto only. Without per-step data auto
+  # applies the correction of typed models and off keeps the impedance of
+  # the start position. se_tap_estimates.csv names the source per row
+  # (reactance_source: table, analytic, nominal).
+  # Allowed values: auto, off
+  # exclude lists transformers (names or CGMES mRIDs) that never become tap
+  # states: they keep their transferred step, reason excluded, and their
+  # step is not calculated; an entry without a transformer gives a warning.
+  # include_machine_transformers: false keeps machine (generator step-up)
+  # transformers out of the estimation, their step is calculated after it
+  # from the AVR setpoint and the machine telemetry (status calculated,
+  # reason machine_transformer); without a Q measurement on every bus of the
+  # machine node the row stays not_estimated with reason
+  # q_not_measured_in_group and the transferred step, without a P
+  # measurement the scheduled P is used (note p_from_schedule); true
+  # estimates them like the others.
+  # Both are case scope (Web UI: the tap estimation table of the Case page).
+  tap_estimation:
+    enabled: true
+    fallback: true
+    impedance_correction: auto
+    exclude: []
+    include_machine_transformers: false
+  # Range check of the voltage measurements before every WLS: a value outside
+  # 0.5 to 1.5 pu (0 kV and non-finite values included) on a bus the
+  # switching state does not energize is right, the bus and its branches stay
+  # out of the estimation (reason deenergized); on an energized bus it is a
+  # gross error, replaced by a pseudo measurement at the imported state of
+  # the bus (SvVoltage of a CGMES import, else 1.0 pu) with its sigma times
+  # substitute_sigma_factor (at least 1; reason range_check_substituted).
+  bad_data:
+    substitute_sigma_factor: 3.0
+  # Last valid value for a missing or invalid one in a measurement table with
+  # several timestamps: the value of the same key and type from an earlier
+  # timestamp, not older than max_age_min (minutes), with its sigma times
+  # sigma_factor (fixed, at least 1), source last_value;<timestamp>. Comes
+  # before the pseudo rows of the schedule. Both values are a proposal
+  # without a standard behind them. Off by default.
+  last_value:
+    enabled: false
+    max_age_min: 60.0
+    sigma_factor: 3.0
+  # Multi-area state estimation (runse_multi_area!): with mode two_level the
+  # SE service runs it after the normal estimation on the same final rows
+  # and writes se_areas.csv, se_area_borders.csv, se_area_compare.csv
+  # (runse! is unaffected).
+  # partition: bus_area (the areas stored with the buses) or the path of an
+  # area list (bus name and area number per line). max_passes: the most
+  # passes before the run stops unconverged. compare_integrated: carry the
+  # integrated estimate on the same rows and the difference per state.
+  multi_area:
+    mode: off
+    partition: bus_area
+    max_passes: 20
+    compare_integrated: true
+
+# PowSyBl IIDM import (see docs/src/powsybl_import.md)
+powsybl_import:
+  # System base in MVA.
+  base_mva: 100.0
+  # HVDC converter handling. Allowed values: fixed_injection, paired_control
+  # fixed_injection maps both converter stations as fixed PCC injections
+  # (rectifier draws target_p / (1 - loss_factor / 100), inverter delivers
+  # target_p * (1 - loss_factor / 100)); paired_control is not implemented
+  # for PowSyBl sources in this release.
+  hvdc_mode: fixed_injection
+  # Generator ids that override the slack choice of their synchronous
+  # component (default: the regulating unit with the largest max_p). A YAML
+  # list, or one string with ";" between the ids.
+  slack_ids: []
+  # One slack per synchronous component; false keeps only the component of
+  # the first slack and reports the others.
+  multi_slack: true
+  # A generator whose regulated bus is not its own. Allowed values:
+  # hold_local, pq, remote
+  # remote makes it PQ and attaches an outer-loop machine voltage control
+  # on the regulated bus (reproduces OpenLoadFlow's remote voltage control;
+  # where the control cannot be attached the unit is held as hold_local);
+  # hold_local keeps it PV at its own bus with the target in pu of the
+  # regulated bus; pq makes it PQ with target_q.
+  remote_regulation: remote
+
+# ENTSO-E CGMES import (see docs/src/cgmes_import.md)
+cgmes_import:
+  # Delivery location(s): folder or ZIP; separate multiple parts (base case
+  # and boundary set) with ";". Empty means "no CGMES input configured".
+  path: ""
+  # System base in MVA (CGMES does not define one).
+  base_mva: 100.0
+  # Fail when topology references stay unresolved (usually a missing boundary set).
+  require_boundary: true
+  # Start from the SSH tap positions and attach the CGMES-defined tap
+  # controllers instead of importing the solved SvTapStep positions as fixed taps.
+  tap_control: false
+  # Attach outer-loop remote voltage controllers for machines whose voltage
+  # RegulatingControl points at a different bus (instead of holding them PV at
+  # their own bus). See docs/src/remote_voltage_control.md.
+  machine_control: false
+  # HVDC converter handling. Allowed values: injections, paired_control
+  # injections keeps the Stage-0 fixed PCC injections; paired_control
+  # additionally attaches one steerable HVDC pair controller per detected
+  # converter pair (issue #297 Draft B).
+  hvdc_mode: injections
+  # Diagnostic override: treat every terminal as connected. For snapshots whose
+  # SSH connected flags contradict their own SV state.
+  ignore_connected: false
+  # Map EnergySource objects as fixed PQ injections (P and Q from the SSH,
+  # sign inverted from the CGMES load convention; no regulation, the slack
+  # only of an island without other reference). Off by default: they are
+  # left out and counted in one import notice. Turn it on for deliveries that
+  # carry generation as EnergySource.
+  map_energy_source: false
+  # Map CGMES 3.0 PowerElectronicsConnection objects (wind and solar parks,
+  # batteries behind a converter) as injections: P and Q from the SSH, sign
+  # inverted from the CGMES load convention; PV with an enabled voltage
+  # RegulatingControl, else PQ; the slack only of an island without other
+  # reference. Off by default: they are left out and counted in one import
+  # notice.
+  map_power_electronics: false
+  # Attach a switched-bank voltage controller to every LinearShuntCompensator
+  # whose controlEnabled and voltage RegulatingControl are set and regulate
+  # its own bus (sections of bPerSection between 0 and maximumSections). Off
+  # by default: the banks stay at their SSH sections.
+  shunt_control: false
+  # Read the DY profile and give the machines their dynamic data: inertia,
+  # damping and rating of the synchronous machine models, droop and governor
+  # time constant of some turbine governors. No calculation reads them; the
+  # island slack choice reads the unit type. Off by default: the DY file is
+  # skipped.
+  read_dynamics: false
+  # Import an EquivalentInjection on the SV angle reference node or on a
+  # boundary node as a voltage-regulating source at the SV voltage of its
+  # node (the one on the SV angle reference is the slack), with the
+  # short-circuit power from its r/x where the EQ states them. Off by
+  # default: the injection stays as mapped (PQ at the SSH p and q, PV with
+  # regulationStatus, slack when it holds the SV angle reference).
+  equivalent_injection_as_source: false
+  # Area of each bus, the partition of the multi-area state estimation:
+  # model_authority (the operator model of a CGM, Model.modelingAuthoritySet
+  # of its EQ), sub_geographical_region, geographical_region (the region of
+  # the substation), or none. A boundary node takes the smallest area among
+  # its neighbours; the areas are numbered by name.
+  area_source: model_authority
+  # Plausibility band for a voltage RegulatingControl target, in p.u. of the
+  # regulated bus's nominal voltage. Outside the band the target is treated as a
+  # placeholder: ignored, unit held PV at the bus voltage derived from the
+  # nominal data, reported as "warning:". Across all ENTSO-E/ReliCapGrid sets the
+  # real targets span 0.92..1.15 pu, so the default has ample margin. Widen it to
+  # accept a delivery's own values; vset_min_pu: 0 with a large vset_max_pu
+  # disables the check.
+  vset_min_pu: 0.5
+  vset_max_pu: 1.5
+  # Give every electrical island its own SV-declared angle reference (at most
+  # one per island). Required for multi-island deliveries: without it every
+  # island beyond the primary has no reference and the island-wise power flow
+  # refuses to run. false forces the legacy single-reference behavior.
+  multi_slack: true
+  # An EquivalentBranch whose impedance (|z12| and |z21|, per unit on the
+  # base of terminal 1) lies below this value builds no branch: its two
+  # buses are joined as a link, with a notice. 0 switches it off.
+  equivalent_branch_min_z_pu: 1.0e-6
+  # Newton-Raphson start state for CGMES runs.
+  # - auto (default): use the delivery's own SvVoltage state when it carries
+  #   one, else the synthetic flat start. Real deliveries are built around
+  #   their operating point; starting elsewhere makes them diverge for no
+  #   good reason (measured on a 6209-bus delivery: flat 80 iterations
+  #   without convergence, SV 4 iterations).
+  # - sv: always start from the imported SvVoltage state.
+  # - flat: always use the synthetic flat start (the solver earns the
+  #   solution itself, for method studies).
+  # sv/auto-with-SV force-disable the competing start-value machines for the
+  # run. On CGMES runs this wins over power_flow.flatstart; MATPOWER/DTF runs
+  # ignore it. The SV comparison (sv_compare.csv) runs either way.
+  # Allowed values: auto, flat, sv
+  start_values: auto
+  # Behavior of the placeholder guards (implausible shunt admittances, tap
+  # corrections outside 0.5..2.0): warn_skip keeps the filler value out of
+  # the solve with a warning; strict aborts the import instead. Allowed
+  # values: warn_skip, strict
+  placeholder_guards: warn_skip
+  # Reconstruct missing nominal voltages when the delivery ships without its
+  # BaseVoltage catalog (it lives in the boundary EQ of real ENTSO-E
+  # deliveries): seed from the SV voltages (kV, snapped to standard levels)
+  # and transformer rated voltages, then propagate across level-preserving
+  # equipment. Substitutions are summarized as a warning. Pair with
+  # require_boundary: false.
+  infer_base_voltages: false
+
+# IEC 60909 balanced short-circuit evaluation (runShortCircuit!, SC-1).
+short_circuit:
+  # Scalar override for the IEC 60909-0 voltage factor c. 0 = automatic
+  # Table-1 defaults by voltage level and case (c_max/c_min); a positive
+  # value (0.5..1.2) replaces the table for every bus, for expert or
+  # verification runs where a worked example prescribes the factor.
+  c_factor: 0.0
+  # Fault current of a converter-connected unit (PowerElectronicsConnection
+  # without maxIFault, synchronous machine on a wind or solar unit), as a
+  # multiple of its rated current ratedS/(sqrt(3)*ratedU). 0 = off: such a
+  # unit feeds nothing and its island is flagged as a lower bound. A stated
+  # maxIFault always wins. A manufacturer figure, to be set per case; about
+  # 1.0 to 1.5 is the usual range, as orientation only.
+  converter_current_factor: 0.0
+  # Allowed values: auto, solves, takahashi
+  # All-bus Thevenin sweep strategy. auto picks the Takahashi selected
+  # inverse for islands with at least takahashi_min_buses buses (measured
+  # 34x to 264x over per-bus solves, machine-precision identical values,
+  # automatic per-island fallback where the factor ordering does not
+  # apply) and plain per-bus solves below. solves/takahashi force one
+  # method for every island.
+  sweep_method: auto
+  takahashi_min_buses: 50
+
+matpower_import:
+  # Allowed values: gen_vg, bus_vm, auto, strict_check
+  pv_voltage_source: gen_vg
+  pv_voltage_mismatch_tol_pu: 1.0e-4
+  # Allowed values: bus_vm, gen_vg, imported_setpoint, hybrid
+  compare_voltage_reference: imported_setpoint
+  # Allowed values: deg, rad
+  shift_unit: deg
+  # Typical values: 1.0 (standard), -1.0 (opposite sign convention)
+  shift_sign: 1.0
+  # Allowed values: normal, reciprocal
+  ratio: normal
+  enable_pq_gen_controllers: true
+  apply_bus_names: false
+  apply_branch_names: false
+  apply_branch_kind: false
+  import_for001_contingencies: true
+  # Allowed values: reject_active, ignore_inactive, pf_injections, paired_control
+  # paired_control builds the same PF injections and additionally attaches
+  # one steerable HVDC pair controller per dcline row (issue #297 Draft B).
+  matpower_dcline_mode: pf_injections
+
+# How an imported case becomes a network, independent of its format. These
+# keys lived in matpower_import and transformer before configuration format
+# version 1; old files are rewritten through the documented aliases.
+model:
+  # Allowed values: admittance, voltage_dependent_injection
+  bus_shunt_model: admittance
+  # Tap-changer model of the MATPOWER and DTF importers.
+  # Allowed values: ideal, impedance_correction
+  # - ideal: tap steps only change the complex winding ratio; transformer R/X
+  #   keep their neutral-position values (no impedance feedback).
+  # - impedance_correction: tap steps re-refer the transformer series impedance
+  #   through the tapped winding; R and X are scaled with |1 + f*e^(j*phi)|^2.
+  tap_changer_model: ideal
+  # Allowed values: off, recommend, apply
+  # Experimental convention scan of the stored VM/VA columns, off by default
+  # since 0.30.0: the standard MATPOWER reading (degrees, sign +1, ratio as
+  # stored, bus shunt as admittance) satisfies the power balance of every
+  # case checked; the stored columns of some files are no solved state
+  # under any reading, and a scan of them must not change the reading.
+  # recommend prints a pre-run table without changing the active run.
+  # apply may change only convention settings with clear residual evidence;
+  # user YAML files are never rewritten. With the scan off and every
+  # convention at its standard value nothing about conventions is logged.
+  auto_profile: off
+  auto_profile_log: true
+  # Largest power mismatch (pu, worst bus) at which the stored VM/VA columns
+  # still count as a solved state. When the best of the eight convention
+  # readings (shift unit, shift sign, ratio) scores above it, the scan
+  # recommends no convention change and keeps the configured values: a
+  # state that fits no reading says nothing about the file's convention.
+  # Non-negative.
+  auto_profile_max_fit_pu: 0.1
+  # Allowed values: off, on, auto
+  preallocate_network: auto
+  preallocate_min_buses: 500
+  # System frequency of the network in Hz (50 in Europe, 60 in North
+  # America). Applies when the case states none: an SCF file's meta.f_nom
+  # wins. Used where a capacitance becomes a susceptance (addACLinePerKm!,
+  # SCF/PGM line c1). Positive.
+  nominal_frequency_hz: 50.0
+
+matpower_export:
+  # Whether writeMatpowerCasefile writes the solved AC power-flow state back
+  # into the exported case.
+  # - true (default): bus VM/VA reflect the solved node state, and mpc.branch
+  #   gains the standard MATPOWER result columns 14-17 (PF, QF, PT, QT) sourced
+  #   from the existing branch-flow report path. A
+  #   mpc.sparlectra.solution_written = 1 marker documents this. If the network
+  #   has not been solved, the exporter warns and falls back to the 13-column
+  #   model-only export.
+  # - false: pure model file. mpc.branch keeps its historical 13 columns, and
+  #   VM = 1.0 / VA = 0.0 for all non-slack/non-PV buses (slack and PV
+  #   setpoints are preserved).
+  write_solution: true
+
+performance:
+  enabled: true
+  # Allowed values: off, summary, iteration, full
+  level: iteration
+  print_to_console: true
+  write_to_logfile: true
+  show_allocations: false
+  show_iteration_table: true
+  compact_logging: true
+  representative_warmup_runs: 0
+  compare_cold_warm: false
+  skip_reference_comparison: false
+  skip_expensive_diagnostics: true
+  skip_branch_neighborhood_report: true
+  max_diagnostic_rows: 25
+
+runtime:
+  # Case filename/path resolved by single-case runner paths.
+  case: case14.m
+  # Ordered batch list for run_sparlectra_cases; non-empty cases take precedence over case.
+  cases: [case14.m, case118.m]
+  print_thread_config: true
+  # keep = keep current process setting.
+  julia_threads: keep  # requires process startup or script re-exec
+  blas_threads: keep   # can be applied at runtime
+  # In-process parallel execution of independent work items (island solves,
+  # short-circuit sweeps, contingency batches). Threads come from the Julia
+  # process (--threads); with one thread the parallel sites run serially.
+  parallel:
+    # Master switch: false forces every parallel site onto the serial path.
+    enabled: true
+    # auto = Threads.nthreads(); an integer string caps the task count
+    # (applied via chunking, so it also caps @threads sites).
+    max_tasks: auto
+    # Below this many work items a parallel site runs serially.
+    min_work_items: 4
+    # N-1, scenario and injection batches: threads, processes (the worker
+    # processes of the batch pool, one thread each) or auto (processes from
+    # 2000 buses on, threads below).
+    executor: auto
+    # auto = Sys.CPU_THREADS, fewer when the free memory holds fewer workers;
+    # an integer string caps the worker processes.
+    max_processes: auto
+  # The garbage collector is off while a power flow runs and on again when
+  # the last run of the process ends. Above max_resident_gb (auto = half of
+  # the physical memory, 0 = no guard) the guard collects once.
+  gc_pause:
+    enabled: true
+    max_resident_gb: auto
+  # Runtime case fields are populated in API/Web UI effective_config.yaml artifacts.
+  casefile: ""
+  case_name: ""
+  case_source: ""
+  configured_default_casefile: ""
+
+# Console/logfile output options live under `output:`. The former
+# diagnostics.console_*/logfile_diagnostics duplicates are deprecated and
+# ignored (the parser warns when one is set).
+diagnostics:
+  # Append the resolved effective configuration to the interactive MATPOWER
+  # runner logfile (the API always writes it as effective_config.yaml).
+  log_effective_config: false
+
+output:
+  console_summary: true
+  # Mirror the captured run output live to the real console during API/service
+  # runs (the archived run.log stays identical). Default off: API runs quiet.
+  console_live: false
+  # Allowed values: off, compact, full
+  console_auto_profile: compact
+  # Allowed values: off, compact, summary, full
+  console_diagnostics: compact
+  # Allowed values: off, summary, full
+  console_q_limit_events: summary
+  console_max_rows: 100
+  # Allowed values: off, compact, classic, full
+  # Deliberately differs from the library default: without a configuration
+  # file a library run writes no result table into its log (off); this
+  # template, which the Web UI and the services start from, logs the full
+  # table (the run.log of a Web UI run carries it).
+  logfile_results: full
+  result_table_max_rows: 200
+  result_table_large_case_threshold_buses: 1000
+  # Allowed values: summary, classic, full
+  result_table_large_case_mode: summary
+  # Detailed CSV artifacts use buffered writing for normal cases and streaming
+  # for very large cases by default.
+  # Allowed values: auto, buffered, streaming
+  detailed_result_csv_write_mode: auto
+  # Allowed values: auto, report, direct
+  detailed_result_csv_exporter: auto
+  detailed_result_csv_direct_threshold_buses: 10000
+  detailed_result_csv_buffer_initial_bytes: 8388608
+  detailed_result_csv_buffer_max_bytes: 67108864
+  detailed_result_csv_streaming_threshold_rows: 100000
+  # Format applied to every CSV artifact a run writes (bus_voltages_complex,
+  # branch_flows, bus_powers, q_limit_*, SE exports, contingency/scenario
+  # tables, short-circuit, island diagnostics). technical = comma delimiter,
+  # dot decimal; excel_de = semicolon delimiter, comma decimal, dot
+  # thousands separator (opens correctly in a German-locale Excel);
+  # excel_us = comma delimiter, dot decimal, comma thousands separator
+  # (decimal numbers only: indices, ids and counts are never grouped);
+  # auto = follow the regional settings of the machine (decimal comma gives
+  # excel_de, decimal point excel_us; the C/POSIX locale gives technical).
+  # Allowed values: auto, technical, excel_de, excel_us
+  # Delimiter and decimal separator of EVERY CSV file a run writes (auto,
+  # technical, excel_de, excel_us); the one central CSV setting, whatever
+  # writes the file.
+  csv_format: auto
+  # Significant digits of the floats in exported cases (SCF, CGMES,
+  # measurement tables): 0 keeps the full precision (the file reads back bit
+  # for bit), 1 to 17 rounds (and writes values below 1e-9 as 0), so the same case
+  # exports to the same bytes on every machine.
+  export_significant_digits: 0
+  # Allowed values: off, compact, full
+  logfile_diagnostics: compact
+  # Allowed values: off, compact, full
+  logfile_performance: full
+  # Allowed values: off, summary, table, full
+  logfile_warnings: full
+  # One info line per process when running WITHOUT a sysimage or compiled
+  # executable: the first run in a fresh Julia process pays JIT compilation
+  # and is slow, later runs are fast. false silences the hint.
+  startup_latency_hint: true
+
+benchmark:
+  # Repeated timing of run_matpower_case. Needs the package BenchmarkTools
+  # loaded next to Sparlectra (`using BenchmarkTools`); without it a run
+  # with enabled: true stops with that hint.
+  enabled: false
+  # Allowed values: rectangular
+  methods: [rectangular]
+  seconds: 2.0
+  samples: 30
+  show_once: false
+  # Allowed values: classic, dataframe, compact
+  show_once_output: classic
+  # 0 disables node-count limit for one-shot output.
+  show_once_max_nodes: 0
+
+contingency:
+  # Per-case start-value ladder for the N-1 contingency batch (issue #331):
+  # an ordered, duplicate-free subset of the stages below, tried in order
+  # until one converges. [warm] reproduces the pre-#331 single warm solve.
+  # Allowed stages: warm (base-case voltages), apslf (APSLF start, needs
+  # AnalyticLoadFlow.jl), dc (flat magnitudes, DC-projected angles), flat.
+  rescue_ladder: [warm]
+  # Iteration limit of every outage and scenario solve. The base case of
+  # the batch is solved with power_flow.max_iter; a lower value here keeps
+  # a large batch fast.
+  max_iter: 30
+  # Contingency screening on the base Jacobian factorization: every
+  # non-islanding outage is estimated with ONE Woodbury-corrected Newton
+  # step (no refactorization, no full solve), and only scenarios whose
+  # estimate comes close to a limit get the full solve.
+  screening:
+    # off  = every scenario gets the full solve (DEFAULT; the calibration
+    #        showed outage classes a residual step cannot see,
+    #        so screening is an opt-in, not a default)
+    # flag = estimate first, full solve only for flagged scenarios; opt in
+    #        after checking the screening share and margins on your network
+    # only = report the estimates; full solve only where no estimate exists
+    #        (islanding outages, screening steps that do not reduce the
+    #        mismatch)
+    mode: off
+    # Flagging margin in percent: flag when a branch's estimated loading
+    # plus the change the outage causes on it (at least 1 point, at most
+    # the margin) reaches 100 percent, or an estimated voltage comes within
+    # margin percent of the band width of a band limit.
+    margin_pct: 10.0
+  # Warm active set: every outage and scenario starts from the base case's
+  # PV/PQ state (its clamped machines as PQ at the reached limit) instead
+  # of the file's; the active set may still release or add clamps. About
+  # half the Newton steps per outage on cases with many clamped machines.
+  # Where the active set is not unique it can land on another valid
+  # solution; the cold check below is an option for that case.
+  warm_active_set: true
+  # Cold check of the warm active set (switch, default off, and margin):
+  # when on, an outage or scenario whose lowest voltage comes within this
+  # margin (pu) of the lower voltage limit, or that has an overload or a
+  # voltage violation, is solved a second time cold and the less favourable
+  # result counts. Off reports the warm result alone.
+  warm_cold_check: false
+  warm_cold_check_margin_pu: 0.02
+  # Correlated events added to a generated N-1 branch list (the n1_all and
+  # n1_branches sources and the branch outage run): elements that trip
+  # together. SCF cases only; other formats run plain N-1 and run.log says
+  # so. Loads, units and shunts of an opened busbar stay in the model and
+  # are reported as cut off.
+  events:
+    enabled: false
+    double_circuits: true     # branches with the same two endpoints
+    busbars: false            # one busbar section: its branches and its closed couplers
+    substations: false        # whole station: every branch at all its sections
+    links: false              # each closed coupler alone
+    name_groups: false        # branches whose file names share a stem
+    # the circuit suffix a name group strips (one or two digits); members
+    # must also share the voltage and the endpoint stations
+    name_stem_pattern: "[ _#(-]?[0-9]{1,2}[)]?$"
+    max_members: 6            # larger events are skipped
+  # N-2 branch pairs added to the same list. rule all: every unordered pair
+  # of closed branches. A run above max_pairs stops before solving.
+  pairs:
+    enabled: false
+    rule: all
+    max_pairs: 50000
+
+qsts:
+  # Run mode of a QSTS run: off (a run is refused), snapshots (every step
+  # solved on its own from the solution of the base step) or sequential (the
+  # steps in order, taps and banks carried from step to step).
+  # Allowed values: off, snapshots, sequential
+  mode: off
+  # Step of a CGMES snapshot series that is the base case, counted from 1
+  # (1 = the first snapshot).
+  base_step: 1
+  # Run the controllers of the control section in the base case and in
+  # every step of a snapshot run; false keeps taps and shunt banks at the
+  # values of each snapshot.
+  snapshot_controls: false
+  # Start voltages of a step in a sequential run: previous (the solution of
+  # the last solved step) or snapshot (the solution of the same step in a
+  # snapshot run without controllers).
+  # Allowed values: previous, snapshot
+  sequential_start: previous
+  # Sequential run: every n-th step (1, n + 1, 2n + 1, ...) puts taps and
+  # banks back on the values of the series; 0 resyncs step 1 only.
+  resync_every: 0
+  # Sequential run: steps a controller stays locked after a counted move;
+  # 0 = no dead time.
+  dead_time_steps: 0
+  # Sequential run: three net moves of one controller with alternating sign
+  # within this many steps count as one hunting pattern; at least 3.
+  hunting_window: 3
+  # Sequential run: voltage band and loading limit of the violation metrics.
+  vm_min_pu: 0.9
+  vm_max_pu: 1.1
+  loading_max_pct: 100.0
+  # Series check of CGMES snapshot deliveries (checkCGMESSeries).
+  series:
+    # Share of common mRIDs over lines, transformers and their ends, busbar
+    # sections, breakers, disconnectors and connectivity nodes; below it a
+    # new series starts.
+    min_structural_overlap: 0.95
+    # Injection churn above which a pair is flagged in the report (never
+    # splits a series); null = no limit.
+    max_injection_churn: null
+    # Largest step between two snapshots in minutes; a larger step starts a
+    # new series; null = no limit.
+    max_gap: null
+
+control:
+  # Enable the generic outer-loop control framework.
+  # If a network contains registered controllers, high-level runners such as
+  # run_sparlectra(net=...) can use run_control! around the inner runpf! solver.
+  enabled: true
+  # Global maximum number of outer controller iterations.
+  # This is independent from power_flow.max_iter, which limits the inner
+  # Newton / power-flow iterations.
+  max_outer_iterations: 20
+  # Collect machine-readable control trace rows in ControlRunResult.trace.
+  trace: true
+  # One console line per control pass (converged, mismatch, active-set
+  # changes) when output.console_diagnostics is full.
+  log_iterations: true
+  # Stop outer-loop orchestration if the inner power flow fails.
+  stop_on_pf_failure: true
+  # Repeat the full inner-solver diagnostic blocks on every control pass.
+  # Off: the first pass prints them once, later passes get the one-line
+  # summary (for debugging the control loop itself).
+  verbose_passes: false
+  # Declarative outer-loop controllers (issue #305): one named mapping per
+  # controller (block style; the minimal YAML reader has no "- item"
+  # sequences). The name becomes the controller name where the type
+  # supports one. Types and keys mirror the add* functions:
+  #   power_transformer -> addPowerTransformerControl! (trafo, mode, ...; tap_min/tap_max
+  #                        give a control range inside the physical tap range)
+  #   machine_voltage   -> addMachineVoltageControl!   (bus, target_bus, target_vm_pu, ...)
+  #   shunt_voltage     -> addShuntVoltageControl!     (bus, target_vm_pu, bs_min_mvar, bs_max_mvar, ...)
+  #   series_reactance  -> addSeriesReactanceControl!  (from_bus, to_bus, p_target_mw, x_min_pu, x_max_pu, ...)
+  #   hvdc_pair         -> addHvdcPairControl!         (from_bus, to_bus, p_transfer_mw, loss_mw, ...;
+  #                        mode: island_feed feeds an island whose reference is the receiving converter)
+  #   upfc              -> addUpfcControl!             (from_bus, to_bus, shunt_bus, p_target_mw, v_inj_max_pu,
+  #                        s_max_mva | i_max_ka; model: quadrature (default) needs target_bus/target_vm_pu and
+  #                        registers the SSSC+STATCOM pair; model: full needs q_target_mvar (+ optional
+  #                        q_shunt_mvar) and steers line P and Q independently via the DC-link-coupled model)
+  # Example:
+  #   controllers:
+  #     tap_T1:
+  #       type: power_transformer
+  #       trafo: T1
+  #       mode: voltage
+  #       target_bus: B2
+  #       target_vm_pu: 1.02
+  #     tcsc_B1_B2:
+  #       type: series_reactance
+  #       from_bus: B1
+  #       to_bus: B2
+  #       p_target_mw: 80.0
+  #       x_min_pu: 0.05
+  #       x_max_pu: 0.30
+  controllers: {}
+
+webui:
+  # Show the "Case-specific settings loaded from ..." notice on the Web UI
+  # PowerFlow form whenever the selected case has a saved settings profile
+  # (a .sparlectra-webui.yaml sidecar). Set to false once you know a case has
+  # saved settings and no longer want the reminder.
+  show_case_settings_notice: true
+  # How far the operation log reaches back, in days. Every Web UI start drops
+  # older entries from every operation log it knows; 0 keeps only the current
+  # session. Lower this when the log page grows unwieldy (the size comes from
+  # the number of entries, not from their age).
+  operation_log_retention_days: 10
+  # Base URL of the published documentation that the help icons (?) next to
+  # the form fields open in a new tab. Point it at a local docs build
+  # (file:///.../docs/build/), the dev site (.../dev/) or a pinned version
+  # folder. The Web UI only links there, it never fetches anything.
+  docs_base_url: https://welthulk.github.io/Sparlectra.jl/
+  # Size in pixels of the app window (Edge, Chrome, Chromium, Brave) and
+  # its position on the screen. Stop Web UI saves the current size and
+  # position here unless the window is minimized; the next start opens the
+  # window there. null lets the browser place the window.
+  window_width: 1500
+  window_height: 950
+  window_x: null
+  window_y: null
+  # Remote mode: the Web UI runs on a host (a GPU server, a workstation) and
+  # is used from another machine. It applies only to a start with --remote
+  # (start_webui.jl --remote, start_sparlectra_webui(remote = true)); such a
+  # start opens no browser on the host and runs until it is stopped.
+  # ssh (default): the server stays on 127.0.0.1 of the host; the user opens
+  #   an SSH tunnel (ssh -N -L 8080:127.0.0.1:8080 <user>@<host>). Nothing is
+  #   exposed to the network, but every user with a login on the host and
+  #   every local process can open 127.0.0.1:8080 as well. On a host shared
+  #   with others set remote_ssh_require_token: true.
+  # direct: the server binds remote_bind_address and accepts a request only
+  #   with the access token. The traffic is plain HTTP, not encrypted: use it
+  #   only in a network you trust.
+  remote_mode: ssh
+  # Address the direct mode binds: 0.0.0.0 for every IPv4 interface, "::" for
+  # every IPv6 interface, or the address of one interface.
+  remote_bind_address: 0.0.0.0
+  # Port of the server in both remote modes.
+  remote_port: 8080
+  # Access token of the direct mode (and of the SSH mode with
+  # remote_ssh_require_token). Empty: a new token is generated at every start
+  # and printed on the host console. A fixed token needs at least 16
+  # characters of A-Z, a-z, 0-9, '.', '_', '~', '-', written in quotes
+  # ("0123456789abcdef"): unquoted digits are read as a number.
+  remote_access_token: ""
+  # true: the SSH mode asks for the access token too, so other users and
+  # processes on the host cannot use the server.
+  remote_ssh_require_token: false
+
+extensions:
+  # Reserved for future extension schemas.
+  reserved: true

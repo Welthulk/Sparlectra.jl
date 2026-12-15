@@ -1,5 +1,7 @@
 # Voltage-dependent prosumer control: Q(U) and P(U) (rectangular solver)
 
+Symbols and units follow the [Notation](notation.md) page.
+
 `QUController` sets `Q = f_Q(|V|)` and `PUController` sets `P = f_P(|V|)`
 for a prosumer. Both are state-dependent injections, not PV equality
 constraints: the bus type (`Slack`, `PV`, `PQ`) stays unchanged. `Q(U)` is

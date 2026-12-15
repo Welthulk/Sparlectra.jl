@@ -1,6 +1,8 @@
 State Estimation
 =================
 
+Symbols and units follow the [Notation](notation.md) page.
+
 Weighted least squares (WLS) state estimation reconstructs the network state
 from redundant, noisy measurements. This page covers the estimator, its
 measurement types, the bad-data diagnostics and the result report.
@@ -19,7 +21,10 @@ defaults:
 * Objective: `J(x) = (z - h(x))' * W * (z - h(x))`
 
 `z` is the measurement vector, `h(x)` the prediction from the network
-model, `W = diag(1/σ²)` the inverse-variance weighting. The solver
+model, `W = diag(1/σ²)` the inverse-variance weighting. The diagonal `W`
+assumes uncorrelated measurement errors; correlated errors would need the
+full covariance matrix and a fully populated `W`, which the estimator does
+not take. The solver
 linearizes `h(x)` and iterates Newton-style until the update norm or the
 residual criteria meet the tolerance. PMU voltage-angle measurements add
 the reference-angle offset α: `x = [θ(non-slack); Vm(all buses); α]`.
@@ -54,8 +59,8 @@ equal the flat start gets no second try. `SEResult.start` names the start
 of the result (`flat`, `stored`, `stored_after_flat`), the SE service writes
 one run.log line and the metadata `se_start` (with a staged start also
 `se_tap_staged_start_from`). On case6495rte with a generated set the flat
-start did not converge in 50 iterations and the case voltages converged in
-3.
+start did not converge in 50 iterations and the case voltages converged
+in 3 iterations.
 
 With `state_estimation.start_mode.rotate_behind_pst = true` (default
 `false`) the flat start turns a bus that the slack reaches only across
@@ -76,9 +81,16 @@ by column:
 ```
 
 WLS needs only the local first-order sensitivity
-($h(x + \delta x) \approx h(x) + H(x)\,\delta x$), so the estimation model is
-the same as with an analytic Jacobian; only the derivative is evaluated
-numerically.
+($h(x + \delta x) \approx h(x) + H(x)\,\delta x$). The measurement model
+$h(x)$ is the same as with an analytic Jacobian; only its derivative is
+approximated numerically, by a forward difference with the step
+$\varepsilon$ = `state_estimation.jac_eps` (default 1e-6). The
+approximation is not identical to the analytic Jacobian: it carries a
+truncation error that grows with $\varepsilon$ and a rounding error that
+grows as $\varepsilon$ shrinks, and both depend on the conditioning of the
+problem. This error floor is why `state_estimation.tol` cannot go below
+`jac_eps` and why the rank tolerance scales with it
+([State-Estimation Configuration](state_estimation_configuration.md)).
 
 ## Measurement model
 
@@ -118,9 +130,13 @@ angle reference of the model.
 
 - With `:off` and a wrong time base, `J` inflates by orders of magnitude
   and every PMU angle row lands in the bad-data ranking.
-- The state count becomes `n = (2·nbus − 1) + 1 = 2·nbus`; the first PMU
-  angle measurement pins `α` and is critical on its own, redundancy for `α`
-  needs at least two. A `VaMeas` at the slack bus reads the stored slack
+- The state count becomes `n = (2·nbus − 1) + 1 = 2·nbus`. The PMU angle
+  measurements carry the information that determines `α`; whether `α` is
+  uniquely identifiable depends on the observability of the whole system,
+  since `α` and the bus angles separate only through the other
+  measurements. A single PMU angle row (`VaMeas` or `IaMeas`) is the only
+  row with an entry in the `α` column and therefore critical; redundancy
+  for `α` needs at least two. A `VaMeas` at the slack bus reads the stored slack
   angle plus `α`.
 - Values and sigmas are in degrees. Angle residuals wrap at the plus/minus
   180 degree seam (`VaMeas` and `IaMeas`).
@@ -141,10 +157,21 @@ not hard constraints.
 ### Branch current-magnitude measurements (`ImagMeas`)
 
 `ImagMeas` models SCADA branch current magnitudes in ampere at one branch
-end, predicted as `I = 1000 · |S| / (√3 · Vn · |V|)` from the branch flow at
-that end. Currents are auxiliary: they never replace power measurements;
-they raise the residual sensitivities `w_ii` of the power rows and so make
-bad data localizable.
+end, predicted from the branch flow $S$ and the voltage $V$ at that end:
+
+```math
+I = \frac{1000}{\sqrt{3} \, V_n} \, \overline{\left( \frac{S}{V} \right)}, \qquad
+\lvert I \rvert = \frac{1000 \, \lvert S \rvert}{\sqrt{3} \, V_n \, \lvert V \rvert}
+```
+
+with $S$ in MVA, the nominal voltage $V_n$ of the end bus in kV, $V$ in
+per unit and $I$ in A. The code forms the complex current (shared with
+`IaMeas`) and takes its magnitude; since the magnitude of a quotient is the
+quotient of the magnitudes, this equals the second form. $V_n \lvert V \rvert$
+is the line-to-line voltage in kV. Currents are auxiliary: they never
+replace power measurements. They can raise the residual sensitivities
+`w_ii` of some power rows and so improve the localizability of bad data,
+depending on the network and the measurement configuration.
 
 **Use**
 
@@ -224,6 +251,13 @@ measured voltage yields a derived reactive-power pseudo-measurement
   shunt without one is skipped with a warning. The unmeasured bay `P` is
   taken as 0 and the propagated sigma doubled; filter circuits with a
   substantial active component need a direct `ShuntQMeas` (case A).
+- Sign convention: $B$ is the shunt susceptance in the network model,
+  positive for a capacitor and negative for a reactor. The bay power
+  $S_{sh} = \lvert V \rvert^2 \, \overline{(G + jB)}$ is the power the
+  shunt draws (load reference arrow system), so $Q_{sh} = -B \lvert V
+  \rvert^2$: a capacitor draws negative reactive power, a reactor
+  positive. `ShuntQMeas` values and the solved `q_shunt` use this sign
+  ([Notation](notation.md)).
 - Each released shunt consumes one degree of freedom (`ν = m - n` counts the
   `B` columns).
 
@@ -487,8 +521,8 @@ transformer.
 
 Before the first iteration the estimator decides from the measurement set
 which steps it can estimate: a rank test on the measurement Jacobian at
-the start point, with the step as a state and every column scaled to norm
-1. A changer whose column the other columns explain (for example a phase
+the start point, with the step as a state and every column scaled to
+norm 1. A changer whose column the other columns explain (for example a phase
 changer on a bridge without an angle anchor: its angle and every angle
 behind it move together) is not estimated. It keeps its transferred step
 (SSH profile or measurement file), its row says `status = not_estimated`
@@ -576,11 +610,28 @@ states the fixation removes.
 
 ### [Bad-data thresholds and robust modes](@id se-bad-data)
 
-Both limits work on the normalized residual $r_{n,i} = r_i / \sqrt{\Omega_{ii}}$,
-computed with the original sigmas; only the staged knees
-`robust_k1`/`robust_k2` stay on the raw ratio $|r_i|/\sigma_i$. Down-weighting
-and elimination read the same quantity, so their limits are directly
-comparable. Rule of thumb: suppression for online smoothing, elimination for
+The three procedures judge a row on two different quantities. The
+normalized residual $r_{n,i} = r_i / \sqrt{\Omega_{ii}}$ divides by the
+standard deviation of the residual and so accounts for the redundancy
+around the row; the raw ratio
+
+```math
+t_i = \frac{\lvert z_i - h_i(x) \rvert}{\sigma_i}
+```
+
+divides only by the standard deviation of the measurement. The two differ
+most for a nearly critical row, where $\Omega_{ii}$ approaches zero.
+
+- Elimination: the limit `k_eliminate` on $r_{n,i}$, computed with the
+  original sigmas.
+- `staged`: the knees `robust_k1` and `robust_k2` on $t_i$, every
+  iteration.
+- `replacement`: the limit `k_suppress` on $r_{n,i}$ of the converged
+  state, computed with the original sigmas.
+
+Elimination and `replacement` read the same quantity, so their limits
+`k_eliminate` and `k_suppress` are directly comparable; the `staged` knees
+are not. Rule of thumb: suppression for online smoothing, elimination for
 identification.
 
 **Modes**
@@ -590,7 +641,7 @@ identification.
 | Elimination | a row is suspicious from `rn >= k_eliminate` on; the elimination workflow removes it, bounded by the budget `max_eliminations`, only while the band test fails | `state_estimation.k_eliminate` (default 3.0), `state_estimation.max_eliminations` (default 5) | identification of gross errors |
 | `off` | plain WLS | `state_estimation.robust_mode = off` | clean data |
 | `staged` | two-stage R modification, active from `state_estimation.robust_start_iteration` (default 3) on, with knees `robust_k1`/`robust_k2` (defaults 3/6) on the raw ratio `t = \|z - h(x)\|/σ`: `t ≤ k1` leaves the weight unchanged, `k1 < t ≤ k2` widens tangentially (`σ_mod = σ (2t/k1 - 1)`, continuous at `t = k1`), `t > k2` suppresses the gradient contribution (`σ_mod = \|z - h\|/k1`); at `t = k2` the sigma steps down from `σ (2 k2/k1 - 1)` to `σ k2/k1` (3σ to 2σ with 3/6), as in the formulas before the knees were configurable; stages are recomputed every iteration, so a measurement can recover | `state_estimation.robust_mode = staged`; the Boolean `state_estimation.robust` is an alias for `staged` and applies while `robust_mode` is `off` | the classic behavior |
-| `replacement` | pins every row whose normalized residual reaches `k_suppress` to the fixed `suppression_sigma` (in the measurement's unit) during the solve; the row stays in the system and in every statistic | `state_estimation.robust_mode = replacement`, `state_estimation.k_suppress` (default 4.0), `state_estimation.suppression_sigma` (default 2000) | online smoothing |
+| `replacement` | pins every row whose normalized residual reaches `k_suppress` to the fixed `suppression_sigma` (in the measurement's unit) during the solve; the row stays in the system and in every statistic. Two candidates whose residuals are fully correlated (a critical pair: the data cannot tell which is wrong) both stay at their sigma and are named in `SEResult.replacementReport.keptPairs`; a round whose re-solve does not converge falls back to the converged estimate before it (`replacementReport.fallbacks`) | `state_estimation.robust_mode = replacement`, `state_estimation.k_suppress` (default 4.0), `state_estimation.suppression_sigma` (default 2000) | online smoothing |
 
 Defaults and ranges of every key:
 [State-Estimation Configuration](state_estimation_configuration.md).
@@ -847,8 +898,8 @@ NASPI TR-006, *Phase Angle Calculations: Considerations and Use Cases*.
 
 ## Further examples and workshop material
 
-* 7-bus tutorial: [advanced workshop tour](generated/workshop_tour_advanced.md), [state-estimation notebook](generated/workshop_state_estimation.md)
-* Bad-data localization, elimination, robust estimation, shunt estimation: the [SE diagnostics notebook](generated/workshop_se_diagnostics.md)
-* Tap estimation, current measurements, PMU phasors, topology advisory, islands, $J$ versus $J_{active}$: the [taps, phasors and topology notebook](generated/workshop_se_taps.md)
-* Scripts in `examples/state_estimation/`: `state_estimation_wls.jl`, `state_estimation_pmu_angles.jl`, `state_estimation_observability.jl`, `state_estimation_observable_islands.jl`, `state_estimation_passive_bus_zib_comparison.jl`, `state_estimation_zero_injection_constraint.jl`, `h_matrix_observability_demo.jl`
+* 7-bus tutorial: [advanced workshop tour](https://welthulk.github.io/SparlectraWorkshops.jl/generated/workshop_tour_advanced/), [state-estimation notebook](https://welthulk.github.io/SparlectraWorkshops.jl/generated/workshop_state_estimation/)
+* Bad-data localization, elimination, robust estimation, shunt estimation: the [SE diagnostics notebook](https://welthulk.github.io/SparlectraWorkshops.jl/generated/workshop_se_diagnostics/)
+* Tap estimation, current measurements, PMU phasors, topology advisory, islands, $J$ versus $J_{active}$: the [taps, phasors and topology notebook](https://welthulk.github.io/SparlectraWorkshops.jl/generated/workshop_se_taps/)
+* Scripts in [`examples/state_estimation/`](https://github.com/Welthulk/SparlectraWorkshops.jl/tree/main/examples/state_estimation): `state_estimation_wls.jl`, `state_estimation_pmu_angles.jl`, `state_estimation_observability.jl`, `state_estimation_observable_islands.jl`, `state_estimation_passive_bus_zib_comparison.jl`, `state_estimation_zero_injection_constraint.jl`, `h_matrix_observability_demo.jl`
 * A [Sparlectra Case Format](scf.md) case carries its own measurement set, see [Case files carry their own measurements](@ref se-case-file-measurements)

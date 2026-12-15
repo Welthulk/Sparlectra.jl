@@ -20,8 +20,6 @@
 using Test
 using Sparlectra
 
-
-
 """
     test_external_solver_interface() -> Bool
 
@@ -1103,60 +1101,6 @@ end)() end
       @test (unknown_failed.outcome, unknown_failed.reason) == (:pf_failed, :pf_failed)
     end)() end
 
-    @testset "Configured MATPOWER batch parsing and deterministic local execution" begin (function ()
-      cfg_cases = SparlectraConfig(Dict("runtime" => Dict("cases" => [" case_a.m ", "case_b.m"])))
-      @test cfg_cases.runtime.cases == ["case_a.m", "case_b.m"]
-      @test configured_matpower_cases(cfg_cases) == ["case_a.m", "case_b.m"]
-
-      cfg_single = SparlectraConfig(Dict("runtime" => Dict("case" => " case_single.m ")))
-      @test configured_matpower_cases(cfg_single) == ["case_single.m"]
-
-      cfg_precedence = SparlectraConfig(Dict("runtime" => Dict("case" => "case_single.m", "cases" => ["case_a.m", "case_b.m"])))
-      @test configured_matpower_cases(cfg_precedence) == ["case_a.m", "case_b.m"]
-      @test_throws ArgumentError SparlectraConfig(Dict("runtime" => Dict("cases" => "case_a.m")))
-      @test_throws ArgumentError SparlectraConfig(Dict("runtime" => Dict("cases" => ["case_a.m", " "])))
-      @test_throws ArgumentError run_sparlectra_cases(config = SparlectraConfig())
-      @test_throws ArgumentError run_sparlectra_cases(config = cfg_single, performance_profile = Dict{Symbol,Any}())
-
-      mktempdir() do tmpdir
-        for (case_name, load_mw) in [("case_a.m", 40), ("case_b.m", 60)]
-          function_name = splitext(case_name)[1]
-          write(joinpath(tmpdir, case_name), """
-function mpc = $(function_name)
-mpc.version = '2';
-mpc.baseMVA = 100;
-mpc.bus = [
-1 3 0 0 0 0 1 1.0 0 110 1 1.1 0.9;
-2 1 $(load_mw) 15 0 0 1 1.0 0 110 1 1.1 0.9;
-];
-mpc.gen = [
-1 100 0 300 -300 1.02 100 1 300 0;
-];
-mpc.branch = [
-1 2 0.01 0.05 0.0 999 999 999 0 0 1 -360 360;
-];
-""")
-        end
-        active_before = active_sparlectra_config()
-        results = run_sparlectra_cases(config = cfg_precedence, path = tmpdir)
-        @test length(results) == 2
-        @test [result.net.name for result in results] == ["case_a", "case_b"]
-        @test all(result -> result isa SparlectraRunResult, results)
-        @test all(result -> result.numerical_converged, results)
-        @test active_sparlectra_config() === active_before
-      end
-    end)() end
-
-    @testset "Framework runner input validation" begin (function ()
-      net = createTest3BusNet()
-      @test_throws ArgumentError run_sparlectra(net = net, casefile = "case3.m")
-      @test_throws ArgumentError run_sparlectra()
-      @test_throws ArgumentError run_sparlectra(net = net, path = "unused")
-      @test_throws ArgumentError run_acpflow(net = net, casefile = "case3.m")
-      @test_throws ArgumentError run_acpflow()
-      @test_throws ArgumentError run_acpflow(net = net, path = "unused")
-    end)() end
-
     @testset "Rectangular damping validation" begin (function ()
       @test_throws ErrorException Sparlectra._validate_rectangular_damping(1.0, 0.0)
       @test_throws ErrorException Sparlectra._validate_rectangular_damping(0.2, 0.3)
@@ -1585,8 +1529,10 @@ mpc.branch = [
       @test prio_net.nodeVec[prio_net.busDict["Fennwiese_110"]]._va_deg == 0.0
       # the optional SCF field survives the round trip byte for byte, except
       # the "created_by" stamp: it names the package version that wrote the
-      # file, so a version bump alone must not fail the comparison
-      unstamped(text) = replace(text, r"\"created_by\": \"Sparlectra [^\"]*\"" => "\"created_by\": \"\"")
+      # file, so a version bump alone must not fail the comparison. The
+      # shipped file may be of an older readable revision and the export
+      # writes the current one, so the revision is not compared either
+      unstamped(text) = replace(text, r"\"created_by\": \"Sparlectra [^\"]*\"" => "\"created_by\": \"\"", r"\"format_version\": \"[^\"]*\"" => "\"format_version\": \"\"")
       @test unstamped(read(exportSCF(importSCF(prio_file); file = joinpath(mktempdir(), "prio.scf.json"), case_name = "two_islands_prio"), String)) == unstamped(read(prio_file, String))
       @test_throws ArgumentError addProsumer!(net = plain_net, busName = "Gruenau_110", type = "GENERATOR", p = 1.0, referencePriority = -1)
     end)() end

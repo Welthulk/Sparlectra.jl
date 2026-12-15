@@ -140,7 +140,7 @@
       ],
       "s_base": 100000000.0,
       "source_format": "manual",
-      "source_reference": "workshop_tour.ipynb chapter 5, build_qu(80.0, 25.0)"
+      "source_reference": "workshop_tour.ipynb of SparlectraWorkshops.jl, chapter 5, build_qu(80.0, 25.0)"
     },
     "roles": {
       "slack": {

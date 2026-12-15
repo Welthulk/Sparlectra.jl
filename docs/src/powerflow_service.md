@@ -6,15 +6,15 @@ with a fixed set of artifacts and a serialized result out. It starts no
 HTTP server; the [Web UI](webui.md) is a layer above it. The result
 contract and the override rules are on
 [Programmatic API](programmatic_api.md);
-`examples/powerflow/exp_powerflow_service.jl` is the runnable example.
+[`examples/powerflow/exp_powerflow_service.jl`](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/examples/powerflow/exp_powerflow_service.jl) is the runnable example.
 
 ```julia
 using Sparlectra
-using SparlectraApp   # service API: environment app/, or app/ on the load path
+using SparlectraApp   # service API: Pkg.add("SparlectraApp"), or a SparlectraApp checkout
 
 request = Dict(
     "casefile" => "data/mpower/case5.m",
-    "config_file" => "examples/configuration.yaml",
+    "config_file" => "config/configuration.yaml",
     "output_root" => "results/powerflow_service",
     "config_overrides" => Dict("power_flow.tol" => 1e-8),
 )

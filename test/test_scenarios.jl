@@ -26,12 +26,12 @@
 isdefined(@__MODULE__, :scf_roundtrip_field_diffs) || include("test_scf_support.jl")
 
 # every value of two result rows except the label (name, kind, elements)
-_scenario_values_equal(x, y) = all(f -> f in (:name, :kind, :elements) || isequal(getproperty(x, f), getproperty(y, f)), fieldnames(Sparlectra.ContingencyResult))
+_scenario_values_equal(x, y) = all(f -> f in (:name, :kind, :elements) || isequal(getproperty(x, f), getproperty(y, f)), fieldnames(Sparlectra.Batch.ContingencyResult))
 
 function _scenario_case14()
   cfg = Sparlectra.load_sparlectra_config(Sparlectra.DEFAULT_SPARLECTRA_CONFIG_PATH; reload = true)
-  mpc = Sparlectra.MatpowerIO.read_case(abspath(joinpath(dirname(@__DIR__), "data", "mpower", "warmup_casePST.m")); legacy_compat = true)
-  case = Sparlectra.convert_case(MatpowerAdapter(), mpc, Sparlectra.matpower_adapter_options(cfg))
+  # F5: warmup_casePST converted once from its MATPOWER file (test/fixtures/scf)
+  case = Sparlectra.read_scf_json(joinpath(@__DIR__, "fixtures", "scf", "warmup_casePST.scf.json"))
   net = Sparlectra.build_net(case; config = cfg)
   return case, net
 end
@@ -61,7 +61,7 @@ function _qsts_test_index(net::Sparlectra.Net; parked::Dict{Int,Sparlectra.ProSu
   foreach(i -> add!(:prosumer, net.prosumpsVec[i].referencePri !== nothing ? :external_grid : Sparlectra.isGenerator(net.prosumpsVec[i]) ? :generator : :load, i), eachindex(net.prosumpsVec))
   foreach(i -> add!(:shunt, :shunt, i), eachindex(net.shuntVec))
   foreach(i -> add!(:link, :link, i), eachindex(net.linkVec))
-  foreach(i -> add!(:tap, :tap_controller, i), eachindex(Sparlectra._tap_controllers(net)))
+  foreach(i -> add!(:tap, :tap_controller, i), eachindex(Sparlectra.tap_controllers(net)))
   return ScenarioIndex(kinds, internals, names, mrids, parked, origin), ids
 end
 
@@ -324,12 +324,12 @@ function run_scenario_patch_tests()
       # with the index), the generator does the same with that map
       expanded = expand_scenarios(ScenarioSet(mode = :n1_branches), net, index)
       file_names = contingency_names(net, index)
-      reference = Sparlectra.generateN1Branches(net; names = file_names)
+      reference = Sparlectra.Batch.generateN1Branches(net; names = file_names)
       @test length(expanded) == length(reference)
       @test [s.name for s in expanded] == [c.name for c in reference]
       @test all(length(s.ops) == 1 && s.ops[1].op === :status && s.ops[1].value == 0.0 for s in expanded)
       gens = expand_scenarios(ScenarioSet(mode = :n1_generators), net, index)
-      gref = Sparlectra.generateN1Generators(net; names = file_names)
+      gref = Sparlectra.Batch.generateN1Generators(net; names = file_names)
       @test length(gens) == length(gref)
       @test [s.name for s in gens] == [c.name for c in gref]
       alln1 = expand_scenarios(ScenarioSet(mode = :n1_all), net, index)
@@ -339,11 +339,11 @@ function run_scenario_patch_tests()
       # one result-level comparison: runScenarios! on :n1_all writes the same
       # CSV as runContingencies! on the generated cases, both named after
       # the case file
-      via_cases = Sparlectra.runContingencies!(net, vcat(reference, gref); names = file_names)
+      via_cases = Sparlectra.Batch.runContingencies!(net, vcat(reference, gref); names = file_names)
       via_scenarios = runScenarios!(net, ScenarioSet(mode = :n1_all); index = index)
       d = mktempdir()
-      a = Sparlectra.writeContingencyResultsCSV(joinpath(d, "cases.csv"), via_cases)
-      b = Sparlectra.writeContingencyResultsCSV(joinpath(d, "scenarios.csv"), via_scenarios)
+      a = Sparlectra.Batch.writeContingencyResultsCSV(joinpath(d, "cases.csv"), via_cases)
+      b = Sparlectra.Batch.writeContingencyResultsCSV(joinpath(d, "scenarios.csv"), via_scenarios)
       @test read(a, String) == read(b, String)
       # a general patch scenario runs the same ladder and metrics
       patch_gen = first(id for (id, k) in index.kind_by_id if k === :generator)
@@ -361,8 +361,8 @@ function run_scenario_patch_tests()
       t3s = only(s for s in expand_scenarios(ScenarioSet(mode = :n1_branches), starnet, staridx) if s.name == "B2_B3_B4")
       @test length(t3s.ops) == 3
       @test all(op -> op.op === :status && op.value == 0.0 && op.target === :transformer, t3s.ops)
-      rs = only(redirect_stdout(() -> Sparlectra.runScenarios!(starnet, [t3s]; index = staridx), devnull))
-      rc = only(redirect_stdout(() -> Sparlectra.runContingencies!(starnet, [c for c in Sparlectra.generateN1Branches(starnet) if c.kind === :transformer3w]), devnull))
+      rs = only(redirect_stdout(() -> Sparlectra.Batch.runScenarios!(starnet, [t3s]; index = staridx), devnull))
+      rc = only(redirect_stdout(() -> Sparlectra.Batch.runContingencies!(starnet, [c for c in Sparlectra.Batch.generateN1Branches(starnet) if c.kind === :transformer3w]), devnull))
       @test rs.converged && rc.converged
       @test rs.min_vm_pu == rc.min_vm_pu
       @test rs.voltage_violations == rc.voltage_violations
@@ -374,7 +374,7 @@ function run_scenario_patch_tests()
       @test length(rs.elements) == 3 && rs.elements == rc.elements
       neutral = first(id for (id, k) in staridx.kind_by_id if k in (:load, :generator))
       t3p = Scenario(name = "patched", ops = vcat(t3s.ops, [PatchOp(op = :scale, target = staridx.kind_by_id[neutral], id = neutral, factor = 1.0)]))
-      rp = only(redirect_stdout(() -> Sparlectra.runScenarios!(starnet, [t3p]; index = staridx), devnull))
+      rp = only(redirect_stdout(() -> Sparlectra.Batch.runScenarios!(starnet, [t3p]; index = staridx), devnull))
       @test _scenario_values_equal(rs, rp)
     end)() end
 
@@ -402,7 +402,7 @@ function run_scenario_patch_tests()
       # transformer; shunt 1 at bus 13; two tap controllers
       @test base.prosumpsVec[1].referencePri == 1 && Sparlectra.isGenerator(base.prosumpsVec[2]) && base.nodeVec[4]._nodeType == Sparlectra.PV
       @test !Sparlectra.isGenerator(base.prosumpsVec[6]) && base.nodeVec[13]._pƩLoad == 25.0 && base.branchVec[70].ratio != 0.0
-      @test length(Sparlectra._tap_controllers(base)) == 2 && isempty(base.isoNodes)
+      @test length(Sparlectra.tap_controllers(base)) == 2 && isempty(base.isoNodes)
       parked_state(ps) = ps.proSumptionType == Sparlectra.Consumption && ps.pVal === 0.0 && ps.qVal === 0.0 && !ps.isRegulated &&
                          ps.referencePri === nothing && ps.referencePriority == 0 && ps.participationFactor === nothing && ps.minQ === nothing && ps.maxQ === nothing &&
                          all(f -> getfield(ps, f) === nothing, (:vset_adjust, :vstep_pu, :tap_steps_down, :tap_steps_up, :quController, :puController)) &&
@@ -444,7 +444,7 @@ function run_scenario_patch_tests()
         ("external grid gives up the reference", [set1(:prosumer, 1, :reference, 0.0)],
           n -> n.prosumpsVec[1].referencePri === nothing && isempty(n.slackVec)),
         ("tap controller fields", [set1(:tap, 1, :enabled, 0.0), set1(:tap, 1, :target_vm_pu, 1.02), set1(:tap, 1, :deadband_vm_pu, 0.005), set1(:tap, 1, :p_target_mw, 25.0), set1(:tap, 1, :deadband_p_mw, 2.0), set1(:tap, 2, :target_vm_pu, nothing)],
-          n -> (c = Sparlectra._tap_controllers(n); !c[1].enabled && c[1].target_vm_pu == 1.02 && c[1].deadband_vm_pu == 0.005 && c[1].p_target_mw == 25.0 && c[1].deadband_p_mw == 2.0 && c[2].target_vm_pu === nothing)),
+          n -> (c = Sparlectra.tap_controllers(n); !c[1].enabled && c[1].target_vm_pu == 1.02 && c[1].deadband_vm_pu == 0.005 && c[1].p_target_mw == 25.0 && c[1].deadband_p_mw == 2.0 && c[2].target_vm_pu === nothing)),
         ("park a load", [set1(:prosumer, 6, :in_service, 0.0)],
           n -> parked_state(n.prosumpsVec[6]) && ld(n, 13) == (0.0, 0.0) && length(n.prosumpsVec) == length(base.prosumpsVec)),
         ("park a load next to a generator", [set1(:prosumer, 14, :in_service, 0.0)],
@@ -627,9 +627,9 @@ function run_scenario_engine_extended_tests()
     # historical trust-gate story): no false negatives at margin 10, with
     # and without distributed slack
     net = Sparlectra.importSCF(abspath(joinpath(dirname(@__DIR__), "data", "scf", "sp_case60.scf.json")))
-    cases = vcat(Sparlectra.generateN1Branches(net), Sparlectra.generateN1Generators(net))
-    full = Sparlectra.runContingencies!(net, cases)
-    flagged = Sparlectra.runContingencies!(net, cases; screening_mode = :flag, screening_margin_pct = 10.0)
+    cases = vcat(Sparlectra.Batch.generateN1Branches(net), Sparlectra.Batch.generateN1Generators(net))
+    full = Sparlectra.Batch.runContingencies!(net, cases)
+    flagged = Sparlectra.Batch.runContingencies!(net, cases; screening_mode = :flag, screening_margin_pct = 10.0)
     violating = Set(r.name for r in full if !isempty(r.overloads) || !isempty(r.voltage_violations) || !r.converged)
     @test sort(collect(intersect(violating, Set(r.name for r in flagged if r.screened)))) == String[]
     @test count(r -> r.screened, flagged) > 0
@@ -643,20 +643,20 @@ function run_scenario_engine_extended_tests()
         @test r.screening_estimate !== nothing
         @test r.error === nothing
       else
-        @test r.result isa Sparlectra.ContingencyResult
+        @test r.result isa Sparlectra.Batch.ContingencyResult
         @test r.start_used !== :screen
       end
     end
     # the screening CSV appends exactly the two screening columns
-    header = run_csv(Sparlectra.writeContingencyResultsCSV(joinpath(mktempdir(), "flag.csv"), flagged)).header
+    header = run_csv(Sparlectra.Batch.writeContingencyResultsCSV(joinpath(mktempdir(), "flag.csv"), flagged)).header
     @test header[(end-1):end] == ["screened", "screening_estimate"]
     # :only never runs a full solve where an estimate exists; islanding
     # cases still carry real solves
-    only_res = Sparlectra.runContingencies!(net, cases; screening_mode = :only, screening_margin_pct = 10.0)
+    only_res = Sparlectra.Batch.runContingencies!(net, cases; screening_mode = :only, screening_margin_pct = 10.0)
     @test any(r -> r.screened, only_res)
     @test all(r -> r.screened || r.start_used !== :screen, only_res)
-    ds_full = Sparlectra.runContingencies!(net, cases; distributed_slack_enabled = true)
-    ds_flagged = Sparlectra.runContingencies!(net, cases; screening_mode = :flag, screening_margin_pct = 10.0, distributed_slack_enabled = true)
+    ds_full = Sparlectra.Batch.runContingencies!(net, cases; distributed_slack_enabled = true)
+    ds_flagged = Sparlectra.Batch.runContingencies!(net, cases; screening_mode = :flag, screening_margin_pct = 10.0, distributed_slack_enabled = true)
     ds_violating = Set(r.name for r in ds_full if !isempty(r.overloads) || !isempty(r.voltage_violations) || !r.converged)
     @test sort(collect(intersect(ds_violating, Set(r.name for r in ds_flagged if r.screened)))) == String[]
     @test count(r -> r.screened, ds_flagged) > 0
@@ -664,25 +664,25 @@ function run_scenario_engine_extended_tests()
     # base case's PV/PQ state; on the shipped grid the violation list is the
     # same as from the file's PV/PQ state (the cold run, named explicitly
     # since the default changed)
-    warm = Sparlectra.runContingencies!(net, cases; warm_active_set = true, warm_note = Ref(""))
-    cold = Sparlectra.runContingencies!(net, cases; warm_active_set = false)
+    warm = Sparlectra.Batch.runContingencies!(net, cases; warm_active_set = true, warm_note = Ref(""))
+    cold = Sparlectra.Batch.runContingencies!(net, cases; warm_active_set = false)
     viol_list(rs) = [(r.name, r.converged, sort([o.name for o in r.overloads]), sort(r.voltage_violations)) for r in rs]
     @test viol_list(warm) == viol_list(cold)
     # cold check (0.30.3): with a margin that covers every outage, each warm
     # result is solved cold as well and the less favourable one counts, so
     # no outage ends more favourable than in the cold run
-    checked = Sparlectra.runContingencies!(net, cases; warm_active_set = true, warm_cold_check = true, warm_cold_check_margin_pu = 1.0, warm_note = Ref(""))
-    @test all(!Sparlectra._contingency_less_favourable(c, k) for (c, k) in zip(cold, checked))
+    checked = Sparlectra.Batch.runContingencies!(net, cases; warm_active_set = true, warm_cold_check = true, warm_cold_check_margin_pu = 1.0, warm_note = Ref(""))
+    @test all(!Sparlectra.Batch._contingency_less_favourable(c, k) for (c, k) in zip(cold, checked))
     # the order of "less favourable": a failed result never wins, then more
     # violations, then the lower lowest voltage, then the higher loading
-    row(conv, nviol, vmin, load) = Sparlectra.ContingencyResult("x", :explicit, String[], 1.0, conv, 3, :warm, 1.05, vmin, load, 0.0, Sparlectra.OverloadRecord[], ["b$(i)" for i in 1:nviol], 1, 0.0, nothing)
+    row(conv, nviol, vmin, load) = Sparlectra.Batch.ContingencyResult("x", :explicit, String[], 1.0, conv, 3, :warm, 1.05, vmin, load, 0.0, Sparlectra.Batch.OverloadRecord[], ["b$(i)" for i in 1:nviol], 1, 0.0, nothing)
     # the switch (contingency.warm_cold_check, default off): with the same
     # margin a tight warm result is checked when on and never by default
-    check_on = Sparlectra.ScenarioEngine(net; warm_cold_check = true, warm_cold_check_margin_pu = 1.0, warm_note = Ref(""))
-    check_off = Sparlectra.ScenarioEngine(net; warm_cold_check_margin_pu = 1.0, warm_note = Ref(""))
-    @test Sparlectra._warm_needs_cold_check(check_on, row(true, 0, 0.95, 50.0))
-    @test !Sparlectra._warm_needs_cold_check(check_off, row(true, 0, 0.95, 50.0))
-    @test !Sparlectra._warm_needs_cold_check(check_off, row(true, 2, 0.85, 120.0))
+    check_on = Sparlectra.Batch.ScenarioEngine(net; warm_cold_check = true, warm_cold_check_margin_pu = 1.0, warm_note = Ref(""))
+    check_off = Sparlectra.Batch.ScenarioEngine(net; warm_cold_check_margin_pu = 1.0, warm_note = Ref(""))
+    @test Sparlectra.Batch._warm_needs_cold_check(check_on, row(true, 0, 0.95, 50.0))
+    @test !Sparlectra.Batch._warm_needs_cold_check(check_off, row(true, 0, 0.95, 50.0))
+    @test !Sparlectra.Batch._warm_needs_cold_check(check_off, row(true, 2, 0.85, 120.0))
     # iteration limits (contingency.max_iter, 0.31.0): maxIte caps every
     # outage solve, base_maxIte the base case; from start angles 0 the base
     # case needs more than one step
@@ -691,57 +691,35 @@ function run_scenario_engine_extended_tests()
     quietly(f) = Base.CoreLogging.with_logger(Base.CoreLogging.NullLogger()) do
         redirect_stdout(f, devnull)
     end
-    @test !quietly(() -> Sparlectra.ScenarioEngine(flat_angles; maxIte = 1, warm_note = Ref(""))).base_converged
-    split_limits = quietly(() -> Sparlectra.ScenarioEngine(flat_angles; maxIte = 1, base_maxIte = 30, warm_note = Ref("")))
+    @test !quietly(() -> Sparlectra.Batch.ScenarioEngine(flat_angles; maxIte = 1, warm_note = Ref(""))).base_converged
+    split_limits = quietly(() -> Sparlectra.Batch.ScenarioEngine(flat_angles; maxIte = 1, base_maxIte = 30, warm_note = Ref("")))
     @test split_limits.base_converged && (split_limits.maxIte, split_limits.base_maxIte) == (1, 30)
-    capped = quietly(() -> Sparlectra.runContingencies!(net, cases[1:10]; maxIte = 1, base_maxIte = 30, warm_note = Ref("")))
+    capped = quietly(() -> Sparlectra.Batch.runContingencies!(net, cases[1:10]; maxIte = 1, base_maxIte = 30, warm_note = Ref("")))
     @test all(r -> !r.converged && r.iterations <= 1, capped)
-    @test Sparlectra._contingency_less_favourable(row(true, 1, 0.97, 50.0), row(true, 0, 0.92, 90.0))
-    @test Sparlectra._contingency_less_favourable(row(true, 0, 0.94, 50.0), row(true, 0, 0.95, 90.0))
-    @test Sparlectra._contingency_less_favourable(row(true, 0, 0.95, 91.0), row(true, 0, 0.95, 90.0))
-    @test !Sparlectra._contingency_less_favourable(row(false, 0, NaN, NaN), row(true, 0, 0.95, 90.0))
+    @test Sparlectra.Batch._contingency_less_favourable(row(true, 1, 0.97, 50.0), row(true, 0, 0.92, 90.0))
+    @test Sparlectra.Batch._contingency_less_favourable(row(true, 0, 0.94, 50.0), row(true, 0, 0.95, 90.0))
+    @test Sparlectra.Batch._contingency_less_favourable(row(true, 0, 0.95, 91.0), row(true, 0, 0.95, 90.0))
+    @test !Sparlectra.Batch._contingency_less_favourable(row(false, 0, NaN, NaN), row(true, 0, 0.95, 90.0))
     # rounding noise of two solves of the same solution decides nothing
-    @test !Sparlectra._contingency_less_favourable(row(true, 0, 0.95 - 1e-9, 90.0 + 1e-6), row(true, 0, 0.95, 90.0))
-    @test Sparlectra._contingency_less_favourable(row(true, 0, 0.95, 90.0), row(false, 0, NaN, NaN))
+    @test !Sparlectra.Batch._contingency_less_favourable(row(true, 0, 0.95 - 1e-9, 90.0 + 1e-6), row(true, 0, 0.95, 90.0))
+    @test Sparlectra.Batch._contingency_less_favourable(row(true, 0, 0.95, 90.0), row(false, 0, NaN, NaN))
     # change-based loading flag (0.30.2): a branch the base case already
     # loads at 95 percent used to flag every outage (the network-wide
     # maximum stayed above 100 - margin); now only outages that change it
     # enough are flagged, still without a false negative
-    eng = Sparlectra.ScenarioEngine(net)
+    eng = Sparlectra.Batch.ScenarioEngine(net)
     top_k = argmax(k -> isnan(eng.base_loadings[k]) ? -Inf : eng.base_loadings[k], eachindex(net.branchVec))
     top = net.branchVec[top_k]
     top_loading = eng.base_loadings[top_k]
     top.sn_MVA = top.sn_MVA * top_loading / 95.0
-    hot_full = Sparlectra.runContingencies!(net, cases)
-    hot_flagged = Sparlectra.runContingencies!(net, cases; screening_mode = :flag, screening_margin_pct = 10.0)
+    hot_full = Sparlectra.Batch.runContingencies!(net, cases)
+    hot_flagged = Sparlectra.Batch.runContingencies!(net, cases; screening_mode = :flag, screening_margin_pct = 10.0)
     hot_violating = Set(r.name for r in hot_full if !isempty(r.overloads) || !isempty(r.voltage_violations) || !r.converged)
     @test sort(collect(intersect(hot_violating, Set(r.name for r in hot_flagged if r.screened)))) == String[]
     @test count(r -> r.screened, hot_flagged) > 0
     println("      scenario engine sp_case60: RAN (", length(cases), " cases, ", count(r -> r.screened, flagged), " screened, 0 false negatives, ds ", count(r -> r.screened, ds_flagged), " screened, one branch at 95 percent ", count(r -> r.screened, hot_flagged), " screened)")
   end)() end
 
-  @testset "scenario engine sp_case300 screening acceptance" begin (function ()
-    # the operated-grid acceptance case per the test-network rule
-    # (the test-network rule): case300 judges screening QUALITY, no false negatives at
-    # margin 10 with the 0.005 pu trust gate (its outage 57-63 forced the
-    # gate: buses 63/64/526 collapse to 0.84 pu behind a 0.0104 pu one-step
-    # residual); runs on the shipped data/mpower/sp_case300.m (synthetic
-    # 300-bus operated grid, 411 branches, 69 generators)
-    case_path = abspath(joinpath(dirname(@__DIR__), "data", "mpower", "sp_case300.m"))
-    @test isfile(case_path)
-    begin
-      net = Sparlectra.createNetFromMatPowerFile(filename = case_path, flatstart = false, enable_pq_gen_controllers = true, bus_shunt_model = :admittance, matpower_shift_sign = 1.0, matpower_shift_unit = :deg, matpower_ratio = :normal, tap_changer_model = :ideal)
-      cases = vcat(Sparlectra.generateN1Branches(net), Sparlectra.generateN1Generators(net))
-      full = Sparlectra.runContingencies!(net, cases)
-      flagged = Sparlectra.runContingencies!(net, cases; screening_mode = :flag, screening_margin_pct = 10.0)
-      violating = Set(r.name for r in full if !isempty(r.overloads) || !isempty(r.voltage_violations) || !r.converged)
-      false_negatives = intersect(violating, Set(r.name for r in flagged if r.screened))
-      @test sort(collect(false_negatives)) == String[]
-      screened = count(r -> r.screened, flagged)
-      fp = count(r -> !r.screened && !(r.name in violating), flagged)
-      println("      scenario engine sp_case300: RAN (", length(cases), " cases, ", screened, " screened, ", fp, " false positives, 0 false negatives)")
-    end
-  end)() end
 
   return nothing
 end
@@ -772,11 +750,11 @@ function run_injection_batch_tests()
     serial = runInjectionBatch(net, sc; parallel_enabled = false)
     @test serial.backend === :cpu && all(serial.converged)
     @test all(>=(0), serial.qlimit_violations)
-    cfg = Sparlectra._injection_batch_config(net, nothing)
+    cfg = Sparlectra.Batch._injection_batch_config(net, nothing)
     @test cfg.qlimits.ignore_q_limits && !cfg.rescue
     for s in axes(sc.load_scale, 2)
       w = deepcopy(net)
-      Sparlectra._apply_load_scale!(w, sc.load_scale[:, s])
+      Sparlectra.Batch._apply_load_scale!(w, sc.load_scale[:, s])
       runpf!(w; config = cfg)
       @test [nd._vm_pu for nd in w.nodeVec] == serial.vm[:, s]
       @test [nd._va_deg for nd in w.nodeVec] == serial.va_deg[:, s]
@@ -789,11 +767,11 @@ function run_injection_batch_tests()
     # warm start: every scenario equals runpf! on a copy that starts from
     # the solved base case with the warm configuration
     warm = runInjectionBatch(net, sc; start = :base, parallel_enabled = false)
-    tmpl, wcfg, _, _ = Sparlectra._injection_warm_template(net, cfg)
+    tmpl, wcfg, _, _ = Sparlectra.Batch._injection_warm_template(net, cfg)
     @test warm.stats[:start] === :base && all(warm.converged) && !wcfg.start_mode.flatstart
     for s in (1, 2)
       w = deepcopy(tmpl)
-      Sparlectra._apply_load_scale!(w, sc.load_scale[:, s])
+      Sparlectra.Batch._apply_load_scale!(w, sc.load_scale[:, s])
       runpf!(w; config = wcfg)
       @test [nd._vm_pu for nd in w.nodeVec] == warm.vm[:, s] && [nd._va_deg for nd in w.nodeVec] == warm.va_deg[:, s]
     end
@@ -803,7 +781,7 @@ function run_injection_batch_tests()
     # the study) solves the base case on the CPU as well: the same start
     # bits, and no GPU fallback warning of the single-run path
     gcfg = Sparlectra._copy_powerflow_with(cfg; compute_backend = Sparlectra.ComputeBackendConfig(mode = :gpu))
-    gtmpl = run_with_expected_warnings(() -> Sparlectra._injection_warm_template(net, gcfg)[1], String[])
+    gtmpl = run_with_expected_warnings(() -> Sparlectra.Batch._injection_warm_template(net, gcfg)[1], String[])
     @test Sparlectra._snapshot_start_voltages(gtmpl) == Sparlectra._snapshot_start_voltages(tmpl)
 
     # power mode: the workers solve the base case before the scenarios
@@ -828,19 +806,19 @@ function run_injection_batch_tests()
     # buses at least 3e6), threads (or serial with one thread) otherwise;
     # parallel off is serial
     thr = Threads.nthreads() > 1 ? :threads : :serial
-    warm4 = length(Sparlectra._BATCH_POOL) >= 4
-    @test Sparlectra._resolve_batch_executor(:auto, 400, 9241; max_processes = 4) == (:processes, 4)
-    @test first(Sparlectra._resolve_batch_executor(:auto, 8, 9241; max_processes = 4)) === (warm4 ? :processes : thr)
-    @test first(Sparlectra._resolve_batch_executor(:auto, 4000, 999; max_processes = 4)) === thr
-    @test first(Sparlectra._resolve_batch_executor(:auto, 8, 14)) === thr
-    @test Sparlectra._resolve_batch_executor(:processes, 8, 14; parallel_enabled = false) == (:serial, 1)
-    @test Sparlectra._resolve_batch_executor(:processes, 3, 14; max_processes = 8, parallel_min_work_items = 1) == (:processes, 3)
+    warm4 = length(Sparlectra.Batch._BATCH_POOL) >= 4
+    @test Sparlectra.Batch._resolve_batch_executor(:auto, 400, 9241; max_processes = 4) == (:processes, 4)
+    @test first(Sparlectra.Batch._resolve_batch_executor(:auto, 8, 9241; max_processes = 4)) === (warm4 ? :processes : thr)
+    @test first(Sparlectra.Batch._resolve_batch_executor(:auto, 4000, 999; max_processes = 4)) === thr
+    @test first(Sparlectra.Batch._resolve_batch_executor(:auto, 8, 14)) === thr
+    @test Sparlectra.Batch._resolve_batch_executor(:processes, 8, 14; parallel_enabled = false) == (:serial, 1)
+    @test Sparlectra.Batch._resolve_batch_executor(:processes, 3, 14; max_processes = 8, parallel_min_work_items = 1) == (:processes, 3)
     # a net too large for two workers in the free memory: auto falls back
     # to threads (serial with one thread), an explicit processes request
     # runs serially
-    @test Sparlectra._process_memory_cap(10^9) == 1
-    @test first(Sparlectra._resolve_batch_executor(:auto, 8, 10^9)) === (Threads.nthreads() > 1 ? :threads : :serial)
-    @test Sparlectra._resolve_batch_executor(:processes, 8, 10^9) == (:serial, 1)
+    @test Sparlectra.Batch._process_memory_cap(10^9) == 1
+    @test first(Sparlectra.Batch._resolve_batch_executor(:auto, 8, 10^9)) === (Threads.nthreads() > 1 ? :threads : :serial)
+    @test Sparlectra.Batch._resolve_batch_executor(:processes, 8, 10^9) == (:serial, 1)
 
     # the process batch (worker processes of the batch pool) against the
     # serial batch, twice on the same pool, and the N-1 batch of the engine
@@ -895,7 +873,7 @@ function run_injection_batch_tests()
       end
       pids = batch_process_ids()
       Core.eval(Main, probe)
-      Sparlectra._dcall(:remotecall_eval, Main, pids, probe)
+      Sparlectra.Batch._dcall(:remotecall_eval, Main, pids, probe)
       psetup = Base.invokelatest(getglobal, Main, :_sp_abort_probe_setup)
       pitem = Base.invokelatest(getglobal, Main, :_sp_abort_probe_item)
       token = Threads.Atomic{Bool}(false)
@@ -903,7 +881,7 @@ function run_injection_batch_tests()
       t0 = time()
       aborted = try
         run = @async try
-          Sparlectra._process_parallel_map(psetup, Sparlectra._serialize_payload(0), pitem, identity, 2, pids)
+          Sparlectra.Batch._process_parallel_map(psetup, Sparlectra.Batch._serialize_payload(0), pitem, identity, 2, pids)
         catch err
           err
         end
@@ -921,7 +899,7 @@ function run_injection_batch_tests()
       # a worker that has left (here removed outside the pool, a killed
       # worker is the same for Distributed) leaves batch_process_ids
       gone = pids[1]
-      Sparlectra._dcall(:rmprocs, gone; waitfor = 30.0)
+      Sparlectra.Batch._dcall(:rmprocs, gone; waitfor = 30.0)
       t_exit = time()
       while gone in batch_process_ids() && time() - t_exit < 30.0
         sleep(0.1)

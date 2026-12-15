@@ -173,7 +173,7 @@ function _configured_controller_exists(net::Net, typ::String, entry::Dict{String
     # own, not a repeat; the defaults are those of the add call below
     ratio = haskey(entry, "control_ratio") ? _controller_cfg_bool(entry["control_ratio"], "control_ratio") : true
     phase = haskey(entry, "control_phase") ? _controller_cfg_bool(entry["control_phase"], "control_phase") : false
-    return any(c -> c.trafo == string(entry["trafo"]) && ((ratio && c.control_ratio) || (phase && c.control_phase)), _tap_controllers(net))
+    return any(c -> c.trafo == string(entry["trafo"]) && ((ratio && c.control_ratio) || (phase && c.control_phase)), tap_controllers(net))
   end
   return false
 end
@@ -190,8 +190,8 @@ function _apply_configured_tap_range!(net::Net, entry::Dict{String,Any}, label::
   try
     lo = haskey(entry, "tap_min") ? _controller_cfg_float(entry["tap_min"], "tap_min") : nothing
     hi = haskey(entry, "tap_max") ? _controller_cfg_float(entry["tap_max"], "tap_max") : nothing
-    for c in _tap_controllers(net)
-      c.trafo == trafo && _set_tap_control_range!(c, _find_trafo_branch(net, trafo), something(lo, c.tap_min, Some(nothing)), something(hi, c.tap_max, Some(nothing)))
+    for c in tap_controllers(net)
+      c.trafo == trafo && _set_tap_control_range!(c, find_trafo_branch(net, trafo), something(lo, c.tap_min, Some(nothing)), something(hi, c.tap_max, Some(nothing)))
     end
   catch err
     # ArgumentError from the range check or the number conversion

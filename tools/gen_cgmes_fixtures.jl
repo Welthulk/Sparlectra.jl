@@ -117,7 +117,7 @@ end
 const _GENERATED_BRANCH_NAME = r"^B_[A-Za-z0-9]+_\d+_\d+_\d+$"
 
 function _unique_fixture_names!(net::Net)
-  busname = Sparlectra._bus_name_by_idx(net)
+  busname = Sparlectra.bus_name_by_idx(net)
   parallel = Dict{Tuple{String,String},Int}()
   pair_count = Dict{Tuple{String,String},Int}()
   for br in net.branchVec
@@ -212,9 +212,11 @@ function build_cgmes_fixture(case::AbstractString, loader)
   pinned = _units_at_qlimit!(net)
   outdir = joinpath(_FIXTURE_ROOT, case)
   mkpath(outdir)
-  # start from an empty folder so a renamed or dropped profile never lingers
+  # start from an empty folder so a renamed or dropped profile never lingers;
+  # the diagram layout <case>_DL.xml stays: it is drawing data generated
+  # once, its objects keep their mRIDs as long as the EQ does
   for f in readdir(outdir; join = true)
-    rm(f)
+    basename(f) == string(case, "_DL.xml") || rm(f)
   end
   notices = String[]
   files = writeCGMESFiles(net; path = outdir, created = CGMES_FIXTURE_STAMP, notices = notices)
@@ -463,8 +465,9 @@ end
 function build_igm_fixture(case::AbstractString)
   outdir = joinpath(_FIXTURE_ROOT, case)
   mkpath(outdir)
+  # the diagram layout <case>_DL.xml stays (see build_cgmes_fixture)
   for f in readdir(outdir; join = true)
-    rm(f)
+    basename(f) == string(case, "_DL.xml") || rm(f)
   end
   files = [
     "$(case)_Nord_EQ.xml" => _igm_eq("Nord"), "$(case)_Nord_TP.xml" => _igm_tp("Nord"), "$(case)_Nord_SSH.xml" => _igm_ssh("Nord"),

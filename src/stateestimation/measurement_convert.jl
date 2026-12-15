@@ -170,7 +170,7 @@ end
 # the SE service leaves a v1 row at an isolated bus out of the estimate;
 # the row stays in the file. Empty when the index has no such key.
 function _measurement_table_dead_node_key(net::Net, index::MeasurementKeyIndex, b::Int)::String
-  name = get(_bus_name_by_idx(net), b, "")
+  name = get(bus_name_by_idx(net), b, "")
   for cand in (index.canonical ? _bus_mrid(net, b) : "", name)
     isempty(cand) && continue
     k = _index_key(index, cand)
@@ -273,13 +273,6 @@ function convertMeasurementsV1(v1_file::AbstractString, net::Net; out::AbstractS
   return (file = String(out), rows = length(conv.rows), problems = conv.problems, ids = conv.ids, report = String(take!(io)))
 end
 
-# The key index a measurement table of an imported case is read with: mRIDs
-# when the import kept a CGMES model (provenance "cgmes_result"), element
-# names otherwise. The SE service decides the same way.
-function _measurement_key_index(imported)::MeasurementKeyIndex
-  cg = get(imported.provenance, "cgmes_result", nothing)
-  return cg === nothing ? nameMeasurementKeys(imported.net) : cgmesMeasurementKeys(cg)
-end
 
 # A measurement file into `net.measurements`: a measurement table through
 # readMeasurementTable! with `index` (no zero-injection rows added). Used

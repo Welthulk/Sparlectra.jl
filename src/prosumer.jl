@@ -335,8 +335,8 @@ end
 
 What is wrong with one MATPOWER `gencost` row, or `nothing` for a valid one:
 `MODEL` is 1 (piecewise linear) or 2 (polynomial), `NCOST` is a non-negative
-integer (at least 2 points for model 1), the row holds the `2*NCOST` (model
-1) or `NCOST` (model 2) values after the four leading columns, and values
+integer (at least 2 points for model 1), the row holds the `2*NCOST`
+(model 1) or `NCOST` (model 2) values after the four leading columns, and values
 beyond them are zero padding.
 """
 function gencost_row_problem(row::Vector{Float64})::Union{Nothing,String}

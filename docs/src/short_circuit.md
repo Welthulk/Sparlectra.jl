@@ -1,5 +1,7 @@
 # Short-Circuit Analysis
 
+Symbols and units follow the [Notation](notation.md) page.
+
 Sparlectra computes balanced three-phase short-circuit currents (`Ik''`
 maximum and minimum, peak current `i_p`) via [`runShortCircuit!`](@ref)
 and the Web UI's **Short circuit** button. Unbalanced faults (single
@@ -40,8 +42,9 @@ i_p = \kappa \,\sqrt{2}\; I_k'',
 so the R/X ratio at the fault matters, not only the impedance magnitude
 (the generic factor; Sparlectra reports the method-b form of the result
 section). Sparlectra computes $I_k''$, $i_p$ and $\kappa$ (method b);
-breaking and thermal equivalent currents are not computed. None of the
-three depends on the system frequency.
+breaking and thermal equivalent currents are not computed. The
+calculation takes no system frequency as an input of its own; the
+frequency is contained in the reactances of the equipment data it uses.
 
 **Where the fault current comes from.** A synchronous machine feeds the
 fault through its subtransient reactance (`x''_d`), a network feeder
@@ -171,7 +174,8 @@ $\kappa = \min\bigl(1.15\,(1.02 + 0.98\, e^{-3R/X}),\ \kappa_{\max}\bigr)$
 with $\kappa_{\max} = 1.8$ up to and including 1 kV and $2.0$ above). Five
 source types feed the fault:
 
-- synchronous machines: `x''_d` on machine base, converted to network
+- synchronous machines, except those on a wind or solar unit: `x''_d` on
+  machine base, converted to network
   base, with the §6.6.3 fictitious resistance;
 - network feeders (`ExternalNetworkInjection`): equivalent impedance from
   the declared initial short-circuit current and R/X ratio, reproduced
@@ -181,12 +185,14 @@ source types feed the fault:
   `Z_M = (1/(I_LR/I_rM)) · U_rM²/S_rM` per §6.7, with `S_rM` from the rated
   apparent power or from mechanical power, efficiency and power factor;
   motors enter only the maximum case;
-- converter-connected units (CGMES 3.0 `PowerElectronicsConnection`: wind,
-  solar and battery parks, mapped with `cgmes_import.map_power_electronics`):
-  current sources (IEC 60909-0:2016 clause 6.9), maximum case only;
-- synchronous machines on a wind or solar unit (CGMES `SynchronousMachine`
-  on a `WindGeneratingUnit` or `SolarGeneratingUnit`, IIDM generator with
-  `energySource` `WIND` or `SOLAR`): the same current sources, see below.
+- converter-connected units: current sources (IEC 60909-0:2016 clause
+  6.9), maximum case only. Wind and solar generation belongs here in both
+  of its forms:
+  - CGMES 3.0 `PowerElectronicsConnection` (wind, solar and battery parks,
+    mapped with `cgmes_import.map_power_electronics`);
+  - synchronous machines on a wind or solar unit (CGMES `SynchronousMachine`
+    on a `WindGeneratingUnit` or `SolarGeneratingUnit`, IIDM generator with
+    `energySource` `WIND` or `SOLAR`), see below.
 
 A branch built from a CGMES `EquivalentBranch` enters with its series
 impedance as delivered, also with a negative `r`: a network equivalent is no

@@ -182,8 +182,8 @@ their voltage, `Gruenau_110` carries 100 MW load. The south island takes
 priorities are cleared; the outage of the north infeed hands its island to
 `Brunntal_110`. Power flow only, no measurements, no sidecar. Written by
 `exportSCF(build_case(); case_name = "two_islands_prio")` with the builder of
-`examples/others/exp_island_reference_priority.jl`, the example that walks
-through it.
+`examples/others/exp_island_reference_priority.jl` of SparlectraWorkshops.jl,
+the example that walks through it.
 
 ## sp_case14_qu
 
@@ -215,7 +215,8 @@ fixture; they are operating examples, not regression fixtures.
   `active_set`, `classic_simultaneous`, `classic_one_at_a_time`). The
   strategy decides which PV buses end as PQ*, so the three runs reach
   different solutions of the same data.
-- `feeder3_hardpv_A`: the three-bus 110 kV feeder of the workshop tour
+- `feeder3_hardpv_A`: the three-bus 110 kV feeder of the workshop tour of
+  SparlectraWorkshops.jl
   (chapter 5, `build_qu(80.0, 25.0)`), machine at B2 as a PV bus with a
   +-10 MVAr band that it cannot hold: B2 ends as PQ* at the upper limit
   (0.994 pu), B3 at 0.963 pu.

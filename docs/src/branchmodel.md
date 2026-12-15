@@ -3,85 +3,127 @@
 Branches, transformers and phase-shifting transformers (PSTs) share one
 four-terminal equivalent circuit. Typed tap-changer models feed it, an
 outer-loop control regulates taps, and the models map onto the ENTSO-E
-CGMES data model.
+CGMES data model. Symbols follow the [Notation](notation.md) page.
 
 ## 1. Common branch model
 
-Each branch uses the same four-terminal model with a complex transformation
-ratio $N$ on the from side: $N = 1$ for power lines, a complex value for
-transformers. The branch admittance matrix $Y_{br}$ is:
+Each branch uses the same four-terminal model: an ideal transformer with
+the complex ratio $\tau$ at the from terminal, followed by the series
+admittance $y_s$, with a shunt arm at each terminal. Three quantities
+describe the ratio:
+
+```math
+N = \frac{n_1}{n_2} = \frac{U_{r,1}}{U_{r,2}}, \qquad
+\tau = \lvert \tau \rvert \, e^{j\varphi}, \qquad
+\lvert \tau \rvert = \frac{N}{U_{b,1} / U_{b,2}} \, k_{tap}
+```
+
+- $N$ is the nominal ratio of the windings, real, from the rated winding
+  voltages $U_{r,1}$, $U_{r,2}$ of the from and to winding. It does not
+  enter the stamp directly, only through $\lvert \tau \rvert$.
+- $\tau$ is the complex ratio in per unit. Its magnitude $\lvert \tau \rvert$
+  is the off-nominal ratio on the bus base voltages $U_{b,1}$, $U_{b,2}$
+  times the correction $k_{tap}$ of a ratio tap changer at its step (1 at
+  the neutral step), stored as `Branch.tap_ratio` (MATPOWER `TAP`). Its
+  angle $\varphi$ is the phase shift, stored as `Branch.phase_shift_deg`
+  (MATPOWER `SHIFT`). `calcBranchRatio` returns
+  $\tau$; a line has $\tau = 1$.
+- $y_s = 1/(r + jx)$ is the series admittance from the series resistance
+  $r$ and reactance $x$ in per unit on the to-side base.
+
+The CGMES importer sets $\lvert \tau \rvert = (U_{r,f}/U_{r,t}) /
+(U_{n,f}/U_{n,t})$ with the rated voltages of the transformer ends and the
+nominal voltages of their buses; the correction of a tap changer on the
+from end multiplies it, the correction of an end-2 tap changer on a
+transformer tapped on both ends divides it.
+
+The branch admittance matrix $Y_{br}$ is:
 
 ```math
 Y_{br} = \begin{bmatrix}
-    \frac{1}{\tau^2} \left( y_{ser} + y_{0,from} \right) &
-    -y_{ser} \frac{1}{\tau e^{-j\phi}} \\
-    -y_{ser} \frac{1}{\tau e^{j\phi}} &
-    y_{ser} + y_{0,to}
+    Y_{ff} & Y_{ft} \\
+    Y_{tf} & Y_{tt}
+\end{bmatrix}
+= \begin{bmatrix}
+    \frac{y_s + y_{0,f}}{\lvert \tau \rvert^2} &
+    -\frac{y_s}{\overline{\tau}} \\
+    -\frac{y_s}{\tau} &
+    y_s + y_{0,t}
 \end{bmatrix}
 ```
 
-with `y_ser` the series admittance from the resistance `R` and the
-reactance `X`, and $y_{0,from}$, $y_{0,to}$ the shunt arms at the two
-terminals (conductance `G`, susceptance `B`):
+with $y_{0,f}$, $y_{0,t}$ the shunt arms at the from and to terminal
+(conductance $g$, susceptance $b$):
 
 ```math
-N = \tau e^{j\phi}
-```
-
-```math
-y_{ser} = \frac{1}{R + jX}
-```
-
-```math
-y_{0,from} = G_{from} + jB_{from}, \qquad y_{0,to} = G_{to} + jB_{to}, \qquad
-y_{shunt} = y_{0,from} + y_{0,to} = G + jB
+y_{0,f} = g_f + jb_f, \qquad y_{0,t} = g_t + jb_t, \qquad
+y_{sh} = y_{0,f} + y_{0,t} = g + jb
 ```
 
 The branch stores the two arms (`g_from_pu`, `b_from_pu`, `g_to_pu`,
 `b_to_pu`) and the totals `g_pu`, `b_pu` as their sums. MATPOWER and the
-symmetric pi are the case $y_{0,from} = y_{0,to} = (G + jB)/2$, which every
+symmetric pi are the case $y_{0,f} = y_{0,t} = (g + jb)/2$, which every
 builder produces when given totals only; the from arm sits behind the
 ideal transformer, so a transformer whose magnetizing admittance belongs to
 one side keeps it there (see
 [Where the magnetizing admittance sits](@ref magnetizing_placement)).
 
-The magnitude $\tau$ is the off-nominal tap ratio, the angle $\phi$ the
-phase shift. A pure ratio tap changer moves $\tau$, a pure phase shifter
-$\phi$, a combined regulator (German *Schrägregler*) both.
+A pure ratio tap changer moves $\lvert \tau \rvert$, a pure phase shifter
+$\varphi$, a combined regulator (German *Schrägregler*) both.
 
 ### Circuit diagram
 
 ```
-                    y_ser
+                    y_s
       x--┓┏---------###----------x
          ||   |             |
-         ||   # y_0,from    # y_0,to
+         ||   # y_0,f       # y_0,t
          ||   |             |
       x--┛┗----------------------x
-         N = tau * exp(j * phi)
+     from  tau = |tau| * exp(j * phi)       to
 ```
+
+### Which side carries the tap
+
+The ideal transformer, and with it every tap changer of the branch, sits
+at the **from** terminal, ahead of the series impedance; $r$, $x$ and the
+to arm are on the to-side base. Which winding that is (high or low
+voltage side) depends on how the branch is built, not on the voltage
+level:
+
+- MATPOWER: the from bus of the branch row, by the format's definition.
+- CGMES: the end that carries the tap changers becomes the from side; a
+  two-winding transformer with tap changers only on end 2 is built from
+  end 2 to end 1. With tap changers on both ends end 1 stays the from side,
+  the end-2 correction enters the same ratio and the import writes a
+  notice. A three-winding leg with a tap changer runs from its bus to the
+  star point.
+- Typed models (`addPIModelTrafo!`, SCF `tap_changer_models`): the
+  resolver writes the ratio of the model winding onto the branch, which
+  applies it at the from terminal; `fromBus` of the builder decides the
+  side.
 
 ### Sign and conjugation convention
 
-With series admittance $y$, the shunt arms $y_{0,from}$ and $y_{0,to}$, and
-from-side tap $t = \tau e^{j\phi}$, the stamped entries (`calcAdmittance`)
-are:
+The stamped entries (`calcAdmittance`) are the matrix above:
 
 ```math
 \begin{aligned}
-Y_{ff} &= \frac{y + y_{0,from}}{\lvert t \rvert^2} \\
-Y_{ft} &= -\frac{y}{\overline{t}} \\
-Y_{tf} &= -\frac{y}{t} \\
-Y_{tt} &= y + y_{0,to}
+Y_{ff} &= \frac{y_s + y_{0,f}}{\lvert \tau \rvert^2} \\
+Y_{ft} &= -\frac{y_s}{\overline{\tau}} \\
+Y_{tf} &= -\frac{y_s}{\tau} \\
+Y_{tt} &= y_s + y_{0,t}
 \end{aligned}
 ```
 
-With the symmetric split both arms are $0.5\,y_{sh}$ and the entries are
-the classic MATPOWER stamp.
+With the symmetric split both arms are $y_{sh}/2$ and the entries are the
+classic MATPOWER stamp. At no load and without shunt arms the to voltage
+is $V_t = V_f / \tau$: a larger $\lvert \tau \rvert$ lowers the to-side
+voltage, a positive $\varphi$ lets it lag.
 
-The tap is applied on the from side. Reversing a PST with $\tau = 1$ is
-electrically a sign flip of $\phi$; with an off-nominal ratio, reversing the
-orientation also moves the ratio tap and is not a pure sign change.
+Reversing a PST with $\lvert \tau \rvert = 1$ is electrically a sign flip
+of $\varphi$; with an off-nominal ratio, reversing the orientation also
+moves the ratio tap and is not a pure sign change.
 
 ## 2. Y-bus assembly
 
@@ -92,21 +134,21 @@ of what every branch at the bus stamps on its terminal, plus the explicit
 bus shunt:
 
 ```math
-Y_{ii} = \sum_{k \in \mathcal{N}(i)} \left( y_{ik} + y_{0,i}^{(ik)} \right) + y_i^{sh}
+Y_{ii} = \sum_{k \in \mathcal{N}(i)} \left( y_{s,ik} + y_{0,i}^{(ik)} \right) + y_i^{sh}
 ```
 
-with $y_{ik}$ the series admittance of branch $i-k$, $y_{0,i}^{(ik)}$ its
-shunt arm at the terminal $i$ ($y_{ik}^{sh}/2$ for the symmetric split) and
+with $y_{s,ik}$ the series admittance of branch $i-k$, $y_{0,i}^{(ik)}$ its
+shunt arm at the terminal $i$ ($y_{sh,ik}/2$ for the symmetric split) and
 $y_i^{sh}$ the explicit shunt admittance at bus $i$. The line is the case
-$t = 1$ of the stamp in section 1; a transformer divides the stamp of its
-from terminal by $\lvert t \rvert^2$ ($Y_{ff}$ above). The off-diagonal
+$\tau = 1$ of the stamp in section 1; a transformer divides the stamp of its
+from terminal by $\lvert \tau \rvert^2$ ($Y_{ff}$ above). The off-diagonal
 entry of a line is
 
 ```math
-Y_{ik} = -y_{ik}
+Y_{ik} = -y_{s,ik}
 ```
 
-(a transformer: $-y_{ik}/\overline{t}$ and $-y_{ik}/t$, see $Y_{ft}$ and
+(a transformer: $-y_{s,ik}/\overline{\tau}$ and $-y_{s,ik}/\tau$, see $Y_{ft}$ and
 $Y_{tf}$). For a network of lines the diagonal is therefore the negative
 off-diagonal row sum plus the shunt arms and the bus shunt:
 
@@ -181,37 +223,37 @@ single terminals. The terminal state is one of `:closed`, `:open_from`,
 
 ### The pi reduction
 
-Take the pi model with series admittance $Y_s = 1/(r + jx)$ and the shunt
-arms $Y_{0,from}$ at the closed and $Y_{0,to}$ at the open terminal (both
+Take the pi model with series admittance $y_s = 1/(r + jx)$ and the shunt
+arms $y_{0,f}$ at the closed and $y_{0,t}$ at the open terminal (both
 $(g + jb)/2$ for the symmetric split), terminal `to` open, `from` closed,
 no load at the open end. Seen from the closed bus the branch collapses
 exactly to the input admittance
 
 ```math
-Y_{in} = Y_{0,from} + \frac{Y_s Y_{0,to}}{Y_s + Y_{0,to}}
+y_{in} = y_{0,f} + \frac{y_s y_{0,t}}{y_s + y_{0,t}}
 ```
 
-Because $|Y_s| \gg |Y_{0,to}|$ for any realistic line, $Y_{in} \approx
-Y_{0,from} + Y_{0,to} = g + jb$: the one-sided open line draws its **full**
+Because $\lvert y_s \rvert \gg \lvert y_{0,t} \rvert$ for any realistic line, $y_{in} \approx
+y_{0,f} + y_{0,t} = g + jb$: the one-sided open line draws its **full**
 charging, not half of it, and a transformer whose magnetizing arm sits on
 the closed side draws exactly that arm.
 
 The implementation uses the equivalent Schur-complement form on the two-port
 from `calcAdmittance`, which already carries the complex ratio: with the `to`
-end open $Y_{in} = Y_{11} - Y_{12} Y_{21} / Y_{22}$, with the `from` end open
-$Y_{in} = Y_{22} - Y_{21} Y_{12} / Y_{11}$. Lines and transformers
+end open $y_{in} = Y_{ff} - Y_{ft} Y_{tf} / Y_{tt}$, with the `from` end open
+$y_{in} = Y_{tt} - Y_{tf} Y_{ft} / Y_{ff}$. Lines and transformers
 (off-nominal ratio, phase shift) are covered uniformly.
 
 ### Open-end voltage and power
 
 The voltage at the open terminal follows from the divider (zero current at
-the open end): with `to` open $U_{open} = -Y_{21}/Y_{22} \cdot U_{from}$. It
-reproduces the Ferranti rise ($|U_{open}| > |U_{from}|$ for $b > 0$) and is
+the open end): with `to` open $V_{open} = -Y_{tf}/Y_{tt} \cdot V_f$. It
+reproduces the Ferranti rise ($|V_{open}| > |V_f|$ for $b > 0$) and is
 reported as a branch result (`open_end_vm_pu` / `open_end_va_deg`) without
 adding a node to the solved system; the open bus itself is isolated unless
 other branches feed it.
 
-The closed terminal carries $S = |U|^2 \cdot \overline{Y_{in}}$: the
+The closed terminal carries $S = |V|^2 \cdot \overline{y_{in}}$: the
 imaginary part is the charging reactive power, the real part the power
 absorbed by $g$ plus the ohmic loss of the charging current in $r$, small
 but not zero. The open terminal carries $S = 0$, and the branch loss equals
@@ -267,9 +309,12 @@ All tap-changer models share the supertype `AbstractTapChangerModel`.
 definition (`step`, `lowStep`, `highStep`, `neutralStep`,
 `voltageIncrement_kV` / `tapStepPercent`, `tapSign`) plus nameplate metadata
 (`neutralU`, `neutralU_ratio`). Its `convention` field makes the ratio
-convention explicit; `:neutral_relative` applies the correction
-`corr = 1 + (step - neutralStep)·tapStepPercent/100` as a divisor on the
-winding ratio. Side information lives on `PowerTransformer.tapSideNumber`.
+convention explicit; `:neutral_relative` uses the correction
+`corr = 1 + (step - neutralStep)·tapStepPercent/100`. The resolver that
+drives the branch (`resolve_winding_taps`) multiplies the winding ratio by
+`corr`, so $k_{tap} = corr$ in section 1 and a step up raises
+$\lvert \tau \rvert$. Side information lives on
+`PowerTransformer.tapSideNumber`.
 
 **Phase tap changer**: `PhaseTapChangerModel` classifies the PST technology
 via a `kind` field:
@@ -492,7 +537,7 @@ it (next section). The SCF reader warns once per such transformer.
 ### One branch or an explicit chain
 
 A transformer with its tap changers is one branch with the complex ratio
-$t(s)$. An explicit chain (ideal transformer, PI section of the ratio
+$\tau(s)$ at step $s$. An explicit chain (ideal transformer, PI section of the ratio
 part, auxiliary bus, PI section of the phase part) has the same terminal
 admittance and gives the same power flow for the cases below.
 
@@ -534,7 +579,7 @@ the AUX-bus branch, and addressing a single 3WT winding from the outer-loop
 ## 5. Transformer control (outer loop)
 
 Transformers are regulated within the branch PI model using the complex tap
-`t = τ·e^{jφ}` and without auxiliary nodes: `τ` for voltage control, `φ`
+$\tau = \lvert \tau \rvert e^{j\varphi}$ and without auxiliary nodes: $\lvert \tau \rvert$ for voltage control, $\varphi$
 for active-power-flow (PST) control, both together for combined regulation.
 Loop mechanics, deadbands, limits and the hook interface:
 [Control Framework](control_framework.md). Branch-model specific are the
@@ -585,7 +630,7 @@ not hard-coded:
 4. If `P_ab < target`, move `phi` in that direction; otherwise the
    opposite way.
 
-See `examples/others/exp_pst_reactance_coupling.jl`.
+See [`examples/others/exp_pst_reactance_coupling.jl`](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/examples/others/exp_pst_reactance_coupling.jl).
 
 ### Controllers
 
@@ -661,7 +706,7 @@ corresponds to the CGMES "General Case".
 - IEC 61970-301 (CIM base) and the CGMES profiles: the classes in the
   mapping table above.
 - MATPOWER case format documentation: the `TAP` / `SHIFT` branch columns.
-- Sparlectra examples (`examples/others/`): `tap_control_demo_grid.jl`,
+- Examples of SparlectraWorkshops.jl ([`examples/others/`](https://github.com/Welthulk/SparlectraWorkshops.jl/tree/main/examples/others)): `tap_control_demo_grid.jl`,
   `tap_control_schraeg_two_controllers.jl`,
   `exp_pst_reactance_coupling.jl`; see the
   [examples overview](examples_overview.md).

@@ -1,15 +1,17 @@
 # [FACTS Devices](@id facts_devices)
 
+Symbols and units follow the [Notation](notation.md) page.
+
 FACTS devices (Flexible AC Transmission Systems) control bus voltage,
 branch flow and the sharing of power between parallel paths. In a
 steady-state power flow each device is a controllable network parameter
 (a reactive injection, a shunt susceptance, a series reactance, or a
 converter power) that the [outer control loop](control_framework.md)
 around `runpf!` drives toward a target. Hands-on: chapter 4 of the
-[advanced workshop tour](generated/workshop_tour_advanced.md),
-`examples/others/exp_facts_limit_modes.jl` (the three limit
+[advanced workshop tour](https://welthulk.github.io/SparlectraWorkshops.jl/generated/workshop_tour_advanced/),
+[`examples/others/exp_facts_limit_modes.jl`](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/examples/others/exp_facts_limit_modes.jl) (the three limit
 characteristics on one weak corridor, the SSSC window on a loop network)
-and `examples/others/exp_facts_base_impedance.jl` (a full UPFC on a meshed
+and [`examples/others/exp_facts_base_impedance.jl`](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/examples/others/exp_facts_base_impedance.jl) (a full UPFC on a meshed
 corridor, then short circuit and MATPOWER export on the base impedance).
 
 ## Device family and where each one lives

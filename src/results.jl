@@ -125,7 +125,7 @@ end
 
 _default0(x) = isnothing(x) ? 0.0 : x
 
-function _bus_name_by_idx(net::Net)
+function bus_name_by_idx(net::Net)
   busNameByIdx = Dict{Int,String}()
   for (name, idx) in net.busDict
     busNameByIdx[idx] = name
@@ -133,7 +133,7 @@ function _bus_name_by_idx(net::Net)
   return busNameByIdx
 end
 
-_effective_bus_name(busNameByIdx::AbstractDict, net::Net, bus_idx::Int)::String = get(busNameByIdx, bus_idx, string(bus_idx))
+effective_bus_name(busNameByIdx::AbstractDict, net::Net, bus_idx::Int)::String = get(busNameByIdx, bus_idx, string(bus_idx))
 
 # External-grid source presentation (issue #299): the hidden internal
 # reference bus "<bus>__extgrid_int" reports type "SOURCE" instead of
@@ -171,7 +171,7 @@ end
 function _grid_connection_summary(net::Net, busNameByIdx::AbstractDict)::String
   parts = String[]
   for busIdx in net.slackVec
-    name = _effective_bus_name(busNameByIdx, net, busIdx)
+    name = effective_bus_name(busNameByIdx, net, busIdx)
     if _is_external_grid_internal_bus(name)
       terminal = name[1:(end-length("__extgrid_int"))]
       vn = getNodeVn(net.nodeVec[busIdx])
@@ -194,7 +194,7 @@ function _grid_connection_summary(net::Net, busNameByIdx::AbstractDict)::String
 end
 
 function _original_bus_name(busNameByIdx::AbstractDict, net::Net, bus_idx::Int)::String
-  return get(net.busOriginalNameDict, bus_idx, _effective_bus_name(busNameByIdx, net, bus_idx))
+  return get(net.busOriginalNameDict, bus_idx, effective_bus_name(busNameByIdx, net, bus_idx))
 end
 
 function _original_branch_name(net::Net, br::Branch)::String
@@ -304,7 +304,7 @@ end
 
 function _tap_voltage_target_by_bus(net::Net)::Dict{Int,Float64}
   targets = Dict{Int,Float64}()
-  for ctrl in _tap_controllers(net)
+  for ctrl in tap_controllers(net)
     ctrl.enabled || continue
     ctrl.mode in (:voltage, :voltage_and_branch_active_power) || continue
     isnothing(ctrl.target_bus) && continue
@@ -316,7 +316,7 @@ function _tap_voltage_target_by_bus(net::Net)::Dict{Int,Float64}
 end
 
 function _controller_counts(net::Net)
-  tap = count(c -> c.enabled, _tap_controllers(net))
+  tap = count(c -> c.enabled, tap_controllers(net))
   qu = count(ps -> has_qu_controller(ps), net.prosumpsVec)
   pu = count(ps -> has_pu_controller(ps), net.prosumpsVec)
   return tap, qu, pu
@@ -514,7 +514,7 @@ function buildACPFlowReport(net::Net; ct::Float64 = 0.0, ite::Int = 0, tol::Floa
   rect_status = rectangular_pf_status(net)
   wrong_branch_status = _rect_status_get(rect_status, :wrong_branch_status, :not_checked)
   wrong_branch_reason = _rect_status_get(rect_status, :wrong_branch_reason, :not_checked)
-  busNameByIdx = _bus_name_by_idx(net)
+  busNameByIdx = bus_name_by_idx(net)
   nodes_sorted = sort(net.nodeVec, by = x -> x.busIdx)
   power_components = _bus_power_component_cache(net)
   control_labels = _bus_control_flag_cache(net)
@@ -527,8 +527,8 @@ function buildACPFlowReport(net::Net; ct::Float64 = 0.0, ite::Int = 0, tol::Floa
       node_rows,
       (
         bus = n.busIdx,
-        bus_name = _effective_bus_name(busNameByIdx, net, n.busIdx),
-        type = _bus_type_label(n._nodeType, _effective_bus_name(busNameByIdx, net, n.busIdx); star = n.busIdx in stars),
+        bus_name = effective_bus_name(busNameByIdx, net, n.busIdx),
+        type = _bus_type_label(n._nodeType, effective_bus_name(busNameByIdx, net, n.busIdx); star = n.busIdx in stars),
         vm_pu = n._vm_pu,
         va_deg = n._va_deg,
         vn_kV = n.comp.cVN,
@@ -560,8 +560,8 @@ function buildACPFlowReport(net::Net; ct::Float64 = 0.0, ite::Int = 0, tol::Floa
     rated = isnothing(br.sn_MVA) ? 0.0 : br.sn_MVA
     overload = rated > 0.0 && max(abs(p_from), abs(p_to)) > rated
 
-    from_name = _effective_bus_name(busNameByIdx, net, br.fromBus)
-    to_name = _effective_bus_name(busNameByIdx, net, br.toBus)
+    from_name = effective_bus_name(busNameByIdx, net, br.fromBus)
+    to_name = effective_bus_name(busNameByIdx, net, br.toBus)
     push!(
       branch_rows,
       (
@@ -587,7 +587,7 @@ function buildACPFlowReport(net::Net; ct::Float64 = 0.0, ite::Int = 0, tol::Floa
         branch_kind = _branch_kind_name(net, br),
         # r0.9.10 per-terminal state plus the open-end voltage result of a
         # one-sided open branch (missing when closed or fully open)
-        terminal_state = _branch_terminal_state(br),
+        terminal_state = branch_terminal_state(br),
         open_end_vm_pu = br.open_end_vm_pu === nothing ? missing : br.open_end_vm_pu,
         open_end_va_deg = br.open_end_va_deg === nothing ? missing : br.open_end_va_deg,
       ),
@@ -627,7 +627,7 @@ function buildACPFlowReport(net::Net; ct::Float64 = 0.0, ite::Int = 0, tol::Floa
 end
 
 function formatBranchResults(net::Net; max_rows::Union{Nothing,Int} = nothing)
-  busNameByIdx = _bus_name_by_idx(net)
+  busNameByIdx = bus_name_by_idx(net)
   ctrl_by_branch = Dict{Int,NamedTuple}()
   for row in buildTapControllerReportRows(net)
     ctrl_by_branch[row.transformer_branch_index] = row
@@ -677,7 +677,7 @@ function formatBranchResults(net::Net; max_rows::Union{Nothing,Int} = nothing)
     # only fully open branches print zeros; a one-sided open branch
     # (r0.9.10) carries its stored one-sided flows (closed side = charging
     # draw, open side = 0)
-    terminal_state = _branch_terminal_state(br)
+    terminal_state = branch_terminal_state(br)
     if terminal_state == :open || (isnothing(br.fBranchFlow)) || (isnothing(br.tBranchFlow))
       pfromVal = qfromVal = ptoVal = qtoVal = pLossval = qLossval = 0.0
     else
@@ -939,7 +939,7 @@ function printACPFlowResults(
   loads = 0
   shunts = 0
   auxb = 0
-  busNameByIdx = _bus_name_by_idx(net)
+  busNameByIdx = bus_name_by_idx(net)
   control_labels = _bus_control_flag_cache(net)
 
   nodes = sort(net.nodeVec, by = x -> x.busIdx)
@@ -960,7 +960,7 @@ function printACPFlowResults(
     if n._nodeType == Sparlectra.Slack
       # same name source as the bus-table label (_bus_type_label), so the
       # header count and the SOURCE rows can never disagree
-      if _is_external_grid_internal_bus(_effective_bus_name(busNameByIdx, net, n.busIdx))
+      if _is_external_grid_internal_bus(effective_bus_name(busNameByIdx, net, n.busIdx))
         nsource += 1
       else
         nslack += 1
@@ -984,7 +984,7 @@ function printACPFlowResults(
   # shunt, HVDC pair) used to be printed in the Control footer but never
   # counted here, so a net with e.g. a UPFC quadrature composite (SSSC +
   # STATCOM) or a lone STATCOM reported "Controllers: 0". Count them too.
-  machine_ctrl_count = count(c -> c.enabled, _machine_controllers(net))
+  machine_ctrl_count = count(c -> c.enabled, machine_controllers(net))
   shunt_ctrl_count = count(c -> c.enabled, _shunt_controllers(net))
   hvdc_ctrl_count = count(c -> c.enabled, _hvdc_pair_controllers(net))
   total_ctrl_count = tap_ctrl_count + qu_ctrl_count + pu_ctrl_count + series_ctrl_count + upfc_ctrl_count + machine_ctrl_count + shunt_ctrl_count + hvdc_ctrl_count
@@ -1082,14 +1082,14 @@ function printACPFlowResults(
   @printf(io, "Branches       :%10d\n", branches)
   # partially open branches are IN service (they draw their charging) and
   # are counted separately from out-of-service ones; line only when present
-  n_partial = count(br -> _branch_terminal_state(br) in (:open_from, :open_to), net.branchVec)
+  n_partial = count(br -> branch_terminal_state(br) in (:open_from, :open_to), net.branchVec)
   n_partial > 0 && @printf(io, "Open terminals :%10d (branches open at one terminal)\n", n_partial)
   # one status line per one-sided open branch: the fictitious open-terminal
   # voltage (Ferranti rise) with its overhang relative to the feeding bus.
   # Printed only when such branches exist, so fully closed nets keep the
   # byte-stable summary.
   for br in net.branchVec
-    st = _branch_terminal_state(br)
+    st = branch_terminal_state(br)
     st in (:open_from, :open_to) || continue
     br.open_end_vm_pu === nothing && continue
     open_bus = st == :open_to ? Int(br.toBus) : Int(br.fromBus)
@@ -1188,7 +1188,7 @@ function printACPFlowResults(
   open_end_buses = Set{Int}()
   open_end_v = Dict{Int,Vector{Tuple{Float64,Float64}}}()
   for br in net.branchVec
-    st = _branch_terminal_state(br)
+    st = branch_terminal_state(br)
     bus = st == :open_to ? Int(br.toBus) : (st == :open_from ? Int(br.fromBus) : 0)
     bus == 0 && continue
     push!(open_end_buses, bus)
@@ -1202,7 +1202,7 @@ function printACPFlowResults(
   # its target bus (STATCOM in current-limit mode, else RVC), the shunt
   # controller its own bus (SVC continuous, MSC discrete bank).
   facts_bus_labels = Dict{Int,String}()
-  for c in _machine_controllers(net)
+  for c in machine_controllers(net)
     c.enabled || continue
     facts_bus_labels[geNetBusIdx(net = net, busName = c.target_bus)] = c.limit_mode === :current ? "STATCOM" : "RVC"
   end
@@ -1376,7 +1376,7 @@ function printACPFlowResults(
     println(io, "For timing-focused runs use output.logfile_results=summary.")
   end
   println(io, "-------")
-  if isempty(_tap_controllers(net))
+  if isempty(tap_controllers(net))
     # Explicit statement keeps report output deterministic for tools/parsers.
     println(io, "Transformer controls: none")
   else
@@ -1429,10 +1429,10 @@ where the from injection is negative).
 function _hvdc_link_flow_rows(net::Net)::Vector{NamedTuple}
   ctrl_by_name = Dict{String,Any}(c.name => c for c in _hvdc_pair_controllers(net))
   rows = NamedTuple[]
-  busNameByIdx = _bus_name_by_idx(net)
+  busNameByIdx = bus_name_by_idx(net)
   for (nr, l) in enumerate(net.hvdcLinks)
-    from_name = _effective_bus_name(busNameByIdx, net, l.from_bus)
-    to_name = _effective_bus_name(busNameByIdx, net, l.to_bus)
+    from_name = effective_bus_name(busNameByIdx, net, l.from_bus)
+    to_name = effective_bus_name(busNameByIdx, net, l.to_bus)
     ctrl = l.controller_name === nothing ? nothing : get(ctrl_by_name, l.controller_name, nothing)
     if ctrl === nothing
       fp = _prosumer_p_result(net.prosumpsVec[l.from_prosumer])
@@ -1493,7 +1493,7 @@ function formatProsumerResults(net::Net)
   buf = IOBuffer()
 
   # Rebuild mapping: bus index -> bus name
-  busNameByIdx = _bus_name_by_idx(net)
+  busNameByIdx = bus_name_by_idx(net)
   hvdc_labels = _hvdc_terminal_labels(net)
 
   # Collect indices per bus, separated into generators and loads

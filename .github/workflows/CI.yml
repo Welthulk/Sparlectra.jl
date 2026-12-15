@@ -42,27 +42,6 @@ jobs:
       # fast profile saves ~140 s, and any src push invalidates the image,
       # so it only pays off for runs that touch no src file.
       - uses: julia-actions/cache@v3
-      # Cache the MATPOWER case files the test suite fetches on demand.
-      # raw.githubusercontent.com rate-limits shared runner IPs, which made
-      # runs fail transiently; after one populated run the tests no longer
-      # download at all. Saved via cache/save with always() so a red test
-      # step still keeps successfully downloaded cases for the next run.
-      # The key hashes the test sources: when tests start using additional
-      # cases, a new cache is saved, seeded from the previous one via the
-      # restore-keys prefix match.
-      - uses: actions/cache/restore@v5
-        id: matpower-cases
-        with:
-          path: data/mpower
-          key: matpower-cases-${{ hashFiles('test/**') }}
-          restore-keys: |
-            matpower-cases-
-      # The cache directory also holds the SHIPPED cases (sp_case9.m and the
-      # other tracked files). A restore through the prefix match brings back
-      # the copies of an older run and overwrote a changed shipped case (the
-      # gencost block of sp_case9.m vanished on CI). Reset the tracked files
-      # to the checkout; downloaded, untracked cases stay.
-      - run: git checkout -- data/mpower
       - uses: julia-actions/julia-buildpkg@v1
       # The fast profile is the risk-based gate: it carries every numerics,
       # model and format group (rectangular solver, factorized linear
@@ -73,8 +52,26 @@ jobs:
       - uses: julia-actions/julia-runtest@v1
         env:
           SPARLECTRA_TEST_PROFILE: fast
-      - uses: actions/cache/save@v5
-        if: always() && steps.matpower-cases.outputs.cache-hit != 'true'
+  # SparlectraAdapters (lib/SparlectraAdapters) against the Sparlectra of
+  # this checkout: its Project.toml takes Sparlectra from ../.. through
+  # [sources]. The fast profile of its suite (hand calculations, MATPOWER
+  # header, ENTSO-E SV, OpenLoadFlow references); the full suite runs in the
+  # gate set before a release. Downloaded MATPOWER cases land in the scratch
+  # space of SparlectraAdapters, which julia-actions/cache keeps.
+  adapters:
+    name: SparlectraAdapters - Julia ${{ matrix.version }} - ${{ github.event_name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        version:
+          - '1.12'
+          - '1'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: julia-actions/setup-julia@v3
         with:
-          path: data/mpower
-          key: matpower-cases-${{ hashFiles('test/**') }}
+          version: ${{ matrix.version }}
+      - uses: julia-actions/cache@v3
+      - run: julia --project=lib/SparlectraAdapters -e 'using Pkg; Pkg.instantiate()'
+      - run: julia --project=lib/SparlectraAdapters lib/SparlectraAdapters/test/runtests.jl fast

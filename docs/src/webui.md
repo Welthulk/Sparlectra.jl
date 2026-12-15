@@ -11,14 +11,16 @@ reachable from that machine only, unless it is started in remote mode
 Install and start in one line; Julia is installed if it is missing:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Welthulk/Sparlectra.jl/main/tools/install_webui.sh | sh
+curl -fsSL https://raw.githubusercontent.com/Welthulk/SparlectraApp.jl/main/tools/install_webui.sh | sh
 ```
 
 ```powershell
-iwr -useb https://raw.githubusercontent.com/Welthulk/Sparlectra.jl/main/tools/install_webui.bat -OutFile install_webui.bat; .\install_webui.bat
+iwr -useb https://raw.githubusercontent.com/Welthulk/SparlectraApp.jl/main/tools/install_webui.bat -OutFile install_webui.bat; .\install_webui.bat
 ```
 
-From an installed copy or a checkout:
+The Web UI is the package SparlectraApp of the repository
+[SparlectraApp.jl](https://github.com/Welthulk/SparlectraApp.jl). From an
+installed copy or a checkout of it:
 
 ```sh
 julia --project=. start_webui.jl
@@ -29,6 +31,10 @@ julia --project=. start_webui.jl
 environment once and offers to build a system image for fast later starts
 ([Sysimage](sysimage.md)). Installer questions, REPL start and
 directories: [reference](webui_reference.md#Installation-and-start).
+
+The server runs until you stop it: **Stop Web UI** in the page header, or
+`Ctrl+C` in the terminal it was started from. Closing the browser window
+does not stop it; the address opens the page again.
 
 ## [Remote use](@id webui_remote)
 

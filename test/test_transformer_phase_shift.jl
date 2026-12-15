@@ -82,37 +82,6 @@ function run_transformer_phase_shift_tests()
     @test isapprox(rx.x_pu, 0.10 * expected_longitudinal; atol = 1e-12)
   end)() end
 
-  @testset "MATPOWER import applies configured tap-changer model" begin (function ()
-    function _mpc_with_transformer(; ratio::Float64, angle::Float64)
-      return (
-        name = "tap_model_probe",
-        baseMVA = 100.0,
-        bus = [
-          1 3 0.0 0.0 0.0 0.0 1 1.0 0.0 110.0 1 1.1 0.9
-          2 1 0.0 0.0 0.0 0.0 1 1.0 0.0 110.0 1 1.1 0.9
-        ],
-        gen = [1 0.0 0.0 999.0 -999.0 1.0 100.0 1 999.0 0.0 0 0 0 0 0 0 0 0 0 0 0;],
-        branch = [1 2 0.01 0.10 0.0 9999.0 0.0 0.0 ratio angle 1 -60.0 60.0;],
-        gencost = nothing,
-        bus_name = nothing,
-      )
-    end
-
-    ratio = 0.95
-    mpc = _mpc_with_transformer(ratio = ratio, angle = 0.0)
-
-    net_ideal = Sparlectra.createNetFromMatPowerCase(mpc = mpc, log = false, flatstart = false, tap_changer_model = :ideal)
-    net_corrected = Sparlectra.createNetFromMatPowerCase(mpc = mpc, log = false, flatstart = false, tap_changer_model = :impedance_correction)
-
-    branch_ideal = only(net_ideal.branchVec)
-    branch_corrected = only(net_corrected.branchVec)
-
-    expected_factor = 1.0 / ratio^2
-    @test isapprox(branch_ideal.r_pu, 0.01; atol = 1e-12)
-    @test isapprox(branch_ideal.x_pu, 0.10; atol = 1e-12)
-    @test isapprox(branch_corrected.r_pu, 0.01 * expected_factor; atol = 1e-12)
-    @test isapprox(branch_corrected.x_pu, 0.10 * expected_factor; atol = 1e-12)
-  end)() end
 
   return nothing
 end

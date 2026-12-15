@@ -177,7 +177,7 @@ function run_contingency_tests()
       # below its solved voltage flags the visible buses above it, not it
       runpf!(star, 30, 1e-8, 0)
       vstar = star.nodeVec[grp.star]._vm_pu
-      m = Sparlectra._contingency_metrics(star, 0.9, vstar - 1e-6, fill(NaN, length(star.branchVec)), contingency_names(star))
+      m = Sparlectra.Batch._contingency_metrics(star, 0.9, vstar - 1e-6, fill(NaN, length(star.branchVec)), contingency_names(star))
       @test !("Aux3WT_B2_B3_B4" in m.violations)
       @test !isempty(m.violations)
       @test m.vmin == minimum(star.nodeVec[k]._vm_pu for k in eachindex(star.nodeVec) if k != grp.star)
@@ -197,6 +197,16 @@ function run_contingency_tests()
       @test [(r.shed_load_mw, r.error) for r in runContingencies!(radial, generateN1Branches(radial); parallel_enabled = false)] ==
             [(15.0, "islanded: buses B, C cut off, 15.0 MW load disconnected; the remaining network solved"),
              (20.0, "islanded: bus D cut off, 20.0 MW load disconnected; the remaining network solved")]
+    end)() end
+
+    @testset "Result tables stay aligned with long names" begin (function ()
+      # CGMES bus and branch identifiers routinely exceed the column widths;
+      # @sprintf pads but never truncates, so without fitting every following
+      # column would shift (reported from a MicroGrid Assembled run).
+      @test Sparlectra._fitColumn("short", 25) == "short"
+      @test length(Sparlectra._fitColumn("TN_Border_ST23 -> BE-Busbar_2", 25)) == 25
+      @test endswith(Sparlectra._fitColumn("TN_Border_ST23 -> BE-Busbar_2", 25), "…")
+      @test Sparlectra._fitColumn("exactly_twenty_five_chars", 25) == "exactly_twenty_five_chars"
     end)() end
 
   end)() end
@@ -249,31 +259,6 @@ function run_contingency_parallel_tests()
     @test length(net.branchVec) == before_branches
     @test isequal([n._vm_pu for n in net.nodeVec], before_vm)
     parallel_comparison_report("N-1 batch on sp_case14 (5 repeats with progress)")
-  end)() end
-end
-
-# Extended profile: a small N-1 identity slice on the real case1354pegase
-# on the shipped sp_case1354. Serial vs parallel
-# field equality on a branch subset with max_tasks = 1 and auto, plus a
-# flat stage in the ladder (must not change converged cases).
-function run_contingency_extended_tests()
-  @testset "N-1 identity on sp_case1354 (extended)" begin (function ()
-    # the shipped data/mpower/sp_case1354.m (synthetic 1354-bus grid, 2040
-    # branches), so the identity check runs on every checkout
-    case_path = abspath(joinpath(dirname(@__DIR__), "data", "mpower", "sp_case1354.m"))
-    @test isfile(case_path)
-    net = createNetFromMatPowerFile(filename = case_path, flatstart = false, enable_pq_gen_controllers = true, bus_shunt_model = :admittance, matpower_shift_sign = 1.0, matpower_shift_unit = :deg, matpower_ratio = :normal, tap_changer_model = :ideal)
-    cases = generateN1Branches(net)[1:60]
-    serial = runContingencies!(net, cases; parallel_enabled = false)
-    @test length(serial) == 60
-    for max_tasks in (1, Threads.nthreads())
-      par = runContingencies!(net, cases; parallel_enabled = true, parallel_max_tasks = max_tasks, parallel_min_work_items = 2)
-      @test all(_contingency_results_equal(serial[i], par[i]) for i in eachindex(serial))
-    end
-    retried = runContingencies!(net, cases; parallel_enabled = true, parallel_min_work_items = 2, rescue_ladder = [:warm, :flat])
-    @test all(!serial[i].converged || _contingency_results_equal(serial[i], retried[i]) for i in eachindex(serial))
-    println("contingency extended case1354: RAN (", count(r -> r.converged, serial), "/60 converged, threads = ", Threads.nthreads(), ")")
-    parallel_comparison_report("N-1 slice of 60 outages on sp_case1354")
   end)() end
 end
 
@@ -702,7 +687,7 @@ function run_contingency_case_tests()
             ds = _flat_ref(distributed_slack_enabled = true)
             ss = _flat_ref()
             _, e = runpf!(_bad_seed_14(), 30, 1e-8, 0; islands_enabled = true, distributed_slack_enabled = true)
-            eng = Sparlectra.ScenarioEngine(_bad_seed_14(); pf_kwargs = (; distributed_slack_enabled = true))
+            eng = Sparlectra.Batch.ScenarioEngine(_bad_seed_14(); pf_kwargs = (; distributed_slack_enabled = true))
             (ds, ss, e, eng)
           end
         end

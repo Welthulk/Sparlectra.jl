@@ -24,17 +24,19 @@
 #          Ratings and phase-shift angles are not compared: they travel in
 #          SI (see docs/src/scf.md, unit system).
 #
-# usage:   julia --project=. tools/check_scf_pu_exact.jl [case.m ...]
-#          without arguments: the MATPOWER cases shipped in data/mpower
+# usage:   julia --project=lib/SparlectraAdapters tools/check_scf_pu_exact.jl [case.m ...]
+#          without arguments: the MATPOWER cases SparlectraAdapters ships
+#          (lib/SparlectraAdapters/data/mpower)
 
 using Sparlectra
+using SparlectraAdapters
 
 const BRANCH_FIELDS = (:r_pu, :x_pu, :b_pu, :g_pu)
 
 # the direct import with the configuration a run of this case would use
 function direct_net(path::AbstractString, cfg)
-  mpc = Sparlectra.MatpowerIO.read_case(path; legacy_compat = true)
-  net = Sparlectra.createNetFromMatPowerCase(
+  mpc = SparlectraAdapters.MatpowerIO.read_case(path; legacy_compat = true)
+  net = SparlectraAdapters.createNetFromMatPowerCase(
     mpc = mpc,
     bus_shunt_model = cfg.model.bus_shunt_model,
     matpower_shift_sign = cfg.matpower.shift_sign,
@@ -66,7 +68,7 @@ function check_case(path::AbstractString, tmp::AbstractString)::Int
   cfg = Sparlectra.resolve_config(Sparlectra.DEFAULT_SPARLECTRA_CONFIG_PATH, path).config
   mpc, A = direct_net(path, cfg)
   fa = joinpath(tmp, "adapter_pu.scf.json")
-  Sparlectra.write_scf_json(Sparlectra.convert_case(Sparlectra.MatpowerAdapter(), mpc, Sparlectra.matpower_adapter_options(cfg)), fa)
+  Sparlectra.write_scf_json(SparlectraAdapters.convert_case(SparlectraAdapters.MatpowerAdapter(), mpc, SparlectraAdapters.matpower_adapter_options(cfg)), fa)
   fe = joinpath(tmp, "export_pu.scf.json")
   Sparlectra.exportSCF(A; file = fe, units = :pu)
   bad = 0
@@ -85,7 +87,7 @@ function check_case(path::AbstractString, tmp::AbstractString)::Int
 end
 
 function main(args::Vector{String})::Int
-  cases = isempty(args) ? sort(filter(f -> endswith(f, ".m"), readdir(joinpath(pkgdir(Sparlectra), "data", "mpower"); join = true))) : args
+  cases = isempty(args) ? sort(filter(f -> endswith(f, ".m"), readdir(joinpath(pkgdir(SparlectraAdapters), "data", "mpower"); join = true))) : args
   tmp = mktempdir()
   total = sum(p -> check_case(p, tmp), cases; init = 0)
   println(total == 0 ? "OK: no differing value in $(length(cases)) case(s)" : "FAIL: $(total) differing value(s)")

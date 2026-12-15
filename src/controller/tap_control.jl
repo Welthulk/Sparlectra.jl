@@ -64,11 +64,11 @@ function _set_tap_control_range!(ctrl::PowerTransformerControl, br::Branch, tap_
 end
 
 """
-    _tap_controllers(net)
+    tap_controllers(net)
 
 Collect all tap controllers configured in `net` from transformer windings.
 """
-function _tap_controllers(net::Net)::Vector{PowerTransformerControl}
+function tap_controllers(net::Net)::Vector{PowerTransformerControl}
   controllers = PowerTransformerControl[]
   seen = IdDict{PowerTransformerControl,Bool}()
 
@@ -102,12 +102,12 @@ function clearTapControllers!(net::Net)
 end
 
 """
-    _find_trafo_branch(net, name)
+    find_trafo_branch(net, name)
 
 Internal helper to resolve a transformer branch by component name, component id,
 or branch index represented as string.
 """
-function _find_trafo_branch(net::Net, name::String)::Branch
+function find_trafo_branch(net::Net, name::String)::Branch
   for br in net.branchVec
     if br.ratio != 0.0 && (br.comp.cName == name || br.comp.cID == name || string(br.branchIdx) == name)
       return br
@@ -171,7 +171,7 @@ control_status(ctrl::PowerTransformerControl, ::AbstractControlState)::Symbol = 
 control_is_converged(ctrl::PowerTransformerControl, ::AbstractControlState)::Bool = ctrl.converged
 control_is_blocked(ctrl::PowerTransformerControl, ::AbstractControlState)::Bool = ctrl.at_limit
 function control_evaluate!(ctrl::PowerTransformerControl, net::Net, ::AbstractControlState, context)
-  br = _find_trafo_branch(net, ctrl.trafo)
+  br = find_trafo_branch(net, ctrl.trafo)
   ctrl.at_limit = false
   converged_v = true
   converged_p = true
@@ -197,7 +197,7 @@ function control_evaluate!(ctrl::PowerTransformerControl, net::Net, ::AbstractCo
   return nothing
 end
 function control_propose_update!(ctrl::PowerTransformerControl, net::Net, ::AbstractControlState, context)
-  br = _find_trafo_branch(net, ctrl.trafo)
+  br = find_trafo_branch(net, ctrl.trafo)
   old_ratio = br.tap_ratio
   old_phase = br.phase_shift_deg
   new_ratio = old_ratio
@@ -571,7 +571,7 @@ function _set_model_tap_steps!(br::Branch, ratio_step::Int, phase_step::Int)
 end
 
 function control_apply_update!(ctrl::PowerTransformerControl, net::Net, ::AbstractControlState, update::NamedTuple, context)::Bool
-  br = _find_trafo_branch(net, ctrl.trafo)
+  br = find_trafo_branch(net, ctrl.trafo)
   moved = false
   if update.new_ratio != update.old_ratio
     if _derived_tap_model(br, :ratio) !== nothing
@@ -585,7 +585,7 @@ function control_apply_update!(ctrl::PowerTransformerControl, net::Net, ::Abstra
     # tap_step, so units with different neutral ratios stay aligned in
     # positions, not in absolute ratios), clamped to the follower's range.
     for fname in ctrl.followers
-      fbr = _find_trafo_branch(net, fname)
+      fbr = find_trafo_branch(net, fname)
       fmodel = _derived_tap_model(fbr, :ratio)
       if fmodel !== nothing
         # a modelled follower moves the same number of steps in the
@@ -626,7 +626,7 @@ function control_apply_update!(ctrl::PowerTransformerControl, net::Net, ::Abstra
   if update.new_ratio != update.old_ratio || update.new_phase != update.old_phase
     _apply_tap_step_impedance!(br)
     for fname in ctrl.followers
-      _apply_tap_step_impedance!(_find_trafo_branch(net, fname))
+      _apply_tap_step_impedance!(find_trafo_branch(net, fname))
     end
   end
   ctrl.at_limit = _tap_at_range_end(ctrl, br)
@@ -637,12 +637,12 @@ end
 # disjoint-actuator controllers on one transformer (split Schrägregelung),
 # a transformer-id filter would duplicate both rows into each controller.
 function control_report_rows(ctrl::PowerTransformerControl, net::Net, ::AbstractControlState, context)
-  br = _find_trafo_branch(net, ctrl.trafo)
+  br = find_trafo_branch(net, ctrl.trafo)
   own = string(br.comp.cName, " ", _controller_type_label(ctrl, br))
   return filter(row -> row.controller_name == own, buildTapControllerReportRows(net))
 end
 function control_trace_rows(ctrl::PowerTransformerControl, net::Net, ::AbstractControlState, context)
-  br = _find_trafo_branch(net, ctrl.trafo)
+  br = find_trafo_branch(net, ctrl.trafo)
   return [(
     outer_iteration = context.outer_iteration,
     controller_name = control_name(ctrl),
@@ -662,7 +662,7 @@ function control_trace_rows(ctrl::PowerTransformerControl, net::Net, ::AbstractC
 end
 
 function control_element_descriptor(ctrl::PowerTransformerControl, net::Net)::Union{Nothing,NamedTuple}
-  br = _find_trafo_branch(net, ctrl.trafo)
+  br = find_trafo_branch(net, ctrl.trafo)
   ratio = ctrl.control_ratio && br.has_ratio_tap
   phase = ctrl.control_phase && br.has_phase_tap
   actuator = ratio && phase ? :tap_ratio_and_phase_shift : ratio ? :tap_ratio : phase ? :phase_shift_deg : :none
@@ -739,8 +739,8 @@ them (a bare `runpf!` does not).
 """
 function buildTapControllerReportRows(net::Net)::Vector{NamedTuple}
   rows = NamedTuple[]
-  for ctrl in _tap_controllers(net)
-    br = _find_trafo_branch(net, ctrl.trafo)
+  for ctrl in tap_controllers(net)
+    br = find_trafo_branch(net, ctrl.trafo)
     target_bus = ctrl.target_bus
     target_branch = ctrl.target_branch
     achieved_vm = isnothing(target_bus) ? missing : get_bus_vm_pu(net, target_bus)
@@ -843,22 +843,22 @@ function addPowerTransformerControl!(
   tap_min::Union{Nothing,Real} = nothing,
   tap_max::Union{Nothing,Real} = nothing,
 )
-  br = _find_trafo_branch(net, trafo)
+  br = find_trafo_branch(net, trafo)
   trafo_obj = findfirst(t -> t.comp.cFrom_bus == br.comp.cFrom_bus && t.comp.cTo_bus == br.comp.cTo_bus, net.trafos)
   # Per-actuator exclusivity: a second active controller on the same
   # transformer is allowed only when it drives a disjoint actuator set
   # (e.g. voltage/ratio + active-power/phase on one Schrägregler unit).
   # A transformer that FOLLOWS in a master/slave group counts as occupied:
   # its ratio tap is driven by the group's master.
-  for c in _tap_controllers(net)
+  for c in tap_controllers(net)
     c.enabled || continue
     for fname in c.followers
-      fbr = _find_trafo_branch(net, fname)
+      fbr = find_trafo_branch(net, fname)
       if fbr.branchIdx == br.branchIdx && control_ratio
         error("PowerTransformerControl: transformer $(trafo) already follows the group of $(c.trafo); a follower's ratio tap is driven by its master.")
       end
     end
-    cbr = _find_trafo_branch(net, c.trafo)
+    cbr = find_trafo_branch(net, c.trafo)
     cbr.branchIdx == br.branchIdx || continue
     if (control_ratio && c.control_ratio) || (control_phase && c.control_phase)
       error("PowerTransformerControl: transformer $(trafo) already has an active controller for this actuator (ratio/phase); use disjoint actuators or disable the existing controller.")
@@ -868,9 +868,9 @@ function addPowerTransformerControl!(
   # other through circulating reactive power (#322); the group (followers)
   # is the supported way to regulate parallel units
   if mode in (:voltage, :voltage_and_branch_active_power) && target_bus !== nothing
-    for c in _tap_controllers(net)
+    for c in tap_controllers(net)
       c.enabled || continue
-      cbr = _find_trafo_branch(net, c.trafo)
+      cbr = find_trafo_branch(net, c.trafo)
       cbr.branchIdx == br.branchIdx && continue
       if c.target_bus == target_bus && c.target_vm_pu !== nothing
         @warn "PowerTransformerControl: a tap controller ($(c.trafo)) already regulates the voltage of target bus $(target_bus). Two independent controllers on one voltage fight each other via circulating reactive power; regulate parallel units as a GROUP (followers = [...]) instead."
@@ -884,17 +884,17 @@ function addPowerTransformerControl!(
     mode == :voltage || error("PowerTransformerControl: followers are supported for mode = :voltage groups (parallel transformers on one busbar); got mode = $(mode).")
     seen_followers = Set{Int}()
     for fname in followers
-      fbr = _find_trafo_branch(net, fname)
+      fbr = find_trafo_branch(net, fname)
       fbr.branchIdx == br.branchIdx && error("PowerTransformerControl: follower $(fname) is the master transformer itself.")
       fbr.has_ratio_tap || error("PowerTransformerControl: follower $(fname) has no ratio-tap machinery (has_ratio_tap = false).")
       fbr.branchIdx in seen_followers && error("PowerTransformerControl: follower $(fname) listed twice.")
       push!(seen_followers, fbr.branchIdx)
-      for c in _tap_controllers(net)
+      for c in tap_controllers(net)
         c.enabled || continue
-        cbr = _find_trafo_branch(net, c.trafo)
+        cbr = find_trafo_branch(net, c.trafo)
         cbr.branchIdx == fbr.branchIdx && c.control_ratio && error("PowerTransformerControl: follower $(fname) already has its own active ratio controller; a unit cannot regulate and follow at once.")
         for other in c.followers
-          obr = _find_trafo_branch(net, other)
+          obr = find_trafo_branch(net, other)
           obr.branchIdx == fbr.branchIdx && error("PowerTransformerControl: follower $(fname) already follows the group of $(c.trafo).")
         end
       end
@@ -1091,7 +1091,7 @@ end
 Print a compact controller summary block for all configured tap controllers.
 """
 function printTapControllerSummary(io::IO, net::Net)
-  if isempty(_tap_controllers(net))
+  if isempty(tap_controllers(net))
     println(io, "\nControl")
     println(io, "-------")
     println(io, "Transformer controls: none")
