@@ -402,6 +402,53 @@ function test_observability_fd_rank_tolerance(fx)::Bool
     onlyDead = deadO[only(rcD).deactivated]
     @test_throws "$(length(onlyDead)) row(s) at de-energized buses switched off by the voltage range check)" evaluate_global_observability(netO, onlyDead)
 
+    # a part without a source is the group of AC islands that closed links
+    # join: a line whose ends hang on two measured busbars only through bus
+    # links is a 2-bus AC island without a voltage row of its own, but it is
+    # judged with the busbars. Their voltages contradict the topology, so
+    # the flow rows of the line stay (until 2.0.0 the line island alone was
+    # dead and its rows left without a report).
+    netG = Net(name = "se_link_group", baseMVA = 100.0)
+    for b in ("S", "L", "KA", "KAe", "KBe", "KB")
+      addBus!(net = netG, busName = b, vn_kV = 110.0)
+    end
+    addPIModelACLine!(net = netG, fromBus = "S", toBus = "L", r_pu = 0.02, x_pu = 0.2, b_pu = 0.0, status = 1)
+    addPIModelACLine!(net = netG, fromBus = "KAe", toBus = "KBe", r_pu = 0.001, x_pu = 0.01, b_pu = 0.05, status = 1)
+    addProsumer!(net = netG, busName = "S", type = "EXTERNALNETWORKINJECTION", vm_pu = 1.0, va_deg = 0.0, referencePri = "S")
+    addProsumer!(net = netG, busName = "L", type = "ENERGYCONSUMER", p = 10.0, q = 3.0)
+    addLink!(net = netG, fromBus = "KA", toBus = "KAe", status = 1)
+    addLink!(net = netG, fromBus = "KBe", toBus = "KB", status = 1)
+    ok, msg = validate!(net = netG)
+    @test ok
+    bus(name) = Sparlectra.geNetBusIdx(net = netG, busName = name)
+    kc = findfirst(br -> Set(Int.((br.fromBus, br.toBus))) == Set((bus("KAe"), bus("KBe"))), netG.branchVec)
+    measG = [Measurement(typ = Sparlectra.VmMeas, value = 1.01, sigma = 0.005, busIdx = bus("KA"), id = "U_KA"),
+      Measurement(typ = Sparlectra.VmMeas, value = 1.02, sigma = 0.005, busIdx = bus("KB"), id = "U_KB"),
+      Measurement(typ = Sparlectra.PflowMeas, value = -0.01, sigma = 0.03, branchIdx = kc, direction = :from, id = "P_from"),
+      Measurement(typ = Sparlectra.QflowMeas, value = -0.98, sigma = 0.03, branchIdx = kc, direction = :from, id = "Q_from"),
+      Measurement(typ = Sparlectra.PflowMeas, value = 0.01, sigma = 0.03, branchIdx = kc, direction = :to, id = "P_to"),
+      Measurement(typ = Sparlectra.QflowMeas, value = 0.66, sigma = 0.03, branchIdx = kc, direction = :to, id = "Q_to")]
+    # the line is an AC island of its own, apart from both busbars
+    acG = Sparlectra.detect_ac_islands(netG; promote_generators = true).rows
+    @test count(r -> bus("KAe") in r.buses && bus("KBe") in r.buses && !(bus("KA") in r.buses), acG) == 1
+    chkG, rcG = Sparlectra._se_range_check(netG, measG)
+    @test [(r.reason, length(r.vm_above), r.value) for r in rcG] == [(:topology_contradiction, 2, 1.02)]
+    @test all(m -> m.active, chkG)
+    # with 0 kV at both busbars the whole group is dead, one row for it
+    deadG = [m.typ == Sparlectra.VmMeas ? Measurement(typ = m.typ, value = 0.0, sigma = m.sigma, busIdx = m.busIdx, id = m.id) : m for m in measG]
+    chkGD, rcGD = Sparlectra._se_range_check(netG, deadG)
+    @test [(r.reason, sort(r.deactivated)) for r in rcGD] == [(:deenergized_island, collect(1:6))]
+    @test !any(m -> m.active, chkGD)
+    # runse! names those rows in unusedMeasurements (until 2.0.0 they had
+    # neither a residual nor an entry there); the fed part S-L carries the
+    # rows of the estimate
+    fedG = [Measurement(typ = Sparlectra.VmMeas, value = 1.0, sigma = 0.005, busIdx = bus("S"), id = "U_S"),
+      Measurement(typ = Sparlectra.VmMeas, value = 0.99, sigma = 0.005, busIdx = bus("L"), id = "U_L"),
+      Measurement(typ = Sparlectra.PinjMeas, value = -0.1, sigma = 0.01, busIdx = bus("L"), id = "P_L"),
+      Measurement(typ = Sparlectra.QinjMeas, value = -0.03, sigma = 0.01, busIdx = bus("L"), id = "Q_L")]
+    resG = with_state_estimation_config(() -> runse!(deepcopy(netG), vcat(deadG, fedG)); update_net = false)
+    @test [(u.index, u.reason) for u in resG.unusedMeasurements if u.index <= 6] == [(k, :deenergized_island) for k in 1:6]
+
     # an explicit tol still wins over the FD-aware default
     obsT = evaluate_global_observability(netC, meas; tol = 1e-14)
     @test obsT.numerical_rank == obsT.n_states

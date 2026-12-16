@@ -262,8 +262,9 @@ struct SEResult
   # (removed when closed links are contracted),
   # :merged_into_cluster_aggregate (part of an aggregate row, index 0 in
   # residualIndex), :outside_islands, :not_inside_island,
-  # :island_not_estimated (multi-island runs). Empty when every active
-  # measurement has a residual.
+  # :island_not_estimated (multi-island runs), :deenergized_island and
+  # :deenergized (set inactive by the range check of runse!, see
+  # `_se_range_check`). Empty when every active measurement has a residual.
   unusedMeasurements::Union{Nothing,Vector{NamedTuple}}
   # why the iteration stopped: :converged, :max_iterations (iteration
   # limit) or :stalled (J no longer improves while the step stays above
@@ -8696,28 +8697,67 @@ const _SE_DEAD_VM_MAX_PU = 0.1
 const _SE_RANGE_ROW = NamedTuple{(:measurement_index, :id, :bus, :value, :reason, :substitute, :source, :sigma, :sigma_substitute, :deactivated, :vm_above),Tuple{Int,String,Int,Float64,Symbol,Float64,Symbol,Float64,Float64,Vector{Int},Vector{Int}}}
 
 ## The parts of `net` without a source that carry active rows of
-## `measurements`: one entry per network island of `islandRows` (`id` its
-## number) and per isolated bus outside every island (`id` "0"), with its
-## first bus, the rows located in it (`_se_dead_row_bus`) and the voltage
-## rows among them above _SE_DEAD_VM_MAX_PU (`vm_above`, by value
-## descending). Empty when no bus is energized (a bare estimation net).
+## `measurements`: one entry per group of the AC islands of `islandRows`
+## and the isolated buses that closed links join (the grouping of
+## `_se_energized_buses`), so a branch island without a voltage row that a
+## measured busbar holds over a closed link is judged with that busbar. Per
+## part its `id` (the smallest island number in it, "0" for a part of
+## isolated buses only), its first bus, the rows located in it
+## (`_se_dead_row_bus`) and the voltage rows among them above
+## _SE_DEAD_VM_MAX_PU (`vm_above`, by value descending). Empty when no bus
+## is energized (a bare estimation net).
 function _se_dead_parts(net::Net, measurements::Vector{Measurement}, islandRows, energized::Set{Int})
   parts = NamedTuple{(:id, :bus, :rows, :vm_above),Tuple{String,Int,Vector{Int},Vector{Int}}}[]
   isempty(energized) && return parts
-  islandOf = Dict{Int,Int}(b => k for (k, r) in enumerate(islandRows) for b in r.buses)
-  # an isolated bus is a part of its own (key -bus), an island its number
+  n = length(net.nodeVec)
+  parent = collect(1:n)
+  function findroot(i::Int)
+    while parent[i] != i
+      parent[i] = parent[parent[i]]
+      i = parent[i]
+    end
+    return i
+  end
+  function unite!(a::Int, b::Int)
+    ra = findroot(a)
+    rb = findroot(b)
+    ra != rb && (parent[max(ra, rb)] = min(ra, rb))
+    return nothing
+  end
+  for row in islandRows, b in row.buses
+    (1 <= b <= n && 1 <= first(row.buses) <= n) && unite!(first(row.buses), b)
+  end
+  for l in net.linkVec
+    l.status == 1 || continue
+    f = Int(l.fromBus)
+    t = Int(l.toBus)
+    (1 <= f <= n && 1 <= t <= n) && unite!(f, t)
+  end
+  # per group its smallest island number (0: isolated buses only)
+  islandOfGroup = Dict{Int,Int}()
+  for (k, row) in enumerate(islandRows), b in row.buses
+    1 <= b <= n || continue
+    r = findroot(b)
+    islandOfGroup[r] = min(get(islandOfGroup, r, k), k)
+  end
   byKey = Dict{Int,Vector{Int}}()
+  firstBus = Dict{Int,Int}()
   for (k, m) in enumerate(measurements)
     m.active || continue
     b = _se_dead_row_bus(net, m, energized)
-    b == 0 && continue
-    push!(get!(byKey, get(islandOf, b, -b), Int[]), k)
+    (b == 0 || !(1 <= b <= n)) && continue
+    r = findroot(b)
+    push!(get!(byKey, r, Int[]), k)
+    firstBus[r] = min(get(firstBus, r, b), b)
   end
-  for key in sort!(collect(keys(byKey)); by = k -> (k < 0, abs(k)))
-    ks = byKey[key]
+  # islands by number first, then the parts of isolated buses by bus
+  isl(r) = get(islandOfGroup, r, 0)
+  for r in sort!(collect(keys(byKey)); by = r -> (isl(r) == 0, isl(r) == 0 ? firstBus[r] : isl(r)))
+    ks = byKey[r]
     above = Int[k for k in ks if measurements[k].typ == VmMeas && isfinite(measurements[k].value) && measurements[k].value > _SE_DEAD_VM_MAX_PU]
     sort!(above; by = k -> -measurements[k].value)
-    push!(parts, (id = key < 0 ? "0" : string(key), bus = key < 0 ? -key : first(islandRows[key].buses), rows = ks, vm_above = above))
+    i = isl(r)
+    push!(parts, (id = i == 0 ? "0" : string(i), bus = i == 0 ? firstBus[r] : first(islandRows[i].buses), rows = ks, vm_above = above))
   end
   return parts
 end
@@ -8726,8 +8766,9 @@ end
 ## 0. topology first, for every row (1.1.0): a network island the switching
 ##    state does not energize sends no readings. Every active row located
 ##    in such an island is set inactive, one row per island with reason
-##    :deenergized_island (`id` its number as `_se_island_partition`
-##    counts it, "0" for an isolated bus, `bus` its first bus,
+##    :deenergized_island (`id` the smallest `detect_ac_islands` number
+##    of the part, whose AC islands closed links join, "0" for a part of
+##    isolated buses only, `bus` its first bus,
 ##    `deactivated` the rows). A row is located at its bus, at both ends of
 ##    its link, at the closed and the measured ends of its branch
 ##    (`_se_dead_row_bus`). A part with a voltage row above
@@ -8989,6 +9030,10 @@ function runse!(net::Net, measurements::Vector{Measurement})
     # rounds (`_SEDecoupledNullCache`)
     Base.ScopedValues.with(() -> _runse_unobservable!(net, checked, cfg), _SE_DECOUPLED_NULL_CACHE => _SEDecoupledNullCache())
   end
+  # the rows the range check took out (a part without a source, a bus at
+  # 0 kV without one) have no residual either: unusedMeasurements names
+  # them with the reason of the check
+  res = _se_unused_with_range_check(res, measurements, rc)
   # one warning per regulator whose estimate left its band. Within 2 sigma_s
   # of the band end step the fixation sets it to that step and the status
   # stays :estimated, so without the warning the result looks normal;
@@ -9012,6 +9057,27 @@ function runse!(net::Net, measurements::Vector{Measurement})
   # calcLinkFlowsSE! on the state it wrote (only with update_net)
   _se_register_injection_measurements!(net, cfg.update_net && res.converged ? checked : nothing)
   return res
+end
+
+## `res` with the rows the range check `rc` set inactive in
+## unusedMeasurements as `(index, id, reason)`, reason :deenergized_island
+## or :deenergized, `index` the position in `measurements` (the vector given
+## to runse!); a row already listed keeps its entry.
+function _se_unused_with_range_check(res::SEResult, measurements::Vector{Measurement}, rc)::SEResult
+  add = NamedTuple[]
+  seen = Set{Int}(u.index for u in something(res.unusedMeasurements, NamedTuple[]))
+  for r in rc
+    r.reason in (:deenergized_island, :deenergized) || continue
+    for k in r.deactivated
+      (1 <= k <= length(measurements) && measurements[k].active && !(k in seen)) || continue
+      push!(seen, k)
+      push!(add, (index = k, id = measurements[k].id, reason = r.reason))
+    end
+  end
+  isempty(add) && return res
+  rows = vcat(something(res.unusedMeasurements, NamedTuple[]), add)
+  sort!(rows; by = u -> u.index)
+  return _se_result_with(res; unusedMeasurements = rows)
 end
 
 ## runse! under on_unobservable = scheduled or observable_islands: the
