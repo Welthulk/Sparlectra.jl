@@ -14,12 +14,12 @@
 
 # file: tools/develop_adapters_env.jl
 # purpose: makes the environments of the packages under lib/
-#          (SparlectraAdapters, SparlectraBatch) take Sparlectra from this
-#          checkout. Their Project.toml carries no [sources] entry: in
-#          an installed package a relative path names no package, and
-#          Pkg.test of SparlectraAdapters failed for every user. The
-#          checkout records the path in the (untracked) manifest instead,
-#          once per clone or work tree; the script does nothing
+#          (SparlectraAdapters, SparlectraBatch, SparlectraOnline) take
+#          Sparlectra from this checkout. Their Project.toml carries no
+#          [sources] entry: in an installed package a relative path names
+#          no package, and Pkg.test of SparlectraAdapters failed for every
+#          user. The checkout records the path in the (untracked) manifest
+#          instead, once per clone or work tree; the script does nothing
 #          for a package whose manifest already tracks this checkout.
 # usage:   julia --startup-file=no tools/develop_adapters_env.jl [checkout]
 import Pkg
@@ -40,7 +40,7 @@ function _tracked_sparlectra_path(project::AbstractString)
 end
 
 # the packages under lib/ that depend on the Sparlectra of this checkout
-const LIB_PACKAGES = ["SparlectraAdapters", "SparlectraBatch"]
+const LIB_PACKAGES = ["SparlectraAdapters", "SparlectraBatch", "SparlectraOnline"]
 
 # removes the [sources] table from a Project.toml as text, so the rest of
 # the file keeps its order and layout (TOML.print would rewrite it)

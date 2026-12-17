@@ -161,6 +161,16 @@ the one of the adapters; then
 julia --project=lib/SparlectraBatch -e 'import Pkg; Pkg.test()'
 ```
 
+## The SparlectraOnline suite
+
+`lib/SparlectraOnline/test/runtests.jl` runs the running estimator on
+`sp_case14`: noise-free measurements of a power flow give back its voltages
+(J at zero, voltages within 1e-6 pu) with a flat first start and a warm
+second one, noisy snapshots of one measurement set converge step by step,
+and `snapshot` replaces values and switches off a meter without one. Set up
+by `tools/develop_adapters_env.jl` like the other packages under `lib/`, run
+with `julia --project=lib/SparlectraOnline -e 'import Pkg; Pkg.test()'`.
+
 ## The SparlectraApp suite
 
 The application has a repository of its own,
