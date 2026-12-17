@@ -16,18 +16,20 @@
 # Purpose: prepare the title/body of the "JuliaRegistrator register" issue
 #          for the "Request Julia Registration" workflow (.github/workflows/request_registration.yml)
 # Usage:   julia .github/scripts/prepare_registration_issue.jl [package]
-#          package: Sparlectra (default, the repository root) or
-#          SparlectraAdapters (lib/SparlectraAdapters). Both share the
-#          changelog docs/src/changelog.md; they are released together with
-#          the same version. A package in a subdirectory is registered with
-#          `subdir=`, and TagBot tags it as `<package>-vX.Y.Z`.
+#          package: Sparlectra (default, the repository root),
+#          SparlectraAdapters (lib/SparlectraAdapters) or SparlectraBatch
+#          (lib/SparlectraBatch). They share the changelog
+#          docs/src/changelog.md; a package in a subdirectory takes its
+#          version from its own Project.toml, is registered with `subdir=`,
+#          and TagBot tags it as `<package>-vX.Y.Z`.
 
 using TOML
 using Downloads
+using Dates
 
 const REPO_ROOT = normpath(joinpath(@__DIR__, "..", ".."))
 # the packages of this repository and their folders
-const PACKAGE_SUBDIRS = Dict("Sparlectra" => "", "SparlectraAdapters" => "lib/SparlectraAdapters")
+const PACKAGE_SUBDIRS = Dict("Sparlectra" => "", "SparlectraAdapters" => "lib/SparlectraAdapters", "SparlectraBatch" => "lib/SparlectraBatch")
 const CHANGELOG_FILE = joinpath(REPO_ROOT, "docs", "src", "changelog.md")
 const TITLE_FILE = joinpath(REPO_ROOT, "release_issue_title.txt")
 const BODY_FILE = joinpath(REPO_ROOT, "release_issue_body.txt")
@@ -165,15 +167,7 @@ function main(args::Vector{String})
 
   entries = parseChangelog(CHANGELOG_FILE)
   tags = registeredTags()
-
-  idx = findfirst(e -> "$(prefix)v$(e.version)" ∉ tags, entries)
-  isnothing(idx) && error("Every changelog version already has a matching git tag; nothing to register.")
-  entry = entries[idx]
-
   projectVersion = VersionNumber(project["version"])
-  if entry.version != projectVersion
-    error("Unreleased changelog version ($(entry.version)) does not match $(projectFile) ($projectVersion). " * "Align docs/src/changelog.md and the project before requesting registration.")
-  end
 
   # One registry lookup per run, used for both the sequential-version check
   # and the breaking decision; the local tags stand in when it fails. A
@@ -182,6 +176,30 @@ function main(args::Vector{String})
   previous = latestRegisteredVersion(package)
   firstRegistration = ismissing(previous)
   firstRegistration && (previous = nothing)
+
+  if isempty(subdir)
+    # the root package: the newest changelog version without a tag
+    idx = findfirst(e -> "$(prefix)v$(e.version)" ∉ tags, entries)
+    isnothing(idx) && error("Every changelog version already has a matching git tag; nothing to register.")
+    entry = entries[idx]
+    if entry.version != projectVersion
+      error("Unreleased changelog version ($(entry.version)) does not match $(projectFile) ($projectVersion). " * "Align docs/src/changelog.md and the project before requesting registration.")
+    end
+  else
+    # a package in a subdirectory shares the changelog with the root but
+    # not its version: the version is the one of its own Project.toml. Its
+    # first registration carries the package description as notes, a later
+    # one the changelog entry of that version (2026-12-17: the newest entry
+    # was the core 2.0.1 while SparlectraAdapters was at 2.0.0)
+    "$(prefix)v$(projectVersion)" ∉ tags || error("$(package) v$(projectVersion) is already tagged; raise the version in $(projectFile).")
+    idx = findfirst(e -> e.version == projectVersion, entries)
+    if firstRegistration
+      entry = ChangelogEntry(projectVersion, string(Dates.today()), "First registered version of $(package): $(project["description"]).")
+    else
+      isnothing(idx) && error("docs/src/changelog.md has no entry for $(package) $(projectVersion).")
+      entry = entries[idx]
+    end
+  end
   isnothing(previous) && !firstRegistration && (previous = highestTaggedVersion(tags, prefix))
   checkSequentialVersion(entry.version, previous)
 

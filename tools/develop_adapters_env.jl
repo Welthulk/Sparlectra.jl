@@ -13,13 +13,14 @@
 # limitations under the License.
 
 # file: tools/develop_adapters_env.jl
-# purpose: makes the environment of lib/SparlectraAdapters take Sparlectra
-#          from this checkout. The Project.toml of the adapters carries no
-#          [sources] entry: in an installed package a relative path names
-#          no package, and Pkg.test of SparlectraAdapters failed for every
-#          user. The checkout records the path in the (untracked) manifest
-#          instead, once per clone or work tree; the script does nothing
-#          when the manifest already tracks this checkout.
+# purpose: makes the environments of the packages under lib/
+#          (SparlectraAdapters, SparlectraBatch) take Sparlectra from this
+#          checkout. Their Project.toml carries no [sources] entry: in
+#          an installed package a relative path names no package, and
+#          Pkg.test of SparlectraAdapters failed for every user. The
+#          checkout records the path in the (untracked) manifest instead,
+#          once per clone or work tree; the script does nothing
+#          for a package whose manifest already tracks this checkout.
 # usage:   julia --startup-file=no tools/develop_adapters_env.jl [checkout]
 import Pkg
 import TOML
@@ -38,12 +39,35 @@ function _tracked_sparlectra_path(project::AbstractString)
   return isdir(full) ? realpath(full) : nothing
 end
 
-function develop_adapters_env(root::AbstractString)
-  root = realpath(root)
-  project = joinpath(root, "lib", "SparlectraAdapters")
-  isfile(joinpath(project, "Project.toml")) || error("develop_adapters_env: no lib/SparlectraAdapters/Project.toml under $(root)")
+# the packages under lib/ that depend on the Sparlectra of this checkout
+const LIB_PACKAGES = ["SparlectraAdapters", "SparlectraBatch"]
+
+# removes the [sources] table from a Project.toml as text, so the rest of
+# the file keeps its order and layout (TOML.print would rewrite it)
+function _drop_sources!(project_toml::AbstractString)
+  lines = readlines(project_toml)
+  keep = String[]
+  skipping = false
+  for line in lines
+    if strip(line) == "[sources]"
+      skipping = true
+      continue
+    end
+    skipping && startswith(strip(line), "[") && (skipping = false)
+    skipping || push!(keep, line)
+  end
+  length(keep) == length(lines) && return nothing
+  # the blank line that separated [sources] from the next table goes too
+  text = replace(join(keep, "\n") * "\n", r"\n{3,}" => "\n\n")
+  write(project_toml, text)
+  return nothing
+end
+
+function develop_lib_env(root::AbstractString, package::AbstractString)
+  project = joinpath(root, "lib", package)
+  isfile(joinpath(project, "Project.toml")) || error("develop_adapters_env: no lib/$(package)/Project.toml under $(root)")
   if _tracked_sparlectra_path(project) == root
-    println("develop_adapters_env: Sparlectra already from ", root)
+    println("develop_adapters_env: ", package, " takes Sparlectra already from ", root)
     return nothing
   end
   Pkg.activate(project; io = devnull)
@@ -52,7 +76,18 @@ function develop_adapters_env(root::AbstractString)
   cd(project) do
     Pkg.develop(Pkg.PackageSpec(path = joinpath("..", "..")); io = devnull)
   end
-  println("develop_adapters_env: Sparlectra from ", root, " recorded in lib/SparlectraAdapters/Manifest.toml")
+  # Pkg.develop of a path writes a [sources] entry into Project.toml on
+  # newer Julia versions; it must not stay there (see the purpose above)
+  _drop_sources!(joinpath(project, "Project.toml"))
+  println("develop_adapters_env: Sparlectra from ", root, " recorded in lib/", package, "/Manifest.toml")
+  return nothing
+end
+
+function develop_adapters_env(root::AbstractString)
+  root = realpath(root)
+  for package in LIB_PACKAGES
+    develop_lib_env(root, package)
+  end
   return nothing
 end
 

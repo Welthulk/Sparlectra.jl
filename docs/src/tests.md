@@ -149,6 +149,18 @@ whose data is missing prints a `SKIPPED` line.
 | `powsybl_importer`, `dtf_importer` | PowSyBl and DTF import |
 | `legacy_*` | one group per `test_legacy_` file (profile `legacy`) |
 
+## The SparlectraBatch suite
+
+`lib/SparlectraBatch/test/runtests.jl` checks that SparlectraBatch exports the
+API of `Sparlectra.Batch` unchanged, and `run_n1` against a hand-derived
+radial four-bus net and against `runContingencies!` on `sp_case14`. It has
+no profiles. `tools/develop_adapters_env.jl` sets up its environment like
+the one of the adapters; then
+
+```bash
+julia --project=lib/SparlectraBatch -e 'import Pkg; Pkg.test()'
+```
+
 ## The SparlectraApp suite
 
 The application has a repository of its own,
@@ -599,7 +611,7 @@ consistency:
 julia --project=. -e 'using Pkg; Pkg.instantiate()'
 julia --project=. test/runtests.jl
 SPARLECTRA_TEST_PROFILE=extended julia --project=. test/runtests.jl
-julia --startup-file=no tools/develop_adapters_env.jl   # once per clone: the adapters take Sparlectra from this checkout
+julia --startup-file=no tools/develop_adapters_env.jl   # once per clone: the packages under lib/ take Sparlectra from this checkout
 julia --project=lib/SparlectraAdapters lib/SparlectraAdapters/test/runtests.jl all
 sh tools/run_gates.sh app        # SparlectraApp.jl next to this checkout
 sh tools/run_gates.sh workshops  # SparlectraWorkshops.jl next to this checkout
@@ -624,7 +636,7 @@ $env:SPARLECTRA_TEST_PROFILE="extended"
 julia --project=. test/runtests.jl
 Remove-Item Env:SPARLECTRA_TEST_PROFILE
 
-julia --startup-file=no tools/develop_adapters_env.jl   # once per clone: the adapters take Sparlectra from this checkout
+julia --startup-file=no tools/develop_adapters_env.jl   # once per clone: the packages under lib/ take Sparlectra from this checkout
 julia --project=lib/SparlectraAdapters lib/SparlectraAdapters/test/runtests.jl all
 julia docs/make.jl
 ```
