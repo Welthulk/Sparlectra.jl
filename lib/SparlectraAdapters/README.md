@@ -1,7 +1,5 @@
 # SparlectraAdapters
 
-[![codecov](https://codecov.io/gh/Welthulk/Sparlectra.jl/branch/main/graph/badge.svg?flag=adapters)](https://app.codecov.io/gh/Welthulk/Sparlectra.jl?flags%5B0%5D=adapters)
-
 The format adapters of [Sparlectra.jl](https://github.com/Welthulk/Sparlectra.jl):
 they read network data in external formats into a Sparlectra network and
 write it back out. The library itself knows only its own case format (SCF);
