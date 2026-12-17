@@ -28,12 +28,12 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || github.actor == 'JuliaTagBot'
     runs-on: ubuntu-latest
     # one run per package of this repository: Sparlectra at the root (tags
-    # vX.Y.Z) and SparlectraAdapters in lib/SparlectraAdapters (tags
-    # SparlectraAdapters-vX.Y.Z, the TagBot default for a subdirectory)
+    # vX.Y.Z), SparlectraAdapters and SparlectraBatch under lib/ (tags
+    # <package>-vX.Y.Z, the TagBot default for a subdirectory)
     strategy:
       fail-fast: false
       matrix:
-        subdir: ["", "lib/SparlectraAdapters"]
+        subdir: ["", "lib/SparlectraAdapters", "lib/SparlectraBatch"]
     steps:
       - uses: JuliaRegistries/TagBot@v1
         with:

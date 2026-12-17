@@ -29,7 +29,7 @@ jobs:
         arch:
           - x64
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v6
       - uses: julia-actions/setup-julia@v3
         with:
           version: ${{ matrix.version }}
@@ -71,7 +71,7 @@ jobs:
           - '1.12'
           - '1'
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v6
       - uses: julia-actions/setup-julia@v3
         with:
           version: ${{ matrix.version }}
@@ -83,3 +83,25 @@ jobs:
           coverage: false
         env:
           SPARLECTRA_TEST_PROFILE: all
+  # SparlectraBatch (lib/SparlectraBatch) against the Sparlectra of this
+  # checkout, set up the same way as the adapters.
+  batch:
+    name: SparlectraBatch - Julia ${{ matrix.version }} - ${{ github.event_name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        version:
+          - '1.12'
+          - '1'
+    steps:
+      - uses: actions/checkout@v6
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: ${{ matrix.version }}
+      - uses: julia-actions/cache@v3
+      - run: julia --startup-file=no tools/develop_adapters_env.jl
+      - uses: julia-actions/julia-runtest@v1
+        with:
+          project: lib/SparlectraBatch
+          coverage: false
