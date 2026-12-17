@@ -1011,6 +1011,48 @@ function _writeTypedPtc(io::IO, ptcId::AbstractString, name::AbstractString, end
   return nothing
 end
 
+# The rating of line i (sn_MVA of its branch) as a permanent current limit
+# on each terminal, I = S / (sqrt(3) * U_n) in A: one OperationalLimitSet
+# per terminal with one CurrentLimit of the type PATL
+# (_writePatlLimitType, written once before the lines). Ids are uuid5 over
+# the terminal id, so an export stays byte-reproducible.
+_lineRating(net::Sparlectra.Net, ctx::CGMESContext, i::Int) = net.branchVec[ctx.lineBranchIdx[i]].sn_MVA
+_patlTypeId(ctx::CGMESContext) = _svObjectId("OperationalLimitType", string("PATL|", ctx.netName))
+
+# The one OperationalLimitType of the line limits, when any line is rated.
+# It carries no entsoe limitType (the header declares no entsoe namespace);
+# the importer takes a type without acceptableDuration named PATL as
+# permanent.
+function _writePatlLimitType(io::IO, ctx::CGMESContext, net::Sparlectra.Net)
+  any(i -> (s = _lineRating(net, ctx, i); s !== nothing && s > 0.0), eachindex(net.linesAC)) || return nothing
+  println(io, "  <cim:OperationalLimitType rdf:ID=\"_$(_patlTypeId(ctx))\">")
+  println(io, "    <cim:IdentifiedObject.name>PATL</cim:IdentifiedObject.name>")
+  println(io, "    <cim:OperationalLimitType.direction rdf:resource=\"$(CIM16_NS)OperationalLimitDirectionKind.absoluteValue\"/>")
+  println(io, "  </cim:OperationalLimitType>")
+  return nothing
+end
+
+function _writeLineCurrentLimits(io::IO, ctx::CGMESContext, net::Sparlectra.Net, i::Int, lname::AbstractString, vn::Float64)
+  s = _lineRating(net, ctx, i)
+  (s === nothing || !(s > 0.0) || !(vn > 0.0)) && return nothing
+  typeId = _patlTypeId(ctx)
+  i_a = s * 1000.0 / (sqrt(3.0) * vn)
+  for (seq, termId) in enumerate(ctx.lineTerminalIds[i])
+    setId = _svObjectId("OperationalLimitSet", termId)
+    println(io, "  <cim:OperationalLimitSet rdf:ID=\"_$(setId)\">")
+    println(io, "    <cim:IdentifiedObject.name>$(xmlEscape(lname))_T$(seq)_Ratings</cim:IdentifiedObject.name>")
+    println(io, "    <cim:OperationalLimitSet.Terminal rdf:resource=\"#_$(termId)\"/>")
+    println(io, "  </cim:OperationalLimitSet>")
+    println(io, "  <cim:CurrentLimit rdf:ID=\"_$(_svObjectId("CurrentLimit", termId))\">")
+    println(io, "    <cim:IdentifiedObject.name>PATL</cim:IdentifiedObject.name>")
+    println(io, "    <cim:OperationalLimit.OperationalLimitSet rdf:resource=\"#_$(setId)\"/>")
+    println(io, "    <cim:OperationalLimit.OperationalLimitType rdf:resource=\"#_$(typeId)\"/>")
+    println(io, "    <cim:CurrentLimit.value>$(fmtVal(i_a))</cim:CurrentLimit.value>")
+    println(io, "  </cim:CurrentLimit>")
+  end
+  return nothing
+end
+
 # One EquivalentBranch with its two terminals: r and x in Ohm on the base
 # voltage `vn` of terminal 1, no charging; r21 and x21 on the same base when
 # given, left out otherwise, which CGMES reads as equal to r and x.
@@ -1093,6 +1135,7 @@ function writeEQFile(net::Sparlectra.Net, ctx::CGMESContext, path::AbstractStrin
     end
 
     # ACLineSegments + terminals.
+    _writePatlLimitType(io, ctx, net)
     for (i, line) in enumerate(net.linesAC)
       lname = line.comp.cName
       vn = line.comp.cVN
@@ -1150,6 +1193,7 @@ function writeEQFile(net::Sparlectra.Net, ctx::CGMESContext, path::AbstractStrin
         println(io, "    <cim:ACDCTerminal.sequenceNumber>$(seq)</cim:ACDCTerminal.sequenceNumber>")
         println(io, "  </cim:Terminal>")
       end
+      _writeLineCurrentLimits(io, ctx, net, i, lname, vn)
     end
 
     # Transformers: two ends per unit; the full impedance sits on end 2 (the

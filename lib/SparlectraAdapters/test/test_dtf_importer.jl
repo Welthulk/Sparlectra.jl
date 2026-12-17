@@ -17,8 +17,8 @@
 #          DTFCase checks, the configured tap-changer model, the typed
 #          phase-tap model on windings, and the untracked FOR001 fixture
 # The reference decks are untracked; the tests that read them run through
-# with_dtf_data (test/dtf_test_data.jl): required locally and in the night,
-# recorded as skipped in a CI run without SPARLECTRA_DTF_DIR.
+# with_dtf_data (test/dtf_test_data.jl): run where SPARLECTRA_DTF_DIR or the
+# data folder holds them, recorded as skipped everywhere else.
 
 function _synthetic_dtf_case(; kind::Char = 'T', g_s::Float64 = 4.0e-5, b_s::Float64 = -1.0e-5, path::String = "synthetic")
   return SparlectraAdapters.DTFImporter.DTFCase(

@@ -118,9 +118,13 @@ solve of a batch) and on again when the last run of the process has ended,
 also after an error. Runs that overlap (threads, Web UI jobs) count
 against one process-wide counter. A run allocates several times the size of
 its network without collecting; the memory guard checks the resident size
-once per Newton iteration and collects once when it passes
-`runtime.gc_pause.max_resident_gb` (`auto`: half of the physical memory;
-every worker process of the pool gets its share). `with_gc_paused(f)` runs
+and the uncollected heap once per Newton iteration and per batch item and
+collects once when the larger of both passes
+`runtime.gc_pause.max_resident_gb` (`auto`: the process size plus half of
+the memory that is free when the run starts, at most half of the physical
+memory; every worker process of the pool gets its share). The heap counts
+because Windows trims the resident size of a process under memory pressure,
+so the resident size alone let a long batch grow into the page file. `with_gc_paused(f)` runs
 any function as such a run, `gc_pause_status()` shows the counter, the limit
 and the collections of the guard.
 

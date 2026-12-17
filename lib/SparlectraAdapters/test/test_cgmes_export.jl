@@ -328,6 +328,12 @@ function run_cgmes_export_tests()
     exported.prosumpsVec[1].referencePriority = 1
     exported.prosumpsVec[2].referencePriority = 3
     @test _solve!(exported)[2] == 0
+    # a line rating goes out as a PATL CurrentLimit on both terminals,
+    # I = S / (sqrt(3) U_n), and comes back as the branch rating
+    is_line(br) = Sparlectra._branch_build_kind(br) !== :transformer
+    for br in exported.branchVec
+      is_line(br) && (br.sn_MVA = 123.0)
+    end
     dir = mktempdir()
     notes = String[]
     files = writeCGMESFiles(exported; path = dir, created = _EXPORT_STAMP, notices = notes)
@@ -349,6 +355,9 @@ function run_cgmes_export_tests()
     @test length(net2.prosumpsVec) == length(original.prosumpsVec)
     @test length(net2.shuntVec) == length(original.shuntVec)
     @test length(net2.linkVec) == length(original.linkVec)
+    n_lines = count(is_line, exported.branchVec)
+    @test length(collect(eachmatch(r"<cim:CurrentLimit ", eq))) == 2 * n_lines
+    @test count(br -> is_line(br) && isapprox(something(br.sn_MVA, 0.0), 123.0; rtol = 1e-8), net2.branchVec) == n_lines
     # the reconstructed transformer carries ratio AND shift exactly
     tbr = [br for br in net2.branchVec if occursin("_2WT_", br.comp.cName)]
     @test length(tbr) == 1

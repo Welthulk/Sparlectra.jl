@@ -26,7 +26,7 @@ const _ADAPTER_GUI_KEYS = Dict{Symbol,Vector{String}}(
                 "matpower_import.apply_branch_names", "matpower_import.apply_branch_kind", "matpower_import.import_for001_contingencies",
                 "matpower_import.matpower_dcline_mode"],
   :cgmes => ["cgmes_import.start_values", "cgmes_import.require_boundary", "cgmes_import.infer_base_voltages", "cgmes_import.map_energy_source",
-             "cgmes_import.map_power_electronics", "cgmes_import.shunt_control", "cgmes_import.read_dynamics",
+             "cgmes_import.map_power_electronics", "cgmes_import.shunt_control", "cgmes_import.tap_control", "cgmes_import.machine_control", "cgmes_import.read_dynamics",
              "cgmes_import.equivalent_injection_as_source", "cgmes_import.hvdc_mode", "cgmes_import.area_source"],
   :powsybl => ["powsybl_import.base_mva", "powsybl_import.hvdc_mode", "powsybl_import.slack_ids", "powsybl_import.multi_slack",
                "powsybl_import.remote_regulation"],
@@ -34,7 +34,7 @@ const _ADAPTER_GUI_KEYS = Dict{Symbol,Vector{String}}(
 )
 
 const _ADAPTER_BOOL_KEYS = ("cgmes_import.require_boundary", "cgmes_import.infer_base_voltages", "cgmes_import.map_energy_source",
-  "cgmes_import.map_power_electronics", "cgmes_import.shunt_control", "cgmes_import.read_dynamics", "cgmes_import.equivalent_injection_as_source",
+  "cgmes_import.map_power_electronics", "cgmes_import.shunt_control", "cgmes_import.tap_control", "cgmes_import.machine_control", "cgmes_import.read_dynamics", "cgmes_import.equivalent_injection_as_source",
   "powsybl_import.multi_slack", "matpower_import.apply_bus_names", "matpower_import.apply_branch_names", "matpower_import.apply_branch_kind",
   "matpower_import.import_for001_contingencies", "matpower_export.write_solution")
 

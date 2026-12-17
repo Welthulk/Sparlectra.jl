@@ -68,8 +68,8 @@ const SHOW_PACKAGE_WARNINGS = get(ENV, "SPARLECTRA_TEST_SHOW_WARNINGS", "0") == 
 global_logger(SHOW_PACKAGE_WARNINGS ? ConsoleLogger(stderr, Logging.Warn) : QuietPackageWarnings(ConsoleLogger(stderr, Logging.Warn)))
 
 include("test_runner_helpers.jl")
-# the local DTF reference decks: required locally and in the night, recorded
-# as skipped in a CI run without SPARLECTRA_DTF_DIR (with_dtf_data)
+# the local DTF reference decks: run where they are found, recorded as
+# skipped without them (with_dtf_data)
 include("dtf_test_data.jl")
 
 struct TestGroup

@@ -60,8 +60,18 @@ function _resident_bytes()::Int
   return rc == 0 ? Int(r[]) : 0
 end
 
-# runtime.gc_pause resolved to (enabled, limit in bytes): `auto` is half of
-# the physical memory, 0 GB switches the guard off.
+# The size the guard compares with its limit: the resident size or the GC
+# heap with the garbage not yet collected, whichever is larger. The heap
+# term matters on Windows, where the resident size is the working set: under
+# memory pressure Windows trims it, the resident size stays below the limit
+# while the paused heap keeps growing, and the machine pages instead of
+# collecting (an N-1 batch of 2039 outages on a 1354-bus net grows the heap
+# by about 10 MB per outage).
+_guard_bytes()::Int = max(_resident_bytes(), Int(Base.gc_live_bytes()))
+
+# runtime.gc_pause resolved to (enabled, limit in bytes): `auto` is the
+# current size plus half of the memory that is free now, at most half of the
+# physical memory; 0 GB switches the guard off.
 function _gc_pause_settings()::Tuple{Bool,Int}
   ov = _GC_PAUSE_OVERRIDE[]
   ov === nothing || return ov
@@ -71,7 +81,10 @@ end
 
 function _gc_pause_limit_bytes(max_resident_gb::AbstractString)::Int
   v = lowercase(strip(max_resident_gb))
-  v == "auto" && return Int(Sys.total_memory() ÷ 2)
+  # half of the physical memory alone ignores what other programs hold: on a
+  # machine with little free memory the paused heap reached the swap long
+  # before that limit and a batch stalled for minutes
+  v == "auto" && return Int(min(Sys.total_memory() ÷ 2, _guard_bytes() + Sys.free_memory() ÷ 2))
   return round(Int, parse(Float64, v) * 2^30)
 end
 
@@ -146,7 +159,7 @@ end
 function _gc_collect_once!(st::_GcPauseState)
   GC.gc()
   st.guard_collections += 1
-  rss = _resident_bytes()
+  rss = _guard_bytes()
   @atomic st.next_collect_bytes = max(st.limit_bytes, rss + st.limit_bytes ÷ 4)
   @atomic st.tripped = false
   tid = Threads.threadid()
@@ -158,10 +171,10 @@ end
     _gc_pause_guard!() -> Nothing
 
 The memory guard, called once per Newton iteration and per batch item:
-nothing while no run pauses the GC or the resident memory is below the
-limit. Above it the thread gives its GC flag back; the thread that gives
-back the last flag collects once, and the runs pause again from the next
-item on. With one run in the process (a worker process, a single power
+nothing while no run pauses the GC or the larger of resident size and
+uncollected heap is below the limit. Above it the thread gives its GC flag
+back; the thread that gives back the last flag collects once, and the runs
+pause again from the next item on. With one run in the process (a worker process, a single power
 flow) that is one collection right here.
 """
 function _gc_pause_guard!()
@@ -169,7 +182,7 @@ function _gc_pause_guard!()
   (@atomic st.active) || return nothing
   due = @atomic st.next_collect_bytes
   due > 0 || return nothing
-  rss = _resident_bytes()
+  rss = _guard_bytes()
   peak = @atomic st.peak_resident_bytes
   rss > peak && (@atomic st.peak_resident_bytes = rss)
   rss > due || return nothing

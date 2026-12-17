@@ -567,6 +567,9 @@ done
 # their image once before the suite starts
 if [ "$gate" = "adapters" ]
 then
+  # their manifest takes Sparlectra from this tree (the Project.toml has no
+  # [sources]; tools/develop_adapters_env.jl)
+  julia --startup-file=no "$run_root/tools/develop_adapters_env.jl" "$run_root" || exit 1
   julia --startup-file=no --project="$run_root/lib/SparlectraAdapters" -e "using SparlectraAdapters" || exit 1
 fi
 # the environment of the application: SparlectraApp from its checkout, the
