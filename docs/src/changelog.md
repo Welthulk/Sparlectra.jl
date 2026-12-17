@@ -1,3 +1,7 @@
+# Version 2.0.2 - 2026-12-17
+
+- No code changes. The README says which packages of 2.0 are not registered yet.
+
 # Version 2.0.1 - 2026-12-17
 
 - **Fixed:** An N-1 run with several threads on a large grid no longer stalls after a few hundred outages. The memory guard of the GC pause collects again.
