@@ -1,3 +1,8 @@
+# Version 2.0.1 - 2026-12-17
+
+- **Fixed:** An N-1 run with several threads on a large grid no longer stalls after a few hundred outages. The memory guard of the GC pause collects again.
+- **Fixed:** State estimation keeps the flow measurements of a line between two busbars joined by closed switches.
+
 # Version 2.0.0 - 2026-12-15
 
 Breaking release: Sparlectra is split into packages. See [Moving from 1.x to 2.0](migration_2_0.md).

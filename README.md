@@ -2,6 +2,12 @@
 
 Power-system analysis in Julia: AC and DC power flow, quasi-static time series, WLS state estimation with tap estimation, IEC 60909 short circuit, scenarios and N-1 contingency; import of CGMES, MATPOWER, PowSyBl IIDM, DTF and SCF, export of CGMES, MATPOWER and SCF.
 
+> **Note on version 2.0:** Sparlectra 2.0 is split into packages. The core is registered;
+> SparlectraAdapters (MATPOWER, CGMES, PowSyBl, DTF), SparlectraApp (Web UI) and
+> SparlectraWorkshops are still on their way into the General registry. Until they are
+> registered, only the core can be installed with `Pkg.add`, and the import of those
+> formats, the Web UI and the workshops are not available from the registry.
+
 [![Documentation](https://github.com/Welthulk/Sparlectra.jl/actions/workflows/jekyll-gh-pages.yml/badge.svg)](https://welthulk.github.io/Sparlectra.jl/)
 [![Version](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2FWelthulk%2FSparlectra.jl%2Fmain%2FProject.toml&query=%24.version&label=version&prefix=v&color=blue)](https://github.com/Welthulk/Sparlectra.jl/blob/main/Project.toml)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
