@@ -60,9 +60,7 @@ jobs:
   # tests the package, with the test dependencies of its [extras]. The DTF
   # reference decks are in no repository; those tests are recorded as
   # skipped. Downloaded MATPOWER cases land in the scratch space of
-  # SparlectraAdapters, which julia-actions/cache keeps. Coverage of the
-  # adapter sources goes to Codecov under the flag `adapters` (the token is
-  # the repository secret CODECOV_TOKEN).
+  # SparlectraAdapters, which julia-actions/cache keeps. No coverage run.
   adapters:
     name: SparlectraAdapters - Julia ${{ matrix.version }} - ${{ github.event_name }}
     runs-on: ubuntu-latest
@@ -82,14 +80,6 @@ jobs:
       - uses: julia-actions/julia-runtest@v1
         with:
           project: lib/SparlectraAdapters
+          coverage: false
         env:
           SPARLECTRA_TEST_PROFILE: all
-      - uses: julia-actions/julia-processcoverage@v1
-        with:
-          directories: lib/SparlectraAdapters/src
-      - uses: codecov/codecov-action@v5
-        with:
-          files: lcov.info
-          flags: adapters
-          token: ${{ secrets.CODECOV_TOKEN }}
-          fail_ci_if_error: false
