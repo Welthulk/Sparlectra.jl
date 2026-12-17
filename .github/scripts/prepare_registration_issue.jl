@@ -189,8 +189,8 @@ function main(args::Vector{String})
     # a package in a subdirectory shares the changelog with the root but
     # not its version: the version is the one of its own Project.toml. Its
     # first registration carries the package description as notes, a later
-    # one the changelog entry of that version (2026-12-17: the newest entry
-    # was the core 2.0.1 while SparlectraAdapters was at 2.0.0)
+    # one the changelog entry of that version (the newest entry may belong
+    # to a core release while the package keeps its version)
     "$(prefix)v$(projectVersion)" ∉ tags || error("$(package) v$(projectVersion) is already tagged; raise the version in $(projectFile).")
     idx = findfirst(e -> e.version == projectVersion, entries)
     if firstRegistration
