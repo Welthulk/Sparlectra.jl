@@ -5088,8 +5088,7 @@
           "node": 38,
           "sensor": 247,
           "sigma": 1.0,
-          "type": "Q",
-          "value": -6.74942049
+          "type": "Q"
         },
         {
           "node": 57,
@@ -5173,8 +5172,7 @@
           "node": 48,
           "sensor": 252,
           "sigma": 1.0,
-          "type": "P",
-          "value": 0.00750886704
+          "type": "P"
         },
         {
           "node": 48,
@@ -5289,8 +5287,7 @@
           "node": 8,
           "sensor": 258,
           "sigma": 1.0,
-          "type": "Q",
-          "value": -5.38681129
+          "type": "Q"
         },
         {
           "node": 17,
@@ -5350,7 +5347,8 @@
           "node": 45,
           "sensor": 202,
           "sigma": 0.55,
-          "type": "U"
+          "type": "U",
+          "value": 108.368872
         },
         {
           "node": 45,
@@ -5614,8 +5612,7 @@
           "node": 9,
           "sensor": 276,
           "sigma": 1.0,
-          "type": "Q",
-          "value": 0.0304144002
+          "type": "Q"
         },
         {
           "node": 49,
@@ -5651,8 +5648,7 @@
           "node": 18,
           "sensor": 278,
           "sigma": 1.0,
-          "type": "Q",
-          "value": -0.562905044
+          "type": "Q"
         },
         {
           "node": 42,
@@ -5664,8 +5660,7 @@
           "node": 42,
           "sensor": 279,
           "sigma": 1.0,
-          "type": "P",
-          "value": 0.974359987
+          "type": "P"
         },
         {
           "node": 42,
@@ -5677,8 +5672,7 @@
           "node": 3,
           "sensor": 220,
           "sigma": 0.1,
-          "type": "U",
-          "value": 19.8930857
+          "type": "U"
         },
         {
           "node": 3,
@@ -5697,7 +5691,7 @@
           "sensor": 221,
           "sigma": 0.1,
           "type": "U",
-          "value": 19.8174823415226431
+          "value": 19.8174823
         },
         {
           "node": 27,
@@ -5733,8 +5727,7 @@
           "node": 40,
           "sensor": 223,
           "sigma": 0.1,
-          "type": "U",
-          "value": 19.9665715
+          "type": "U"
         },
         {
           "node": 40,
@@ -5800,8 +5793,7 @@
           "node": 51,
           "sensor": 286,
           "sigma": 1.0,
-          "type": "Q",
-          "value": 0.850973421
+          "type": "Q"
         },
         {
           "node": 50,
@@ -5825,7 +5817,8 @@
           "node": 20,
           "sensor": 228,
           "sigma": 0.1,
-          "type": "U"
+          "type": "U",
+          "value": 19.988742
         },
         {
           "node": 20,
@@ -5861,8 +5854,7 @@
           "node": 15,
           "sensor": 230,
           "sigma": 0.1,
-          "type": "U",
-          "value": 19.7524386
+          "type": "U"
         },
         {
           "node": 15,
@@ -5880,14 +5872,14 @@
           "node": 10,
           "sensor": 231,
           "sigma": 0.1,
-          "type": "U",
-          "value": 19.7189608151585727
+          "type": "U"
         },
         {
           "node": 10,
           "sensor": 291,
           "sigma": 1.0,
-          "type": "P"
+          "type": "P",
+          "value": -2.63184679
         },
         {
           "node": 10,
@@ -5899,8 +5891,7 @@
           "node": 53,
           "sensor": 232,
           "sigma": 0.1,
-          "type": "U",
-          "value": 19.250636
+          "type": "U"
         },
         {
           "node": 53,
@@ -5918,7 +5909,8 @@
           "node": 16,
           "sensor": 233,
           "sigma": 0.1,
-          "type": "U"
+          "type": "U",
+          "value": 19.0784088480818803
         },
         {
           "node": 16,
@@ -5937,7 +5929,7 @@
           "sensor": 234,
           "sigma": 0.1,
           "type": "U",
-          "value": 18.9317567
+          "value": 18.9317566826259043
         },
         {
           "node": 41,
@@ -5974,7 +5966,7 @@
           "sensor": 236,
           "sigma": 0.1,
           "type": "U",
-          "value": 18.5410882947661104
+          "value": 18.5410883
         },
         {
           "node": 4,
@@ -6010,7 +6002,8 @@
           "node": 36,
           "sensor": 238,
           "sigma": 0.1,
-          "type": "U"
+          "type": "U",
+          "value": 19.0276955
         },
         {
           "node": 36,
@@ -6064,7 +6057,8 @@
           "node": 28,
           "sensor": 241,
           "sigma": 0.1,
-          "type": "U"
+          "type": "U",
+          "value": 18.5743833
         },
         {
           "node": 28,
@@ -6076,14 +6070,14 @@
           "node": 28,
           "sensor": 301,
           "sigma": 1.0,
-          "type": "Q"
+          "type": "Q",
+          "value": -0.0623485823
         },
         {
           "node": 54,
           "sensor": 242,
           "sigma": 0.1,
-          "type": "U",
-          "value": 18.5432208
+          "type": "U"
         },
         {
           "node": 54,
@@ -6185,7 +6179,8 @@
             "branch": 87,
             "side": "to"
           },
-          "type": "P"
+          "type": "P",
+          "value": 23.1922429
         },
         {
           "sensor": 312,
@@ -6428,8 +6423,7 @@
             "branch": 74,
             "side": "from"
           },
-          "type": "P",
-          "value": -27.6800416
+          "type": "P"
         },
         {
           "sensor": 339,
@@ -6492,7 +6486,8 @@
             "branch": 79,
             "side": "to"
           },
-          "type": "P"
+          "type": "P",
+          "value": 20.4476443
         },
         {
           "sensor": 346,
@@ -6510,7 +6505,8 @@
             "branch": 123,
             "side": "to"
           },
-          "type": "P"
+          "type": "P",
+          "value": -17.0035089
         },
         {
           "sensor": 348,
@@ -6519,8 +6515,7 @@
             "branch": 110,
             "side": "from"
           },
-          "type": "P",
-          "value": 0.66200273
+          "type": "P"
         },
         {
           "sensor": 349,
@@ -6547,7 +6542,8 @@
             "branch": 83,
             "side": "to"
           },
-          "type": "P"
+          "type": "P",
+          "value": 12.1270563
         },
         {
           "sensor": 352,
@@ -6610,8 +6606,7 @@
             "branch": 88,
             "side": "from"
           },
-          "type": "P",
-          "value": 10.5226889
+          "type": "P"
         },
         {
           "sensor": 359,
@@ -6620,8 +6615,7 @@
             "branch": 88,
             "side": "to"
           },
-          "type": "P",
-          "value": -10.2292842
+          "type": "P"
         },
         {
           "sensor": 360,
@@ -6955,8 +6949,7 @@
             "branch": 109,
             "side": "from"
           },
-          "type": "P",
-          "value": 7.348282
+          "type": "P"
         },
         {
           "sensor": 397,
@@ -7046,7 +7039,8 @@
             "branch": 80,
             "side": "from"
           },
-          "type": "P"
+          "type": "P",
+          "value": 3.21416209
         },
         {
           "sensor": 407,
@@ -7181,8 +7175,7 @@
             "branch": 120,
             "side": "to"
           },
-          "type": "P",
-          "value": -9.45665568
+          "type": "P"
         },
         {
           "sensor": 422,
@@ -7272,7 +7265,8 @@
             "branch": 76,
             "side": "to"
           },
-          "type": "P"
+          "type": "P",
+          "value": 1.46413838
         },
         {
           "sensor": 432,
@@ -7389,8 +7383,7 @@
             "branch": 134,
             "side": "from"
           },
-          "type": "P",
-          "value": 53.2101941
+          "type": "P"
         },
         {
           "sensor": 445,
@@ -7444,7 +7437,8 @@
             "branch": 133,
             "side": "from"
           },
-          "type": "P"
+          "type": "P",
+          "value": 8.61122177
         },
         {
           "sensor": 451,
@@ -7459,7 +7453,7 @@
     },
     "meta": {
       "case_name": "sp_case60",
-      "created_by": "Sparlectra 1.5.0",
+      "created_by": "Sparlectra 2.0.0",
       "f_nom": 50.0,
       "intended_calculations": ["power_flow", "state_estimation", "short_circuit", "contingency", "scenarios"],
       "notes": "Self-built Sparlectra demo network; the bus count in the name does not make it the IEEE case of that size, and no data was taken from MATPOWER, DTF or any other source.",

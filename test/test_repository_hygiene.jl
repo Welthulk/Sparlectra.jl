@@ -237,9 +237,9 @@ function run_repository_hygiene_tests()
         repo = _repository_root()
         # the shipped demo cases: provenance in the file, a case config that
         # pins the tolerance (machine-neutral), the bad-data twin, and the
-        # size budget (420 kB per bundle since the place names; 950 kB total
-        # since 1.2.0, for the multi-area case
-        # sp_case10_areas)
+        # size budget (520 kB per bundle since the line diagram layout of
+        # 2.0.0, 420 kB before; 950 kB total since 1.2.0, for the multi-area
+        # case sp_case10_areas)
         scf_dir = joinpath(repo, "data", "scf")
         for name in ("sp_case5", "sp_case14", "sp_case60", "sp_case188")
           scf_path = joinpath(scf_dir, "$(name).scf.json")
@@ -248,13 +248,14 @@ function run_repository_hygiene_tests()
           @test occursin("scope: case", read(Sparlectra.case_config_path(scf_path), String))
           @test Sparlectra.load_case_config(scf_path)["power_flow.tol"] == 1.0e-8
           bundle = filter(f -> startswith(f, name), readdir(scf_dir))
-          @test sum(filesize(joinpath(scf_dir, f)) for f in bundle) < 420_000
+          @test sum(filesize(joinpath(scf_dir, f)) for f in bundle) < 520_000
           baddata = joinpath(scf_dir, "$(name).measurements.baddata.csv")
           @test isfile(baddata) && occursin("baddata", read(baddata, String))
         end
         # 2.0.0: the SCF test cases sp_case9 and sp_case118 of the core tests
-        # (converted from MATPOWER, 267 kB together) raised the cap from 950 kB
-        @test sum(filesize(joinpath(scf_dir, f)) for f in filter(f -> startswith(f, "sp_case"), readdir(scf_dir))) < 1_250_000
+        # (converted from MATPOWER, 267 kB together) raised the cap from 950 kB,
+        # the line diagram layout of the standard cases to 1.45 MB
+        @test sum(filesize(joinpath(scf_dir, f)) for f in filter(f -> startswith(f, "sp_case"), readdir(scf_dir))) < 1_450_000
     end)() end
 
     @testset "Gate script refuses a foreign repository" begin (function ()
