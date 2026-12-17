@@ -53,11 +53,16 @@ jobs:
         env:
           SPARLECTRA_TEST_PROFILE: fast
   # SparlectraAdapters (lib/SparlectraAdapters) against the Sparlectra of
-  # this checkout: its Project.toml takes Sparlectra from ../.. through
-  # [sources]. The fast profile of its suite (hand calculations, MATPOWER
-  # header, ENTSO-E SV, OpenLoadFlow references); the full suite runs in the
-  # gate set before a release. Downloaded MATPOWER cases land in the scratch
-  # space of SparlectraAdapters, which julia-actions/cache keeps.
+  # this checkout: tools/develop_adapters_env.jl records the checkout in the
+  # manifest of the adapters (their Project.toml has no [sources], which
+  # would break Pkg.test of an installed package). Pkg.test runs the all
+  # profile of its suite, the way a user
+  # tests the package, with the test dependencies of its [extras]. The DTF
+  # reference decks are in no repository; those tests are recorded as
+  # skipped. Downloaded MATPOWER cases land in the scratch space of
+  # SparlectraAdapters, which julia-actions/cache keeps. Coverage of the
+  # adapter sources goes to Codecov under the flag `adapters` (the token is
+  # the repository secret CODECOV_TOKEN).
   adapters:
     name: SparlectraAdapters - Julia ${{ matrix.version }} - ${{ github.event_name }}
     runs-on: ubuntu-latest
@@ -73,5 +78,18 @@ jobs:
         with:
           version: ${{ matrix.version }}
       - uses: julia-actions/cache@v3
-      - run: julia --project=lib/SparlectraAdapters -e 'using Pkg; Pkg.instantiate()'
-      - run: julia --project=lib/SparlectraAdapters lib/SparlectraAdapters/test/runtests.jl fast
+      - run: julia --startup-file=no tools/develop_adapters_env.jl
+      - uses: julia-actions/julia-runtest@v1
+        with:
+          project: lib/SparlectraAdapters
+        env:
+          SPARLECTRA_TEST_PROFILE: all
+      - uses: julia-actions/julia-processcoverage@v1
+        with:
+          directories: lib/SparlectraAdapters/src
+      - uses: codecov/codecov-action@v5
+        with:
+          files: lcov.info
+          flags: adapters
+          token: ${{ secrets.CODECOV_TOKEN }}
+          fail_ci_if_error: false
