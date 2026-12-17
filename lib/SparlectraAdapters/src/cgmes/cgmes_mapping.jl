@@ -5073,7 +5073,52 @@ function importCGMES(;
   # dynamics blocks would count as unresolved there)
   dl = path isa CGMESStore ? path : loadCGMES(path; profile_filter = Set([:DL]))
   net.layout = _cgmesLayout(dl, store, topo, ctx.element_by_mrid, net, ctx.messages)
+  _cgmesLineRatings!(net, store, ctx.element_by_mrid, ctx.messages)
   return CGMESImportResult(net, store, topo, sc, slack_bus, ctx.messages, ctx.branch_side, ctx.skipped, no_sv_buses, ctx.element_by_mrid, sv_tap_step_fits, dynamics)
+end
+
+# The permanent current limit (PATL) of every ACLineSegment as the rating of
+# its branch, sn_MVA = sqrt(3) * U_n * I: the loading and the overload flag
+# of a line need it. A limit set hangs on a terminal or on the equipment; a
+# limit counts as PATL when its type says limitType patl, or, without a
+# limitType, when the type has no acceptableDuration or is named PATL. The
+# smallest PATL over both ends wins. A branch with a rating of its own keeps it.
+function _cgmesLineRatings!(net::Sparlectra.Net, store::CGMESStore, element_by_mrid::Dict{String,Tuple{Symbol,Int}}, messages::Vector{String})
+  countOf(store, :CurrentLimit) == 0 && return 0
+  best = Dict{Int,Float64}()
+  for lim in objectsOf(store, :CurrentLimit)
+    i_a = num(lim, :value)
+    (i_a === nothing || !(i_a > 0.0)) && continue
+    typ = ref(store, lim, :OperationalLimitType)
+    typ === nothing && continue
+    kind = enumval(typ, :limitType)
+    is_patl = kind === nothing ? (num(typ, :acceptableDuration) === nothing || str(typ, :name, "") == "PATL") : endswith(kind, ".patl")
+    is_patl || continue
+    ols = ref(store, lim, :OperationalLimitSet)
+    ols === nothing && continue
+    eq = ref(store, ols, :Equipment)
+    if eq === nothing
+      term = ref(store, ols, :Terminal)
+      term === nothing && continue
+      eq = ref(store, term, :ConductingEquipment)
+    end
+    (eq === nothing || eq.class !== :ACLineSegment) && continue
+    key = get(element_by_mrid, eq.mrid, nothing)
+    (key === nothing || key[1] !== :branch) && continue
+    br = net.branchVec[key[2]]
+    vn = Sparlectra.getNodeVn(net.nodeVec[br.fromBus])
+    s = sqrt(3.0) * vn * i_a / 1000.0
+    best[key[2]] = min(get(best, key[2], Inf), s)
+  end
+  n = 0
+  for (k, s) in best
+    br = net.branchVec[k]
+    br.sn_MVA !== nothing && br.sn_MVA > 0.0 && continue
+    br.sn_MVA = s
+    n += 1
+  end
+  n > 0 && push!(messages, string("notice: ", n, " line rating(s) from the PATL current limits"))
+  return n
 end
 
 """

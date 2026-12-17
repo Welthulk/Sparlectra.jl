@@ -918,6 +918,8 @@ const CONFIG_OVERRIDE_REPORT_KEYS = String[
   "cgmes_import.map_energy_source",
   "cgmes_import.map_power_electronics",
   "cgmes_import.shunt_control",
+  "cgmes_import.tap_control",
+  "cgmes_import.machine_control",
   "cgmes_import.read_dynamics",
   "cgmes_import.equivalent_injection_as_source",
   "cgmes_import.area_source",

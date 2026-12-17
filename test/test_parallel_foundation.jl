@@ -125,6 +125,11 @@ function run_parallel_foundation_tests()
         @test gc_pause_status().paused
       end
       @test gc_pause_status().guard_collections == before + 1
+      # the auto limit leaves the memory other programs hold alone: at most
+      # the current size plus half of what is free (an N-1 batch paged on a
+      # machine with little free memory under the old half-of-RAM limit)
+      @test Sparlectra._gc_pause_limit_bytes("auto") <= Sparlectra._guard_bytes() + Sys.free_memory() ÷ 2 + 2^28
+      @test Sparlectra._gc_pause_limit_bytes("auto") <= Sys.total_memory() ÷ 2
       if Threads.nthreads() > 1
         println("      GC pause on several threads: RAN ($(Threads.nthreads()) threads)")
         seen = fetch.([Threads.@spawn with_gc_paused(() -> (sleep(0.05); gc_pause_status().active_runs); enabled = true) for _ = 1:8])

@@ -81,9 +81,9 @@ Summary (`@test_skip` counts as Broken), and at the end one line
 `run_gates: profiles with skipped/broken tests: ...` (or `none`). The DTF
 tests of the SparlectraAdapters suite read the local reference decks
 FOR001.DAT to FOR001E.DAT and FOR002.DAT from `SPARLECTRA_DTF_DIR` (default
-`lib/SparlectraAdapters/data/DTF`): without them a local run fails with that
-reason, and a CI run (`CI=true`) without `SPARLECTRA_DTF_DIR` records them
-as `@test_skip` with a `SKIPPED` line, so they show in that count. With `--release` such a count
+`lib/SparlectraAdapters/data/DTF`): the decks are in no repository, and a
+run without them records these tests as `@test_skip` with a `SKIPPED` line
+that names the missing decks, so they show in that count. With `--release` such a count
 fails the gate: it exits with 4 after all profiles ran, unless a profile
 failed, which keeps its own exit code. Release gate sets run with
 `--release`; the daily run records the line without it.
@@ -111,7 +111,14 @@ source; the runner refuses a group in two profiles or in none):
 
 `lib/SparlectraAdapters/test/runtests.jl` tests the format adapters in the
 environment of their package. Profile selection as above (CLI argument,
-then `SPARLECTRA_TEST_PROFILE`), default `all`:
+then `SPARLECTRA_TEST_PROFILE`), default `all`. `Pkg.test("SparlectraAdapters")`
+runs that default with the test dependencies of its `[extras]`. The
+Project.toml of the adapters has no `[sources]` entry (an installed package
+could not resolve a relative path); in a checkout
+`julia --startup-file=no tools/develop_adapters_env.jl` records the
+Sparlectra of the checkout in the manifest of the adapters, once per clone
+or work tree (CI, `tools/run_gates.sh adapters` and the testbook check run
+it themselves):
 
 | Profile | Command | Scope |
 |---|---|---|
@@ -592,6 +599,7 @@ consistency:
 julia --project=. -e 'using Pkg; Pkg.instantiate()'
 julia --project=. test/runtests.jl
 SPARLECTRA_TEST_PROFILE=extended julia --project=. test/runtests.jl
+julia --startup-file=no tools/develop_adapters_env.jl   # once per clone: the adapters take Sparlectra from this checkout
 julia --project=lib/SparlectraAdapters lib/SparlectraAdapters/test/runtests.jl all
 sh tools/run_gates.sh app        # SparlectraApp.jl next to this checkout
 sh tools/run_gates.sh workshops  # SparlectraWorkshops.jl next to this checkout
@@ -616,6 +624,7 @@ $env:SPARLECTRA_TEST_PROFILE="extended"
 julia --project=. test/runtests.jl
 Remove-Item Env:SPARLECTRA_TEST_PROFILE
 
+julia --startup-file=no tools/develop_adapters_env.jl   # once per clone: the adapters take Sparlectra from this checkout
 julia --project=lib/SparlectraAdapters lib/SparlectraAdapters/test/runtests.jl all
 julia docs/make.jl
 ```

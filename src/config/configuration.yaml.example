@@ -974,8 +974,9 @@ runtime:
     # an integer string caps the worker processes.
     max_processes: auto
   # The garbage collector is off while a power flow runs and on again when
-  # the last run of the process ends. Above max_resident_gb (auto = half of
-  # the physical memory, 0 = no guard) the guard collects once.
+  # the last run of the process ends. Above max_resident_gb (auto = the
+  # process size plus half of the free memory, at most half of the physical
+  # memory; 0 = no guard) the guard collects once.
   gc_pause:
     enabled: true
     max_resident_gb: auto

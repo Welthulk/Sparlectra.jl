@@ -1,5 +1,7 @@
 # SparlectraAdapters
 
+[![codecov](https://codecov.io/gh/Welthulk/Sparlectra.jl/branch/main/graph/badge.svg?flag=adapters)](https://app.codecov.io/gh/Welthulk/Sparlectra.jl?flags%5B0%5D=adapters)
+
 The format adapters of [Sparlectra.jl](https://github.com/Welthulk/Sparlectra.jl):
 they read network data in external formats into a Sparlectra network and
 write it back out. The library itself knows only its own case format (SCF);
@@ -16,9 +18,13 @@ Pkg.add("SparlectraAdapters")   # adds Sparlectra as a dependency
 
 ```julia
 using Sparlectra, SparlectraAdapters
-net = createNetFromMatPowerFile(filename = "case14.m")
-ite, erg = runpf!(net, 30, 1e-8, 0)
+file = joinpath(pkgdir(SparlectraAdapters), "data", "mpower", "sp_case9.m")
+net = createNetFromMatPowerFile(filename = file)
+ite, erg = runpf!(net, 30, 1e-8, 0)   # erg == 0: converged
 ```
+
+The example reads a MATPOWER case shipped with the package. Other MATPOWER
+cases are downloaded on demand with `ensure_casefile("case14.m")`.
 
 Loading the package registers its adapters with the library, so
 `import_case` and the conversion to SCF reach every format below.

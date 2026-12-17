@@ -87,11 +87,19 @@ function _powsybl_olf_config(; hysteresis_pu::Float64 = 1e-6)
   return SparlectraConfig(powerflow = pf, output = OutputConfig(logfile_results = :off, startup_latency_hint = false), control = ControlConfig())
 end
 
+# a copy of a fixture folder the test may edit: an installed package is read
+# only, and cp keeps the mode of its files
+function _writable_copy(src::AbstractString, dst::AbstractString)
+  cp(src, dst)
+  chmod(dst, 0o755; recursive = true)
+  return dst
+end
+
 function run_powsybl_importer_tests()
   @testset "bundle reader failures (ieee14)" begin (function ()
     mktempdir() do dir
       bad = joinpath(dir, "ieee14.powsybl")
-      cp(_powsybl_fixture("ieee14"), bad)
+      _writable_copy(_powsybl_fixture("ieee14"), bad)
       vl = joinpath(bad, "voltage_levels.csv")
       lines = readlines(vl)
       lines[1] = replace(lines[1], "\"nominal_v\"" => "\"nominal_kv\"")
@@ -476,7 +484,7 @@ function run_powsybl_importer_tests()
     # at tapPosition 16
     bnet_a, brep_a = mktempdir() do dir
       b = joinpath(dir, "nopos.powsybl")
-      cp(_powsybl_fixture("four_substations"), b)
+      _writable_copy(_powsybl_fixture("four_substations"), b)
       f = joinpath(b, "phase_tap_changers.csv")
       lines = readlines(f)
       k_row = only(i for i in eachindex(lines) if startswith(lines[i], "\"TWT\","))

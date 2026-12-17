@@ -1302,7 +1302,9 @@ end
 Typed configuration of the GC pause of a run (`runtime.gc_pause`): with
 `enabled` the garbage collector is off while a power flow or a batch runs
 and on again when the last run of the process ends. `max_resident_gb` is
-the limit of the memory guard: `"auto"` is half of the physical memory, a
+the limit of the memory guard: `"auto"` is the size of the process plus half of
+the memory that is free when the run starts, at most half of the physical
+memory, a
 number the limit in GB, `"0"` no guard. Above the limit the guard collects
 once and the pause goes on.
 """

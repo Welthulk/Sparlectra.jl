@@ -13,10 +13,10 @@
 # limitations under the License.
 
 # file: lib/SparlectraAdapters/test/test_matpower_example.jl
-# purpose: tests the MATPOWER runner: the standard path with warmup runs, the
-#          compact summary, the timing coverage of the performance profile,
-#          the benchmark mode with and without BenchmarkTools, and the
-#          runtime thread status
+# purpose: tests the README usage example and the MATPOWER runner: the
+#          standard path with warmup runs, the compact summary, the timing
+#          coverage of the performance profile, the benchmark mode with and
+#          without BenchmarkTools, and the runtime thread status
 using Sparlectra
 using LinearAlgebra
 using Test
@@ -29,6 +29,20 @@ using BenchmarkTools
 function run_matpower_example_tests()
   # the shipped case, so the runner never fetches anything
   case9 = abspath(joinpath(dirname(@__DIR__), "data", "mpower", "sp_case9.m"))
+
+  # The usage example of the README runs as written, without a download
+  # (2.0.0 shipped one that read a case14.m the package does not carry).
+  # The julia block that imports a case is taken from the README and
+  # evaluated in a fresh module.
+  @testset "README usage example" begin (function ()
+    readme = read(joinpath(dirname(@__DIR__), "README.md"), String)
+    blocks = [m.captures[1] for m in eachmatch(r"```julia\n(.*?)```"s, readme)]
+    code = blocks[findfirst(b -> occursin("createNetFromMatPowerFile", b), blocks)]
+    m = Module(:ReadmeExample)
+    Core.eval(m, Meta.parseall(code))
+    @test Core.eval(m, :erg) == 0
+    @test Core.eval(m, :net) isa Sparlectra.Net
+  end)() end
 
   # The only run of the standard (non-benchmark) path of run_matpower_case,
   # with the warmup loop switched on: two extra solves before the
@@ -170,7 +184,11 @@ power_flow:
       println("error: ", sprint(showerror, err))
     end
     """)
-    library = normpath(joinpath(@__DIR__, ".."))
+    # the project of this test session (the package folder in a checkout,
+    # the sandbox of Pkg.test for an installed package, whose folder has no
+    # manifest); the child does not load BenchmarkTools, so the extension
+    # stays off there
+    library = dirname(Base.active_project())
     # stderr goes into the same text, so a warning of the child process
     # would show in the assertions instead of in the test log
     buffer = IOBuffer()
