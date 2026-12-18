@@ -17,8 +17,7 @@
 #          for the "Request Julia Registration" workflow (.github/workflows/request_registration.yml)
 # Usage:   julia .github/scripts/prepare_registration_issue.jl [package]
 #          package: Sparlectra (default, the repository root)
-#          or one of the packages under lib/ (SparlectraAdapters,
-#          SparlectraBatch, SparlectraOnline). They share the changelog
+#          or SparlectraAdapters under lib/. Both share the changelog
 #          docs/src/changelog.md; a package in a subdirectory takes its
 #          version from its own Project.toml, is registered with `subdir=`,
 #          and TagBot tags it as `<package>-vX.Y.Z`.
@@ -29,7 +28,7 @@ using Dates
 
 const REPO_ROOT = normpath(joinpath(@__DIR__, "..", ".."))
 # the packages of this repository and their folders
-const PACKAGE_SUBDIRS = Dict("Sparlectra" => "", "SparlectraAdapters" => "lib/SparlectraAdapters", "SparlectraBatch" => "lib/SparlectraBatch", "SparlectraOnline" => "lib/SparlectraOnline")
+const PACKAGE_SUBDIRS = Dict("Sparlectra" => "", "SparlectraAdapters" => "lib/SparlectraAdapters")
 const CHANGELOG_FILE = joinpath(REPO_ROOT, "docs", "src", "changelog.md")
 const TITLE_FILE = joinpath(REPO_ROOT, "release_issue_title.txt")
 const BODY_FILE = joinpath(REPO_ROOT, "release_issue_body.txt")

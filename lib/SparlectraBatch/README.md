@@ -12,9 +12,12 @@ stay the same, so a study written against SparlectraBatch keeps working.
 
 ## Installation
 
+SparlectraBatch is not registered. It lives in the repository of Sparlectra and is
+installed from there:
+
 ```julia
 using Pkg
-Pkg.add("SparlectraBatch")
+Pkg.add(url = "https://github.com/Welthulk/Sparlectra.jl", subdir = "lib/SparlectraBatch")
 ```
 
 ## Example

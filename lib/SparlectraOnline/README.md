@@ -10,9 +10,12 @@ of each snapshot, from a file, a database or a telemetry link.
 
 ## Installation
 
+SparlectraOnline is not registered. It lives in the repository of Sparlectra and is
+installed from there:
+
 ```julia
 using Pkg
-Pkg.add("SparlectraOnline")
+Pkg.add(url = "https://github.com/Welthulk/Sparlectra.jl", subdir = "lib/SparlectraOnline")
 ```
 
 ## Example
