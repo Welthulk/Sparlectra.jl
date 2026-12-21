@@ -4,11 +4,13 @@ on:
   workflow_dispatch:
     inputs:
       package:
-        description: "Paket: Sparlectra (Wurzel), SparlectraAdapters (unter lib/, wird mit subdir= registriert)"
+        description: "Paket: Sparlectra (Wurzel) oder ein Paket unter lib/ (wird mit subdir= registriert)"
         type: choice
         options:
           - Sparlectra
           - SparlectraAdapters
+          - SparlectraBatch
+          - SparlectraDiagram
         default: Sparlectra
       force:
         description: "Trotzdem registrieren, wenn HEAD Workflow-Dateien aendert (TagBot muss dann manuell nachgetaggt werden)"
