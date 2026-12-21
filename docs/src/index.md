@@ -185,6 +185,17 @@ AI coding tools are used as an aid during development. Substantial parts of the 
 
 The development of Sparlectra.jl is supported by [SOPTIM AG](https://www.soptim.de), Aachen, Germany.
 
+## Support and Integration
+
+Community support is free: questions go to
+[Discussions](https://github.com/Welthulk/Sparlectra.jl/discussions),
+bugs to [Issues](https://github.com/Welthulk/Sparlectra.jl/issues).
+
+Commercial integration and support are planned. If you are
+interested, please get in touch via Discussions for now.
+
+Workshops and training are offered separately by the maintainer.
+
 ## Citing
 
 ```bibtex
