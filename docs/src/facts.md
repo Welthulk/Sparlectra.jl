@@ -8,7 +8,7 @@ steady-state power flow each device is a controllable network parameter
 (a reactive injection, a shunt susceptance, a series reactance, or a
 converter power) that the [outer control loop](control_framework.md)
 around `runpf!` drives toward a target. Hands-on: chapter 4 of the
-[advanced workshop tour](https://welthulk.github.io/SparlectraWorkshops.jl/generated/workshop_tour_advanced/),
+[advanced workshop tour](https://welthulk.github.io/Sparlectra.jl/generated/workshop_tour_advanced/),
 [`examples/others/exp_facts_limit_modes.jl`](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/examples/others/exp_facts_limit_modes.jl) (the three limit
 characteristics on one weak corridor, the SSSC window on a loop network)
 and [`examples/others/exp_facts_base_impedance.jl`](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/examples/others/exp_facts_base_impedance.jl) (a full UPFC on a meshed

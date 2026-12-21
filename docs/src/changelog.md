@@ -834,7 +834,7 @@ The workshop splits in two, and every solver reads the same network.
 
 - **The workshop tour splits into basic and advanced.** The basic tour
   carries Newcomer to Advanced (first network to Q(U) control); the new
-  [advanced tour](https://welthulk.github.io/SparlectraWorkshops.jl/generated/workshop_tour_advanced/) carries Expert and
+  [advanced tour](https://welthulk.github.io/Sparlectra.jl/generated/workshop_tour_advanced/) carries Expert and
   Beyond with room to breathe: remote voltage control, HVDC pairing,
   state estimation, the FACTS limit workshop (now with the in-range view
   and the generic element table), the N-1 workshop (now with worst-case
@@ -1048,7 +1048,7 @@ with honest `at_limit` when the target is out of reach. Shows up in the
 result tables like the tap controllers. Theory in
 [Series Compensation (TCSC)](series_compensation.md), example
 `exp_tcsc_series_reactance_control.jl`, Colab notebook
-[TCSC Flow Steering](https://welthulk.github.io/SparlectraWorkshops.jl/generated/workshop_series_compensation/). (#297)
+[TCSC Flow Steering](https://welthulk.github.io/Sparlectra.jl/generated/workshop_series_compensation/). (#297)
 
 ## Improvements
 
@@ -1082,8 +1082,8 @@ need no CGMES delivery for short-circuit studies. See
 
 - **Try Sparlectra in your browser:** two Colab workshop notebooks:
   an introduction (since merged into the
-  [workshop tour](https://welthulk.github.io/SparlectraWorkshops.jl/generated/workshop_tour/)) and
-  [Slack Types and Short Circuit](https://welthulk.github.io/SparlectraWorkshops.jl/generated/workshop_slack_short_circuit/).
+  [workshop tour](https://welthulk.github.io/Sparlectra.jl/generated/workshop_tour/)) and
+  [Slack Types and Short Circuit](https://welthulk.github.io/Sparlectra.jl/generated/workshop_slack_short_circuit/).
 - New theory page:
   [Slack Bus and External Grid Sources](slack_vs_source.md). (#299)
 
