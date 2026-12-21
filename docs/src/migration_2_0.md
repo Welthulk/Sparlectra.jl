@@ -14,7 +14,7 @@ to change.
 | MATPOWER, DTF, PowSyBl, CGMES and PGM import, their conversion to SCF, MATPOWER and CGMES export | `using SparlectraAdapters` (`lib/SparlectraAdapters`) |
 | Web UI, run API, PowerFlow service | `using SparlectraApp` (repository [SparlectraApp.jl](https://github.com/Welthulk/SparlectraApp.jl)); it loads `SparlectraAdapters` itself |
 | N-1 contingencies, scenarios, injection batches, QSTS | `using Sparlectra.Batch` |
-| workshops, notebooks, example programs (`examples/`, `notebooks/`, `docs/lit/` of the 1.x repository) | repository [SparlectraWorkshops.jl](https://github.com/Welthulk/SparlectraWorkshops.jl), package `SparlectraWorkshops`; the workshop installer is its `tools/install_workshops.jl`, the workshop pages are in its [documentation](https://welthulk.github.io/SparlectraWorkshops.jl/) |
+| workshops, notebooks, example programs (`examples/`, `notebooks/`, `docs/lit/` of the 1.x repository) | repository [SparlectraWorkshops.jl](https://github.com/Welthulk/SparlectraWorkshops.jl), package `SparlectraWorkshops`; the workshop installer is its `tools/install_workshops.jl`, the workshop pages are in this documentation under [Workshops](https://welthulk.github.io/Sparlectra.jl/workshops/) |
 
 - `using SparlectraAdapters` registers the importers with `import_case` and
   `run_sparlectra` and the configuration sections `matpower_import`,

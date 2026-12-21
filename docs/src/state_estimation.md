@@ -898,8 +898,8 @@ NASPI TR-006, *Phase Angle Calculations: Considerations and Use Cases*.
 
 ## Further examples and workshop material
 
-* 7-bus tutorial: [advanced workshop tour](https://welthulk.github.io/SparlectraWorkshops.jl/generated/workshop_tour_advanced/), [state-estimation notebook](https://welthulk.github.io/SparlectraWorkshops.jl/generated/workshop_state_estimation/)
-* Bad-data localization, elimination, robust estimation, shunt estimation: the [SE diagnostics notebook](https://welthulk.github.io/SparlectraWorkshops.jl/generated/workshop_se_diagnostics/)
-* Tap estimation, current measurements, PMU phasors, topology advisory, islands, $J$ versus $J_{active}$: the [taps, phasors and topology notebook](https://welthulk.github.io/SparlectraWorkshops.jl/generated/workshop_se_taps/)
+* 7-bus tutorial: [advanced workshop tour](https://welthulk.github.io/Sparlectra.jl/generated/workshop_tour_advanced/), [state-estimation notebook](https://welthulk.github.io/Sparlectra.jl/generated/workshop_state_estimation/)
+* Bad-data localization, elimination, robust estimation, shunt estimation: the [SE diagnostics notebook](https://welthulk.github.io/Sparlectra.jl/generated/workshop_se_diagnostics/)
+* Tap estimation, current measurements, PMU phasors, topology advisory, islands, $J$ versus $J_{active}$: the [taps, phasors and topology notebook](https://welthulk.github.io/Sparlectra.jl/generated/workshop_se_taps/)
 * Scripts in [`examples/state_estimation/`](https://github.com/Welthulk/SparlectraWorkshops.jl/tree/main/examples/state_estimation): `state_estimation_wls.jl`, `state_estimation_pmu_angles.jl`, `state_estimation_observability.jl`, `state_estimation_observable_islands.jl`, `state_estimation_passive_bus_zib_comparison.jl`, `state_estimation_zero_injection_constraint.jl`, `h_matrix_observability_demo.jl`
 * A [Sparlectra Case Format](scf.md) case carries its own measurement set, see [Case files carry their own measurements](@ref se-case-file-measurements)

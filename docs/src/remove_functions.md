@@ -17,7 +17,7 @@
 
 ## Where to find what
 
-- Editing sequence with code: [workshop tour](https://welthulk.github.io/SparlectraWorkshops.jl/generated/workshop_tour/).
+- Editing sequence with code: [workshop tour](https://welthulk.github.io/Sparlectra.jl/generated/workshop_tour/).
 - API docs of `removeBus!`, `removeBranch!`, `removeACLine!`,
   `removeTrafo!`, `removeShunt!`, `removeProsumer!` and
   `clearIsolatedBuses!`: [Function Reference](reference.md).
