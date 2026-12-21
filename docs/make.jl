@@ -60,6 +60,37 @@ end
 
 ensure_sparlectra_app()
 
+# The workshops and the example programs have their own repository,
+# SparlectraWorkshops.jl, and their pages are part of this documentation: the
+# overview pages and the workshop pages, which run their code during the
+# build. Like the application, SparlectraWorkshops comes from a checkout. An
+# environment on the load path that already has it is used as it is.
+# Otherwise the checkout named by SPARLECTRA_WORKSHOPS_PATH, default the
+# folder SparlectraWorkshops.jl next to this checkout, is written into
+# docs/workshops_env/ (ignored by Git) by its tools/dev_env.jl --target, with
+# Sparlectra and SparlectraAdapters from this checkout and SparlectraApp from
+# the checkout found above, and stacked like the application environment.
+# The docs workflow checks the public repository out next to this checkout.
+# Returns the root of the checkout.
+function ensure_sparlectra_workshops()::String
+  found = Base.find_package("SparlectraWorkshops")
+  # src/SparlectraWorkshops.jl -> the checkout
+  found === nothing || return dirname(dirname(found))
+  repo_root = normpath(joinpath(@__DIR__, ".."))
+  default = joinpath(dirname(rstrip(repo_root, ['/', '\\'])), "SparlectraWorkshops.jl")
+  workshops = abspath(expanduser(get(ENV, "SPARLECTRA_WORKSHOPS_PATH", default)))
+  dev_env = joinpath(workshops, "tools", "dev_env.jl")
+  isfile(dev_env) || error("no SparlectraWorkshops checkout with tools/dev_env.jl at $(workshops) (SPARLECTRA_WORKSHOPS_PATH, default SparlectraWorkshops.jl next to this checkout). Clone it with\n  git clone https://github.com/Welthulk/SparlectraWorkshops.jl.git $(workshops)")
+  app = dirname(dirname(Base.find_package("SparlectraApp")))
+  env = joinpath(@__DIR__, "workshops_env")
+  run(addenv(`$(Base.julia_cmd()) --startup-file=no $(dev_env) --target $(env)`, "SPARLECTRA_PATH" => repo_root, "SPARLECTRA_APP_PATH" => app))
+  insert!(LOAD_PATH, 2, env)
+  Base.find_package("SparlectraWorkshops") === nothing && error("SparlectraWorkshops is not loadable from $(env)")
+  return workshops
+end
+
+const WORKSHOPS_ROOT = ensure_sparlectra_workshops()
+
 using Documenter
 using Sparlectra
 using SparlectraAdapters
@@ -160,12 +191,52 @@ end
 
 generate_index_page()
 
-# The workshops have their own documentation in the repository
-# SparlectraWorkshops.jl (https://welthulk.github.io/SparlectraWorkshops.jl/);
-# the page workshops.md links there. Builds before that copied the workshop
-# pages into docs/src/generated/; a leftover copy would be built as pages
-# outside the navigation, so it goes.
-rm(joinpath(@__DIR__, "src", "generated"); recursive = true, force = true)
+"""
+    copy_workshops_pages(workshops) -> Vector{String}
+
+Copy the pages of the SparlectraWorkshops checkout `workshops` into
+`docs/src` (all of them ignored by Git): its overview pages `workshops.md`
+and `examples_overview.md` and its changelog as `changelog_workshops.md`,
+and the workshop pages of `workshops/pages/` into `docs/src/generated/`, the
+layout the links of the overview pages expect. The edit links point to the
+sources in that repository. Returns the workshop pages in the order of the
+table in `workshops.md`, as paths relative to `docs/src`.
+"""
+function copy_workshops_pages(workshops::AbstractString)::Vector{String}
+  blob = "https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/"
+  src = joinpath(@__DIR__, "src")
+  for (from, to) in (("workshops.md", "workshops.md"), ("examples_overview.md", "examples_overview.md"), ("changelog.md", "changelog_workshops.md"))
+    text = read(joinpath(workshops, "docs", "src", from), String)
+    write(joinpath(src, to), "```@meta\nEditURL = \"" * blob * "docs/src/" * from * "\"\n```\n\n" * text)
+  end
+
+  # a leftover page of an earlier build would be built outside the navigation
+  generated = joinpath(src, "generated")
+  rm(generated; recursive = true, force = true)
+  mkpath(generated)
+  pages = joinpath(workshops, "workshops", "pages")
+  names = sort(filter(f -> startswith(f, "workshop_") && endswith(f, ".md"), readdir(pages)))
+  isempty(names) && error("no workshop_*.md in $(pages)")
+  for name in names
+    text = read(joinpath(pages, name), String)
+    # the Literate pages name their source relative to workshops/pages/
+    text = replace(text, r"EditURL = \"\.\./lit/([^\"]+)\"" => SubstitutionString("EditURL = \"" * blob * "workshops/lit/\\1\""))
+    write(joinpath(generated, name), text)
+  end
+
+  # the navigation follows the table of workshops.md; a page missing there or
+  # a link without a page fails the build instead of hiding a page
+  overview = read(joinpath(src, "workshops.md"), String)
+  order = unique([m.captures[1] for m in eachmatch(r"\(generated/(workshop_\w+\.md)\)", overview)])
+  missing_link = setdiff(names, order)
+  isempty(missing_link) || error("workshop pages without a link in workshops.md of SparlectraWorkshops: $(join(missing_link, ", "))")
+  missing_page = setdiff(order, names)
+  isempty(missing_page) || error("workshops.md of SparlectraWorkshops links pages that workshops/pages does not have: $(join(missing_page, ", "))")
+  println("docs: ", length(names), " workshop pages and the overview pages from ", workshops)
+  return ["generated/" * name for name in order]
+end
+
+const WORKSHOP_PAGES = copy_workshops_pages(WORKSHOPS_ROOT)
 
 # warn=false: repeated include("docs/make.jl") in one REPL session re-sets an
 # identical DocTestSetup; the "already set, overwriting" warning is noise.
@@ -203,9 +274,8 @@ makedocs(
     # became too small in 0.60.0 (reference_core at 304 KiB).
     size_threshold_warn = 150 * 1024,
     size_threshold = 400 * 1024,
-    # The search index is above this limit as well (reference pages and
-    # tests.md); the workshop pages, which once raised it to 800 KiB, are
-    # no longer part of the build.
+    # The search index is above this limit as well (reference pages,
+    # tests.md and the workshop pages); Documenter only warns about it.
     search_size_threshold_warn = 800 * 1024,
   ),
   pages = [
@@ -221,11 +291,11 @@ makedocs(
       "Programmatic API" => "programmatic_api.md",
       "Local PowerFlow Service" => "powerflow_service.md",
       "Local PowerFlow Web UI" => "webui.md",
+      "Web UI Screenshots" => "webui_screenshots.md",
       "Web UI Reference" => "webui_reference.md",
       "Line Diagram Drawing" => "line_diagram_drawing.md",
       "Sysimage" => "sysimage.md",
       "Shipped Demo Cases" => "demo_cases.md",
-      "Examples Overview" => "examples_overview.md",
     ],
     "Configuration" => [
       "Configuration" => "configuration.md",
@@ -281,8 +351,14 @@ makedocs(
       "Short-Circuit Compendium" => "short_circuit.md",
     ],
     "Tests" => "tests.md",
-    # the workshops have their own documentation; this page links to it
-    "Workshops" => "workshops.md",
+    # pages of SparlectraWorkshops.jl, copied by copy_workshops_pages; a
+    # workshop page is listed under its own title
+    "Workshops and Examples" => [
+      "Workshops" => "workshops.md",
+      WORKSHOP_PAGES...,
+      "Examples Overview" => "examples_overview.md",
+      "Changelog of the Workshops" => "changelog_workshops.md",
+    ],
     "Reference" => [
       # one page per source directory; surviving pages keep their position
       "Overview" => "reference.md",

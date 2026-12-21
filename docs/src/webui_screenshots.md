@@ -1,0 +1,16 @@
+# Web UI Screenshots
+
+The local Web UI of SparlectraApp; installation, start and operation:
+[Web UI](webui.md).
+
+Case, settings, runs and the result of a run:
+
+![Sparlectra Web UI: case, settings, run and result](assets/webui_overview.png)
+
+Every run file opens in the browser: CSV as a sortable table, Markdown rendered.
+
+![Sparlectra Web UI: CSV table, measurement verdict and Markdown report of a run](assets/webui_artifacts.png)
+
+A QSTS run shows its controllers, switching counts and a time-series chart per element.
+
+![Sparlectra Web UI: QSTS run with time-series chart](assets/webui_qsts.png)
