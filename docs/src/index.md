@@ -8,11 +8,11 @@ EditURL = "../../README.md"
 
 # Sparlectra.jl
 
-> **Note on version 2.0:** Sparlectra 2.0 is split into packages. The core is registered;
-> SparlectraAdapters (MATPOWER, CGMES, PowSyBl, DTF), SparlectraApp (Web UI) and
-> SparlectraWorkshops are still on their way into the General registry. Until they are
-> registered, only the core can be installed with `Pkg.add`, and the import of those
-> formats, the Web UI and the workshops are not available from the registry.
+> **Note on version 2.0:** Sparlectra 2.0 is split into packages: the core `Sparlectra`,
+> the formats `SparlectraAdapters` (MATPOWER, CGMES, PowSyBl, DTF), the Web UI
+> `SparlectraApp` and `SparlectraWorkshops`. All four are registered; the section
+> Installation below names the one to add. Changes for 1.x users:
+> [Moving from 1.x to 2.0](migration_2_0.md).
 
 Power-system analysis in Julia: AC and DC power flow, quasi-static time series, WLS state estimation with tap estimation, IEC 60909 short circuit, scenarios and N-1 contingency; import of CGMES, MATPOWER, PowSyBl IIDM, DTF and SCF, export of CGMES, MATPOWER and SCF.
 
@@ -110,32 +110,6 @@ repository [SparlectraApp.jl](https://github.com/Welthulk/SparlectraApp.jl).
 The workshops and the example programs are in the repository
 [SparlectraWorkshops.jl](https://github.com/Welthulk/SparlectraWorkshops.jl).
 
-### Until SparlectraAdapters and SparlectraApp are registered
-
-Sparlectra 2.0.0 is registered first, SparlectraAdapters and SparlectraApp
-follow a few days later. Until then they install directly from GitHub,
-SparlectraAdapters first: SparlectraApp needs it, and Pkg does not find it in
-the registry yet.
-
-```julia
-using Pkg
-Pkg.add("Sparlectra")
-Pkg.add(url = "https://github.com/Welthulk/Sparlectra.jl", subdir = "lib/SparlectraAdapters")
-Pkg.add(url = "https://github.com/Welthulk/SparlectraApp.jl")
-```
-
-The Web UI starts in that environment with
-
-```julia
-using SparlectraApp
-server = start_sparlectra_webui(open_browser = true)
-```
-
-Once both are registered, `Pkg.free(["SparlectraAdapters", "SparlectraApp"])`
-switches to the registered releases. The one-line install of the Web UI and
-the workshop installer take the registered packages and work from then on.
-This section is removed after the registration.
-
 ### Packages
 
 Library, with the formats package when a case comes from a file format
@@ -147,7 +121,16 @@ Pkg.add("Sparlectra")
 Pkg.add("SparlectraAdapters")
 ```
 
-Application (Web UI), from a checkout of SparlectraApp.jl:
+Application (Web UI); it brings Sparlectra and SparlectraAdapters along:
+
+```julia
+using Pkg
+Pkg.add("SparlectraApp")
+using SparlectraApp
+server = start_sparlectra_webui(open_browser = true)
+```
+
+Or from a checkout of SparlectraApp.jl:
 
 ```sh
 git clone https://github.com/Welthulk/SparlectraApp.jl.git SparlectraApp
