@@ -113,15 +113,15 @@ sources, nothing is rebuilt silently.
 
 ## Line diagram renderer
 
-Line diagram drawing is not part of the open-source package. It is
-available on request. Sparlectra keeps the layout data and the
+The line diagram is drawn by a renderer package, SparlectraDiagram
+([Line diagram drawing](@ref line_diagram_drawing)). Sparlectra keeps the layout data and the
 registration point (`register_layout_renderer!`); a renderer package
 registers itself there when it is loaded. Neither Sparlectra nor
 SparlectraApp depends on such a package or knows one by name:
 `SPARLECTRA_LINE_DIAGRAM=<package>` names it, for example
 
 ```bash
-SPARLECTRA_LINE_DIAGRAM=MyRenderer julia --project=. start_webui.jl
+SPARLECTRA_LINE_DIAGRAM=SparlectraDiagram julia --project=. start_webui.jl
 ```
 
 `start_webui.jl` loads the named package when Julia finds it through the
@@ -132,8 +132,8 @@ Unset, empty or `off` loads nothing, and the buttons show an info box. The
 start prints one line:
 
 ```text
-line diagram: MyRenderer 0.1.0 loaded
-line diagram: MyRenderer not installed, the Line diagram button shows a note
+line diagram: SparlectraDiagram 0.1.0 loaded
+line diagram: SparlectraDiagram not installed, the Line diagram button shows a note
 line diagram: off (SPARLECTRA_LINE_DIAGRAM names no renderer package)
 ```
 
@@ -144,7 +144,7 @@ not a package name prints one warning line and counts as unset as well.
 A load error goes into the same line, and the Web UI starts without the
 renderer. The sysimage build and `tools/build_app.jl` put the named
 package, when it is installed, into the image or the app and say so in one
-line of their own (`line diagram: MyRenderer 0.1.0 goes into the sysimage`,
+line of their own (`line diagram: SparlectraDiagram 0.1.0 goes into the sysimage`,
 or `... not installed, the sysimage has no renderer`). A sysimage build
 removes a renderer package an earlier build left in the shared build
 environment unless it takes the same one again; `tools/build_app.jl` builds

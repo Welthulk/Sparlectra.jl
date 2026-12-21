@@ -554,12 +554,13 @@ The contract of a renderer:
   attach values to it;
 - it throws `ArgumentError` when the net has no layout or no diagram of that
   number;
-- it reads the net only through `net.layout` and [`layout_item_info`](@ref)
+- it reads the net through `net.layout` and [`layout_item_info`](@ref)
   (name, nominal voltage, transformer sides, kind of unit and switch state of
-  one drawn object).
+  one drawn object); a renderer that colours results reads them from the net
+  as well.
 
-Line diagram drawing is not part of the open-source package. It is
-available on request ([Line diagram drawing](@ref line_diagram_drawing)).
+The drawing itself is the package SparlectraDiagram
+([Line diagram drawing](@ref line_diagram_drawing)).
 
 In the Web UI the **Line diagram** button on the Case page opens the
 diagram of the selected case in its own window; the same button on a run
