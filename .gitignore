@@ -27,6 +27,13 @@ lib/SparlectraAdapters/data/DTF/*.DTF
 docs/build
 # the environment docs/make.jl writes for SparlectraApp from its checkout
 docs/app_env/
+# the environment and the pages docs/make.jl takes from the SparlectraWorkshops
+# checkout
+docs/workshops_env/
+docs/src/generated/
+docs/src/workshops.md
+docs/src/examples_overview.md
+docs/src/changelog_workshops.md
 *.log
 *.png
 julia-*.tar.gz

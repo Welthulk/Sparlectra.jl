@@ -29,78 +29,27 @@ The full capability list is in the [feature matrix](docs/src/feature_matrix.md).
 
 ## Workshops
 
-The workshops and the example programs live in the repository
+Fourteen workshops as Jupyter notebooks, from a first network to state
+estimation, QSTS and APSLF, and the example programs make up the package
 [SparlectraWorkshops.jl](https://github.com/Welthulk/SparlectraWorkshops.jl).
-The workshop notebooks run in Jupyter or VS Code. The Web UI installer of
-SparlectraApp.jl has a workshop mode (`--workshops`): one command installs
-Julia (if missing), Sparlectra, SparlectraWorkshops, IJulia and the
-notebooks into `~/sparlectra-workshops` and starts Jupyter.
-
-Linux/macOS:
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/Welthulk/SparlectraApp.jl/main/tools/install_webui.sh | sh -s -- --workshops
-```
-
-Windows (PowerShell):
-
-```powershell
-iwr -useb https://raw.githubusercontent.com/Welthulk/SparlectraApp.jl/main/tools/install_webui.bat -OutFile install_webui.bat; .\install_webui.bat --workshops
-```
-
-Options: `--dir <folder>` for another folder, `--rev <branch>` for
-Sparlectra from a branch instead of the registered release, `--no-start` to
-set up only. Without a Jupyter installation IJulia offers to install one. In
-VS Code, open the folder and select the kernel
-"Sparlectra workshops (<folder> <hash>)": every workshop folder gets its
-own kernel, named after the folder with a short hash of its path, and the
-installer prints the name. Running the command again updates the packages
-and the notebooks; a notebook you changed is kept next to the new copy as
-`<name>.ipynb.<date>-<time>.bak`.
-
-The workshop mode downloads and runs
-[tools/install_workshops.jl](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/tools/install_workshops.jl)
-of SparlectraWorkshops.jl. From a checkout of that repository it runs
-directly, with further options for local checkouts of Sparlectra and of the
-workshops (see its
-[README](https://github.com/Welthulk/SparlectraWorkshops.jl#installing-the-workshops)):
-
-```sh
-julia tools/install_workshops.jl
-```
-
-| Notebook | File |
-|---|---|
-| **Tour, basic**: first network, model editing, Q-limits, slack types, OLTC and Q(U) control | [workshop_tour.ipynb](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_tour.ipynb) |
-| **Tour, advanced**: remote voltage control, HVDC link, state estimation, FACTS incl. UPFC, N-1, threaded sweeps | [workshop_tour_advanced.ipynb](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_tour_advanced.ipynb) |
-| **Transformer control**: parallel units, master/slave groups, CGMES RegulatingControl | [workshop_tour_control.ipynb](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_tour_control.ipynb) |
-| **Foreign formats**: CGMES (anatomy of a delivery, bus-branch and node-breaker import, SV validation, export round trip), PowSyBl IIDM compared with OpenLoadFlow | [workshop_tour_cgmes.ipynb](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_tour_cgmes.ipynb) |
-| **Slack types and short circuit**: ideal, external grid, distributed slack, IEC 60909-0 currents | [workshop_slack_short_circuit.ipynb](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_slack_short_circuit.ipynb) |
-| **Distributed slack**: participation weights, normalization, fallback | [workshop_distributed_slack.ipynb](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_distributed_slack.ipynb) |
-| **Transformer taps**: OLTC, PST, X(α) characteristic, 3WT star equivalent | [workshop_transformers.ipynb](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_transformers.ipynb) |
-| **FACTS flow control**: TCSC to UPFC | [workshop_series_compensation.ipynb](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_series_compensation.ipynb) |
-| **Scenarios and N-1 screening** | [workshop_scenarios.ipynb](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_scenarios.ipynb) |
-| **QSTS**: a day on sp_case14, snapshot run and sequential run with tap and bank controllers | [workshop_qsts.ipynb](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_qsts.ipynb) |
-| **State estimation**: measurement sets, observability, WLS, bad data | [workshop_state_estimation.ipynb](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_state_estimation.ipynb) |
-| **SE bad data and parameter estimation**: normalized residuals, sequential elimination, robust estimation, shunt estimation | [workshop_se_diagnostics.ipynb](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_se_diagnostics.ipynb) |
-| **SE taps, phasors and topology**: J and its degrees of freedom, tap estimation, PMU phasors, topology errors, islands | [workshop_se_taps.ipynb](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_se_taps.ipynb) |
-| **APSLF**: analytic power-series solver on a Sparlectra model, convergence radius as a loadability margin, hybrid start | [workshop_apslf.ipynb](https://github.com/Welthulk/SparlectraWorkshops.jl/blob/main/workshops/notebooks/workshop_apslf.ipynb) |
-
-The notebooks are generated from the Literate sources in [workshops/lit/](https://github.com/Welthulk/SparlectraWorkshops.jl/tree/main/workshops/lit) of SparlectraWorkshops.jl; their pages are in the [documentation of SparlectraWorkshops.jl](https://welthulk.github.io/SparlectraWorkshops.jl/).
+One command sets up a workshop folder with Julia, the packages and the
+notebooks; that command and the list of notebooks are in its
+[README](https://github.com/Welthulk/SparlectraWorkshops.jl#readme). Every
+workshop is also a page of the
+[documentation](https://welthulk.github.io/Sparlectra.jl/workshops/).
 
 ---
 
 ## Installation
 
-Sparlectra is three packages: the library `Sparlectra` and the import and
-export formats `SparlectraAdapters` under `lib/SparlectraAdapters`
-(MATPOWER, CGMES, DTF, PowSyBl, PGM) in this repository, and the
-application `SparlectraApp` (service API, Web UI, sysimage build) in the
-repository [SparlectraApp.jl](https://github.com/Welthulk/SparlectraApp.jl).
-The workshops and the example programs are in the repository
-[SparlectraWorkshops.jl](https://github.com/Welthulk/SparlectraWorkshops.jl).
+Sparlectra is four registered packages:
 
-### Packages
+| Package | Content | Repository |
+|---|---|---|
+| `Sparlectra` | the library: power flow, state estimation, short circuit, QSTS, N-1, the SCF case format | this one |
+| `SparlectraAdapters` | import and export of MATPOWER, CGMES, DTF, PowSyBl and PGM | this one, `lib/SparlectraAdapters` |
+| `SparlectraApp` | Web UI, run API, sysimage build | [SparlectraApp.jl](https://github.com/Welthulk/SparlectraApp.jl) |
+| `SparlectraWorkshops` | workshops and example programs | [SparlectraWorkshops.jl](https://github.com/Welthulk/SparlectraWorkshops.jl) |
 
 Library, with the formats package when a case comes from a file format
 other than SCF:
@@ -111,7 +60,7 @@ Pkg.add("Sparlectra")
 Pkg.add("SparlectraAdapters")
 ```
 
-Application (Web UI); it brings Sparlectra and SparlectraAdapters along:
+Web UI; SparlectraApp brings Sparlectra and SparlectraAdapters along:
 
 ```julia
 using Pkg
@@ -120,42 +69,9 @@ using SparlectraApp
 server = start_sparlectra_webui(open_browser = true)
 ```
 
-Or from a checkout of SparlectraApp.jl:
-
-```sh
-git clone https://github.com/Welthulk/SparlectraApp.jl.git SparlectraApp
-cd SparlectraApp
-julia --project=. start_webui.jl
-```
-
-The first start installs and compiles and reports the time. Scripts that use
-the service API run in that environment (`julia --project=<checkout>`) or
-after `Pkg.add("SparlectraApp")`. Other REPL setups, sysimage
-use and embedding: [integration guide](docs/src/integration.md).
-
-### Web UI: one-line install
-
-Installs Julia if missing, downloads the latest tagged release of SparlectraApp.jl into `SparlectraApp/` in the current directory, and starts the Web UI.
-
-Linux/macOS:
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/Welthulk/SparlectraApp.jl/main/tools/install_webui.sh | sh
-```
-
-Windows (PowerShell):
-
-```powershell
-iwr -useb https://raw.githubusercontent.com/Welthulk/SparlectraApp.jl/main/tools/install_webui.bat -OutFile install_webui.bat; .\install_webui.bat
-```
-
-> [!IMPORTANT]
-> This downloads and runs a script. If you prefer to read it first: [install_webui.sh](https://github.com/Welthulk/SparlectraApp.jl/blob/main/tools/install_webui.sh), [install_webui.bat](https://github.com/Welthulk/SparlectraApp.jl/blob/main/tools/install_webui.bat).
-
-The installer offers a desktop shortcut; re-running it updates the copy.
-Options and unattended installs: [Web UI](docs/src/webui.md).
-From a SparlectraApp checkout, `./start_webui.sh` or `start_webui.bat` starts the Web UI directly.
-
+A one-line install of the Web UI that also installs Julia if it is missing,
+the start from a checkout and the options: [README of SparlectraApp.jl](https://github.com/Welthulk/SparlectraApp.jl#readme).
+Other REPL setups, sysimage use and embedding: [integration guide](docs/src/integration.md).
 Julia compiles on first use; a [sysimage](docs/src/sysimage.md) removes that wait.
 
 ### SBOM and download verification
@@ -212,29 +128,25 @@ Embedding Sparlectra in your own tooling (scripts, sysimage, API): [integration 
 
 ---
 
-## Local Web UI
+## Web UI
 
-Case management, run history and results in the browser. Cases can be taken from the local cache, uploaded (MATPOWER, DTF, CGMES ZIP, PowSyBl IIDM `.xiidm`) or fetched by name; three PowSyBl networks ship under `data/powsybl`. IIDM files are read in Julia, no Python is needed.
-
-<a href="docs/src/assets/webui_overview.png"><img src="docs/src/assets/webui_overview.png" alt="Sparlectra Web UI: case, settings, run and result" /></a>
-
-Every run file opens in the browser: CSV as a sortable table, Markdown rendered.
-
-<a href="docs/src/assets/webui_artifacts.png"><img src="docs/src/assets/webui_artifacts.png" alt="Sparlectra Web UI: CSV table, measurement verdict and Markdown report of a run" /></a>
-
-A QSTS run shows its controllers, switching counts and a time-series chart per element.
-
-<a href="docs/src/assets/webui_qsts.png"><img src="docs/src/assets/webui_qsts.png" alt="Sparlectra Web UI: QSTS run with time-series chart" /></a>
+The local Web UI of SparlectraApp: cases from MATPOWER, DTF, CGMES and
+PowSyBl files, power flow, state estimation and QSTS runs, run history and
+results in the browser. Screenshots and installation:
+[SparlectraApp.jl](https://github.com/Welthulk/SparlectraApp.jl#readme);
+operation: [Web UI](docs/src/webui.md).
 
 ---
 
 ## Documentation
 
-Full documentation: <https://welthulk.github.io/Sparlectra.jl/>
+Full documentation: <https://welthulk.github.io/Sparlectra.jl/>, with the
+Web UI of SparlectraApp and the workshops and examples of SparlectraWorkshops.
 
 - [Feature matrix](docs/src/feature_matrix.md)
 - [Integration guide](docs/src/integration.md)
 - [Web UI](docs/src/webui.md)
+- [Workshops](https://welthulk.github.io/Sparlectra.jl/workshops/) and [examples](https://welthulk.github.io/Sparlectra.jl/examples_overview/)
 - [MATPOWER cases](docs/src/matpower.md)
 - [Solver guide](docs/src/solver.md)
 - [State estimation](docs/src/state_estimation.md)

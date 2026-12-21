@@ -21,9 +21,10 @@ jobs:
 
     steps:
       # docs/make.jl takes SparlectraApp (its docstrings are part of the
-      # reference pages) from a checkout next to this one, so both go side by
-      # side into the workspace; the application repository is public, no
-      # secret is needed
+      # reference pages) and SparlectraWorkshops (its workshop pages and
+      # overview pages are part of this documentation) from checkouts next to
+      # this one, so all three go side by side into the workspace; both
+      # repositories are public, no secret is needed
       - name: Checkout
         uses: actions/checkout@v5
         with:
@@ -34,6 +35,12 @@ jobs:
         with:
           repository: Welthulk/SparlectraApp.jl
           path: SparlectraApp.jl
+
+      - name: Checkout SparlectraWorkshops next to it
+        uses: actions/checkout@v5
+        with:
+          repository: Welthulk/SparlectraWorkshops.jl
+          path: SparlectraWorkshops.jl
 
       - name: Setup Julia
         uses: julia-actions/setup-julia@v3
@@ -63,9 +70,8 @@ jobs:
             Pkg.precompile()
           '
 
-      # the workshops have their own documentation in SparlectraWorkshops.jl;
-      # make.jl writes the environment of SparlectraApp from the checkout
-      # next to this one
+      # make.jl writes the environments of SparlectraApp and
+      # SparlectraWorkshops from the checkouts next to this one
       - name: Build documentation
         run: julia --project=Sparlectra/docs Sparlectra/docs/make.jl
 
