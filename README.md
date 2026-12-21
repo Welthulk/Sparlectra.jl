@@ -186,4 +186,12 @@ The development of Sparlectra.jl is supported by [SOPTIM AG](https://www.soptim.
 
 ## License
 
-Apache License 2.0, see [LICENSE](LICENSE).
+Apache License 2.0, see [LICENSE](LICENSE). This covers Sparlectra and
+`lib/SparlectraAdapters`.
+
+Three packages under `lib/` carry their own licence, the GNU Affero General
+Public License v3.0 or later, each with its `LICENSE` file and README:
+[`lib/SparlectraBatch`](lib/SparlectraBatch) (N-1, N-2, scenarios, QSTS
+tables), [`lib/SparlectraDiagram`](lib/SparlectraDiagram) (line diagram
+drawing) and [`lib/SparlectraOnline`](lib/SparlectraOnline) (running state
+estimation).
