@@ -212,12 +212,11 @@ Workshops and training are offered separately by the maintainer.
 Apache License 2.0, see [LICENSE](https://github.com/Welthulk/Sparlectra.jl/blob/main/LICENSE). This covers Sparlectra and
 `lib/SparlectraAdapters`.
 
-Three packages under `lib/` carry their own licence, the GNU Affero General
+Two packages under `lib/` carry their own licence, the GNU Affero General
 Public License v3.0 or later, each with its `LICENSE` file and README:
 [`lib/SparlectraBatch`](https://github.com/Welthulk/Sparlectra.jl/tree/main/lib/SparlectraBatch) (N-1, N-2, scenarios, QSTS
-tables), [`lib/SparlectraDiagram`](https://github.com/Welthulk/Sparlectra.jl/tree/main/lib/SparlectraDiagram) (line diagram
-drawing) and [`lib/SparlectraOnline`](https://github.com/Welthulk/Sparlectra.jl/tree/main/lib/SparlectraOnline) (running state
-estimation).
+tables) and [`lib/SparlectraDiagram`](https://github.com/Welthulk/Sparlectra.jl/tree/main/lib/SparlectraDiagram) (line diagram
+drawing).
 ```@raw html
 <!-- file: docs/index_footer.md
      purpose: the tail of the generated Home page (docs/src/index.md).
