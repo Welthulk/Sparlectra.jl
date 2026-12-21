@@ -13,10 +13,9 @@
 # limitations under the License.
 
 # file: tools/develop_adapters_env.jl
-# purpose: makes the environments of the packages under lib/
-#          (SparlectraAdapters, SparlectraBatch, SparlectraDiagram,
-#          SparlectraOnline) take
-#          Sparlectra from this checkout. Their Project.toml carries no
+# purpose: makes the environments of the packages under lib/ (every
+#          directory with a Project.toml) take Sparlectra from this
+#          checkout. Their Project.toml carries no
 #          [sources] entry: in an installed package a relative path names
 #          no package, and Pkg.test of SparlectraAdapters failed for every
 #          user. The checkout records the path in the (untracked) manifest
@@ -41,7 +40,7 @@ function _tracked_sparlectra_path(project::AbstractString)
 end
 
 # the packages under lib/ that depend on the Sparlectra of this checkout
-const LIB_PACKAGES = ["SparlectraAdapters", "SparlectraBatch", "SparlectraDiagram", "SparlectraOnline"]
+const LIB_PACKAGES = sort!([name for name in readdir(joinpath(@__DIR__, "..", "lib")) if isfile(joinpath(@__DIR__, "..", "lib", name, "Project.toml"))])
 
 # removes the [sources] table from a Project.toml as text, so the rest of
 # the file keeps its order and layout (TOML.print would rewrite it)
