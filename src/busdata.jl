@@ -53,7 +53,7 @@ end
     getBusData(nodes, Sbase_MVA, flatStart; net = nothing) -> Vector{BusData}
 
 Build the per-bus solver records from the node vector. With `flatStart`
-every angle but the slack's is 0 and a PQ bus starts at the mean voltage
+every angle but the slack's is 0 and a PQ or PV bus starts at the mean voltage
 setpoint of the slack and PV buses of its AC island (the flat start of
 `initialVrect`), 1.0 pu in an island without such a bus or without `net`.
 """
@@ -102,11 +102,8 @@ function getBusData(nodes::Vector{Node}, Sbase_MVA::Float64, flatStart; net::Uni
 
     va_rad = 0.0
     if flatStart
-      if type == PQ
+      if type == PQ || type == PV
         vm_pu = isempty(pq_vm) ? 1.0 : pq_vm[i]
-        va_rad = 0.0
-      elseif type == PV
-        vm_pu = n._vm_pu === nothing ? 1.0 : n._vm_pu
         va_rad = 0.0
       elseif type == Slack
         vm_pu = n._vm_pu === nothing ? 1.0 : n._vm_pu

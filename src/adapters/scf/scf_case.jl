@@ -839,7 +839,7 @@ function scf_root_dict(case::SCFCase)::Dict{String,Any}
   root = Dict{String,Any}("version" => case.version, "type" => case.type, "is_batch" => case.is_batch, "attributes" => case.attributes, "data" => data)
   spar = case.sparlectra
   if spar !== nothing
-    sd = Dict{String,Any}("format_version" => spar.format_version, "meta" => spar.meta, "roles" => _scfdict_roles(spar.roles), "extra" => spar.extra)
+    sd = Dict{String,Any}("format_version" => _scf_written_revision(spar.format_version, !isempty(spar.layout)), "meta" => spar.meta, "roles" => _scfdict_roles(spar.roles), "extra" => spar.extra)
     components = _scfdict_components(spar.components)
     isempty(components) || (sd["components"] = components)
     start_state = _scfdict_start_state(spar.start_state)

@@ -1,3 +1,17 @@
+# Version 2.1.0 - 2026-12-24
+
+UCTE files, switching on the line diagram, faster reading of large CGMES deliveries.
+
+- **UCTE import.** An adapter reads the UCTE data exchange format with its phase and angle regulation, and a CGMES delivery converted from UCTE gets the UCTE rules for voltage and island references.
+- **Switching.** The configuration opens and closes switches for a run: `cgmes_import.switch_positions` the breakers of a CGMES delivery, `model.switch_positions` the couplers and line ends of a case file. On the line diagram of a Web UI run switches are set by click, and **Recompute** calculates all changes together; unchanged parts of the network are taken over from the run before. See [Retained switches](@ref cgmes_retained_switches) and [Switch positions](@ref scf_switch_positions).
+- **Tap changers set by hand.** `model.tap_positions` holds a ratio or phase tap changer at a step for a run; on the line diagram of a Web UI run the box of a transformer sets the step, ratio and phase in one run. See [Tap positions](@ref tap_positions).
+- **Line diagrams and switches in all demo cases.** Every shipped `sp_case` case file and CGMES delivery has a line diagram with a switch at every line end that can be opened there. See [Shipped Demo Cases](@ref demo_line_diagrams).
+- **Faster CGMES import.** The reader reads a document in one streaming pass, also abbreviated RDF/XML as a Jena export writes it; reports and CSV files of large nets are written faster.
+- **Case files without a diagram** are written as revision 1.3 again, which Sparlectra 1.4 reads as well.
+- **Workshop on switching.** A notebook opens line ends, couplers and breakers in code and draws the network with its switches.
+- **Fixed:** The wrong-branch verdict of a run with several islands follows the worst island, and the island table shows it at the solved island.
+- **Fixed:** A MATPOWER case with repeated bus names imports; the bus number is appended to the repeated names.
+
 # Version 2.0.3 - 2026-12-24
 
 - No code changes. The documentation names SparlectraDiagram as the package that draws the line diagram, the README has a section on support and integration.

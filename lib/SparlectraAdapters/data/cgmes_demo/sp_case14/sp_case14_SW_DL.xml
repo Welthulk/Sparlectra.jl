@@ -1,0 +1,309 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rdf:RDF xmlns:cim="http://iec.ch/TC57/2013/CIM-schema-cim16#" xmlns:md="http://iec.ch/TC57/61970-552/ModelDescription/1#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  <md:FullModel rdf:about="urn:uuid:b5a3f4b6-7625-5c32-b003-e8ca09e025f7">
+    <md:Model.scenarioTime>2026-01-01T12:00:00Z</md:Model.scenarioTime>
+    <md:Model.description>sp_case14, line breakers</md:Model.description>
+    <md:Model.profile>http://entsoe.eu/CIM/DiagramLayout/3/1</md:Model.profile>
+    <md:Model.modelingAuthoritySet>http://sparlectra.local/</md:Model.modelingAuthoritySet>
+  </md:FullModel>
+  <cim:DiagramObject rdf:ID="_5aca65fb-03ad-55c7-b4be-f58b59161554">
+    <cim:DiagramObject.Diagram rdf:resource="#_a9c9c5c2-6800-5f0c-a2f0-b90b2f563080"/>
+    <cim:DiagramObject.IdentifiedObject rdf:resource="#_be7e759f-e479-52c9-adf7-5d96178a2239"/>
+  </cim:DiagramObject>
+  <cim:DiagramObjectPoint rdf:ID="_b78e7011-cba1-5c06-8ed6-be45295c97a2">
+    <cim:DiagramObjectPoint.DiagramObject rdf:resource="#_5aca65fb-03ad-55c7-b4be-f58b59161554"/>
+    <cim:DiagramObjectPoint.sequenceNumber>1</cim:DiagramObjectPoint.sequenceNumber>
+    <cim:DiagramObjectPoint.xPosition>350.0</cim:DiagramObjectPoint.xPosition>
+    <cim:DiagramObjectPoint.yPosition>94.0</cim:DiagramObjectPoint.yPosition>
+  </cim:DiagramObjectPoint>
+  <cim:DiagramObject rdf:ID="_c229103d-f3ec-5902-83b4-bb04bb96383f">
+    <cim:DiagramObject.Diagram rdf:resource="#_a9c9c5c2-6800-5f0c-a2f0-b90b2f563080"/>
+    <cim:DiagramObject.IdentifiedObject rdf:resource="#_f19b9ffb-ae5d-5ae8-b861-5ad637051162"/>
+  </cim:DiagramObject>
+  <cim:DiagramObjectPoint rdf:ID="_05a6548a-a9e4-54a8-880b-3bed3361597c">
+    <cim:DiagramObjectPoint.DiagramObject rdf:resource="#_c229103d-f3ec-5902-83b4-bb04bb96383f"/>
+    <cim:DiagramObjectPoint.sequenceNumber>1</cim:DiagramObjectPoint.sequenceNumber>
+    <cim:DiagramObjectPoint.xPosition>302.0</cim:DiagramObjectPoint.xPosition>
+    <cim:DiagramObjectPoint.yPosition>474.0</cim:DiagramObjectPoint.yPosition>
+  </cim:DiagramObjectPoint>
+  <cim:DiagramObject rdf:ID="_23e7908e-8c94-5b09-a216-3a2ae8ce23d3">
+    <cim:DiagramObject.Diagram rdf:resource="#_a9c9c5c2-6800-5f0c-a2f0-b90b2f563080"/>
+    <cim:DiagramObject.IdentifiedObject rdf:resource="#_16fbf69c-75f2-5abe-9672-0ba8fe121df5"/>
+  </cim:DiagramObject>
+  <cim:DiagramObjectPoint rdf:ID="_279ff039-5717-5c9d-97c5-cc2e965d6df8">
+    <cim:DiagramObjectPoint.DiagramObject rdf:resource="#_23e7908e-8c94-5b09-a216-3a2ae8ce23d3"/>
+    <cim:DiagramObjectPoint.sequenceNumber>1</cim:DiagramObjectPoint.sequenceNumber>
+    <cim:DiagramObjectPoint.xPosition>228.0</cim:DiagramObjectPoint.xPosition>
+    <cim:DiagramObjectPoint.yPosition>218.0</cim:DiagramObjectPoint.yPosition>
+  </cim:DiagramObjectPoint>
+  <cim:DiagramObject rdf:ID="_d12348ae-6d72-5acb-af88-bd9d175f159c">
+    <cim:DiagramObject.Diagram rdf:resource="#_a9c9c5c2-6800-5f0c-a2f0-b90b2f563080"/>
+    <cim:DiagramObject.IdentifiedObject rdf:resource="#_56366a99-9a4f-5fb8-916b-0ac107ac4cfc"/>
+  </cim:DiagramObject>
+  <cim:DiagramObjectPoint rdf:ID="_ad825a2a-d255-5248-9fa1-295247b9c61d">
+    <cim:DiagramObjectPoint.DiagramObject rdf:resource="#_d12348ae-6d72-5acb-af88-bd9d175f159c"/>
+    <cim:DiagramObjectPoint.sequenceNumber>1</cim:DiagramObjectPoint.sequenceNumber>
+    <cim:DiagramObjectPoint.xPosition>684.0</cim:DiagramObjectPoint.xPosition>
+    <cim:DiagramObjectPoint.yPosition>506.0</cim:DiagramObjectPoint.yPosition>
+  </cim:DiagramObjectPoint>
+  <cim:DiagramObject rdf:ID="_6c150484-41a3-5898-87b3-f5143f2c3fde">
+    <cim:DiagramObject.Diagram rdf:resource="#_a9c9c5c2-6800-5f0c-a2f0-b90b2f563080"/>
+    <cim:DiagramObject.IdentifiedObject rdf:resource="#_ad23bfa0-a2e9-5ef5-9bb1-6134a42e4c5b"/>
+  </cim:DiagramObject>
+  <cim:DiagramObjectPoint rdf:ID="_21d5fd8f-b7d2-5604-8dd1-9d4a2d5344f3">
+    <cim:DiagramObjectPoint.DiagramObject rdf:resource="#_6c150484-41a3-5898-87b3-f5143f2c3fde"/>
+    <cim:DiagramObjectPoint.sequenceNumber>1</cim:DiagramObjectPoint.sequenceNumber>
+    <cim:DiagramObjectPoint.xPosition>202.0</cim:DiagramObjectPoint.xPosition>
+    <cim:DiagramObjectPoint.yPosition>94.0</cim:DiagramObjectPoint.yPosition>
+  </cim:DiagramObjectPoint>
+  <cim:DiagramObject rdf:ID="_e1d1cb32-e5b4-5be0-b4f9-96d436b60b80">
+    <cim:DiagramObject.Diagram rdf:resource="#_a9c9c5c2-6800-5f0c-a2f0-b90b2f563080"/>
+    <cim:DiagramObject.IdentifiedObject rdf:resource="#_c0e80b4a-005e-52ee-980d-d1b7c907c8c2"/>
+  </cim:DiagramObject>
+  <cim:DiagramObjectPoint rdf:ID="_acafc1ec-5b53-5ad1-814f-d3fc480242ac">
+    <cim:DiagramObjectPoint.DiagramObject rdf:resource="#_e1d1cb32-e5b4-5be0-b4f9-96d436b60b80"/>
+    <cim:DiagramObjectPoint.sequenceNumber>1</cim:DiagramObjectPoint.sequenceNumber>
+    <cim:DiagramObjectPoint.xPosition>684.0</cim:DiagramObjectPoint.xPosition>
+    <cim:DiagramObjectPoint.yPosition>474.0</cim:DiagramObjectPoint.yPosition>
+  </cim:DiagramObjectPoint>
+  <cim:DiagramObject rdf:ID="_316e1ed4-3a17-5bc6-94ca-81b096c84e60">
+    <cim:DiagramObject.Diagram rdf:resource="#_a9c9c5c2-6800-5f0c-a2f0-b90b2f563080"/>
+    <cim:DiagramObject.IdentifiedObject rdf:resource="#_855b65ce-836c-51f0-8286-0a5fdfba6fae"/>
+  </cim:DiagramObject>
+  <cim:DiagramObjectPoint rdf:ID="_91a4d8bc-d45d-56b3-8a3c-be8ad792579f">
+    <cim:DiagramObjectPoint.DiagramObject rdf:resource="#_316e1ed4-3a17-5bc6-94ca-81b096c84e60"/>
+    <cim:DiagramObjectPoint.sequenceNumber>1</cim:DiagramObjectPoint.sequenceNumber>
+    <cim:DiagramObjectPoint.xPosition>298.0</cim:DiagramObjectPoint.xPosition>
+    <cim:DiagramObjectPoint.yPosition>94.0</cim:DiagramObjectPoint.yPosition>
+  </cim:DiagramObjectPoint>
+  <cim:DiagramObject rdf:ID="_d3699e88-d0ad-5432-b14c-039e6f010b13">
+    <cim:DiagramObject.Diagram rdf:resource="#_a9c9c5c2-6800-5f0c-a2f0-b90b2f563080"/>
+    <cim:DiagramObject.IdentifiedObject rdf:resource="#_e7bc8f5a-b6fb-5aab-8aac-142350b96858"/>
+  </cim:DiagramObject>
+  <cim:DiagramObjectPoint rdf:ID="_2c821fe1-63f6-5411-88d4-fe902093e590">
+    <cim:DiagramObjectPoint.DiagramObject rdf:resource="#_d3699e88-d0ad-5432-b14c-039e6f010b13"/>
+    <cim:DiagramObjectPoint.sequenceNumber>1</cim:DiagramObjectPoint.sequenceNumber>
+    <cim:DiagramObjectPoint.xPosition>298.0</cim:DiagramObjectPoint.xPosition>
+    <cim:DiagramObjectPoint.yPosition>382.0</cim:DiagramObjectPoint.yPosition>
+  </cim:DiagramObjectPoint>
+  <cim:DiagramObject rdf:ID="_28b630df-e1fe-5bb3-8974-33690fa43630">
+    <cim:DiagramObject.Diagram rdf:resource="#_a9c9c5c2-6800-5f0c-a2f0-b90b2f563080"/>
+    <cim:DiagramObject.IdentifiedObject rdf:resource="#_5f3fe6c6-43d6-5302-824c-19a7ba21b885"/>
+  </cim:DiagramObject>
+  <cim:DiagramObjectPoint rdf:ID="_d0471c87-d254-5bae-be7d-bb145c719aba">
+    <cim:DiagramObjectPoint.DiagramObject rdf:resource="#_28b630df-e1fe-5bb3-8974-33690fa43630"/>
+    <cim:DiagramObjectPoint.sequenceNumber>1</cim:DiagramObjectPoint.sequenceNumber>
+    <cim:DiagramObjectPoint.xPosition>88.0</cim:DiagramObjectPoint.xPosition>
+    <cim:DiagramObjectPoint.yPosition>250.0</cim:DiagramObjectPoint.yPosition>
+  </cim:DiagramObjectPoint>
+  <cim:DiagramObject rdf:ID="_9ce4e9ca-cece-5a57-95d1-48cf660d69d9">
+    <cim:DiagramObject.Diagram rdf:resource="#_a9c9c5c2-6800-5f0c-a2f0-b90b2f563080"/>
+    <cim:DiagramObject.IdentifiedObject rdf:resource="#_58d783e2-ac27-5a1b-9c7a-e0bf17ba476c"/>
+  </cim:DiagramObject>
+  <cim:DiagramObjectPoint rdf:ID="_3b868350-9902-5f66-94d0-b95eae921c23">
+    <cim:DiagramObjectPoint.DiagramObject rdf:resource="#_9ce4e9ca-cece-5a57-95d1-48cf660d69d9"/>
+    <cim:DiagramObjectPoint.sequenceNumber>1</cim:DiagramObjectPoint.sequenceNumber>
+    <cim:DiagramObjectPoint.xPosition>438.0</cim:DiagramObjectPoint.xPosition>
+    <cim:DiagramObjectPoint.yPosition>250.0</cim:DiagramObjectPoint.yPosition>
+  </cim:DiagramObjectPoint>
+  <cim:DiagramObject rdf:ID="_8b8044f8-678c-5668-8f8e-bded9e35b7dc">
+    <cim:DiagramObject.Diagram rdf:resource="#_a9c9c5c2-6800-5f0c-a2f0-b90b2f563080"/>
+    <cim:DiagramObject.IdentifiedObject rdf:resource="#_dada422b-446d-5bf9-a090-22b8b1f48a72"/>
+  </cim:DiagramObject>
+  <cim:DiagramObjectPoint rdf:ID="_bbf69b80-73f7-539c-a2a6-1033c742c32e">
+    <cim:DiagramObjectPoint.DiagramObject rdf:resource="#_8b8044f8-678c-5668-8f8e-bded9e35b7dc"/>
+    <cim:DiagramObjectPoint.sequenceNumber>1</cim:DiagramObjectPoint.sequenceNumber>
+    <cim:DiagramObjectPoint.xPosition>228.0</cim:DiagramObjectPoint.xPosition>
+    <cim:DiagramObjectPoint.yPosition>250.0</cim:DiagramObjectPoint.yPosition>
+  </cim:DiagramObjectPoint>
+  <cim:DiagramObject rdf:ID="_125db52b-1871-53cb-9f96-8b13da2911ea">
+    <cim:DiagramObject.Diagram rdf:resource="#_a9c9c5c2-6800-5f0c-a2f0-b90b2f563080"/>
+    <cim:DiagramObject.IdentifiedObject rdf:resource="#_fd494046-78ff-5292-a057-0d74815d7b3f"/>
+  </cim:DiagramObject>
+  <cim:DiagramObjectPoint rdf:ID="_b37639a5-ac2e-573b-886b-f75e01a3bd92">
+    <cim:DiagramObjectPoint.DiagramObject rdf:resource="#_125db52b-1871-53cb-9f96-8b13da2911ea"/>
+    <cim:DiagramObjectPoint.sequenceNumber>1</cim:DiagramObjectPoint.sequenceNumber>
+    <cim:DiagramObjectPoint.xPosition>315.33</cim:DiagramObjectPoint.xPosition>
+    <cim:DiagramObjectPoint.yPosition>474.0</cim:DiagramObjectPoint.yPosition>
+  </cim:DiagramObjectPoint>
+  <cim:DiagramObject rdf:ID="_570868bb-b7d2-5821-ab92-e5b717138b1f">
+    <cim:DiagramObject.Diagram rdf:resource="#_a9c9c5c2-6800-5f0c-a2f0-b90b2f563080"/>
+    <cim:DiagramObject.IdentifiedObject rdf:resource="#_e4fb24af-a632-506f-a678-835b3fee76fb"/>
+  </cim:DiagramObject>
+  <cim:DiagramObjectPoint rdf:ID="_7abea85c-598f-5371-8695-bf6794a81190">
+    <cim:DiagramObjectPoint.DiagramObject rdf:resource="#_570868bb-b7d2-5821-ab92-e5b717138b1f"/>
+    <cim:DiagramObjectPoint.sequenceNumber>1</cim:DiagramObjectPoint.sequenceNumber>
+    <cim:DiagramObjectPoint.xPosition>412.0</cim:DiagramObjectPoint.xPosition>
+    <cim:DiagramObjectPoint.yPosition>382.0</cim:DiagramObjectPoint.yPosition>
+  </cim:DiagramObjectPoint>
+  <cim:DiagramObject rdf:ID="_3cb66d5f-eb26-5cfa-b406-2fce9ad34c4e">
+    <cim:DiagramObject.Diagram rdf:resource="#_a9c9c5c2-6800-5f0c-a2f0-b90b2f563080"/>
+    <cim:DiagramObject.IdentifiedObject rdf:resource="#_96670ff8-f964-5aae-8c2e-76d0e3401ba1"/>
+  </cim:DiagramObject>
+  <cim:DiagramObjectPoint rdf:ID="_3eb5611a-8a98-5c65-81d2-cfca46087061">
+    <cim:DiagramObjectPoint.DiagramObject rdf:resource="#_3cb66d5f-eb26-5cfa-b406-2fce9ad34c4e"/>
+    <cim:DiagramObjectPoint.sequenceNumber>1</cim:DiagramObjectPoint.sequenceNumber>
+    <cim:DiagramObjectPoint.xPosition>354.0</cim:DiagramObjectPoint.xPosition>
+    <cim:DiagramObjectPoint.yPosition>474.0</cim:DiagramObjectPoint.yPosition>
+  </cim:DiagramObjectPoint>
+  <cim:DiagramObject rdf:ID="_75bd379d-06be-5501-9c85-fd2b71d9f7d7">
+    <cim:DiagramObject.Diagram rdf:resource="#_a9c9c5c2-6800-5f0c-a2f0-b90b2f563080"/>
+    <cim:DiagramObject.IdentifiedObject rdf:resource="#_7854570f-50e0-5fd8-836f-e46c963b772c"/>
+  </cim:DiagramObject>
+  <cim:DiagramObjectPoint rdf:ID="_fe6a85dc-2478-5f97-a060-63ffb0f21c1f">
+    <cim:DiagramObjectPoint.DiagramObject rdf:resource="#_75bd379d-06be-5501-9c85-fd2b71d9f7d7"/>
+    <cim:DiagramObjectPoint.sequenceNumber>1</cim:DiagramObjectPoint.sequenceNumber>
+    <cim:DiagramObjectPoint.xPosition>570.0</cim:DiagramObjectPoint.xPosition>
+    <cim:DiagramObjectPoint.yPosition>350.0</cim:DiagramObjectPoint.yPosition>
+  </cim:DiagramObjectPoint>
+  <cim:DiagramObject rdf:ID="_61c0c882-3b43-5a2d-ae9f-fde67fc3a502">
+    <cim:DiagramObject.Diagram rdf:resource="#_a9c9c5c2-6800-5f0c-a2f0-b90b2f563080"/>
+    <cim:DiagramObject.IdentifiedObject rdf:resource="#_d84cc475-aa5c-5fd4-83d4-d19cef9ed9ec"/>
+  </cim:DiagramObject>
+  <cim:DiagramObjectPoint rdf:ID="_8aa9ea8a-c20d-5709-b692-383234ade77c">
+    <cim:DiagramObjectPoint.DiagramObject rdf:resource="#_61c0c882-3b43-5a2d-ae9f-fde67fc3a502"/>
+    <cim:DiagramObjectPoint.sequenceNumber>1</cim:DiagramObjectPoint.sequenceNumber>
+    <cim:DiagramObjectPoint.xPosition>202.0</cim:DiagramObjectPoint.xPosition>
+    <cim:DiagramObjectPoint.yPosition>126.0</cim:DiagramObjectPoint.yPosition>
+  </cim:DiagramObjectPoint>
+  <cim:DiagramObject rdf:ID="_d70c6cbb-4c40-55b1-aa05-094463715ef4">
+    <cim:DiagramObject.Diagram rdf:resource="#_a9c9c5c2-6800-5f0c-a2f0-b90b2f563080"/>
+    <cim:DiagramObject.IdentifiedObject rdf:resource="#_acceee1a-1ac3-520b-831a-162661c2f2ce"/>
+  </cim:DiagramObject>
+  <cim:DiagramObjectPoint rdf:ID="_a9f60f77-e0c4-5767-92ae-08eebe81e75a">
+    <cim:DiagramObjectPoint.DiagramObject rdf:resource="#_d70c6cbb-4c40-55b1-aa05-094463715ef4"/>
+    <cim:DiagramObjectPoint.sequenceNumber>1</cim:DiagramObjectPoint.sequenceNumber>
+    <cim:DiagramObjectPoint.xPosition>88.0</cim:DiagramObjectPoint.xPosition>
+    <cim:DiagramObjectPoint.yPosition>94.0</cim:DiagramObjectPoint.yPosition>
+  </cim:DiagramObjectPoint>
+  <cim:DiagramObject rdf:ID="_8155cb8a-449d-5d28-9ef3-922d3f8658c0">
+    <cim:DiagramObject.Diagram rdf:resource="#_a9c9c5c2-6800-5f0c-a2f0-b90b2f563080"/>
+    <cim:DiagramObject.IdentifiedObject rdf:resource="#_5445f5e8-979a-5890-b497-2171443c787a"/>
+  </cim:DiagramObject>
+  <cim:DiagramObjectPoint rdf:ID="_908c74a9-eed9-583f-90bc-a9a27a77b827">
+    <cim:DiagramObjectPoint.DiagramObject rdf:resource="#_8155cb8a-449d-5d28-9ef3-922d3f8658c0"/>
+    <cim:DiagramObjectPoint.sequenceNumber>1</cim:DiagramObjectPoint.sequenceNumber>
+    <cim:DiagramObjectPoint.xPosition>92.0</cim:DiagramObjectPoint.xPosition>
+    <cim:DiagramObjectPoint.yPosition>218.0</cim:DiagramObjectPoint.yPosition>
+  </cim:DiagramObjectPoint>
+  <cim:DiagramObject rdf:ID="_05214fff-1543-5b71-9e65-aa589b73710f">
+    <cim:DiagramObject.Diagram rdf:resource="#_a9c9c5c2-6800-5f0c-a2f0-b90b2f563080"/>
+    <cim:DiagramObject.IdentifiedObject rdf:resource="#_65758f51-c794-55e3-a528-cc0e99f29d0d"/>
+  </cim:DiagramObject>
+  <cim:DiagramObjectPoint rdf:ID="_dcee094c-dca7-5697-88d6-8e32ed8d2f82">
+    <cim:DiagramObjectPoint.DiagramObject rdf:resource="#_05214fff-1543-5b71-9e65-aa589b73710f"/>
+    <cim:DiagramObjectPoint.sequenceNumber>1</cim:DiagramObjectPoint.sequenceNumber>
+    <cim:DiagramObjectPoint.xPosition>438.0</cim:DiagramObjectPoint.xPosition>
+    <cim:DiagramObjectPoint.yPosition>506.0</cim:DiagramObjectPoint.yPosition>
+  </cim:DiagramObjectPoint>
+  <cim:DiagramObject rdf:ID="_b1bcd98e-0607-589b-9ca0-1d7f99075e78">
+    <cim:DiagramObject.Diagram rdf:resource="#_a9c9c5c2-6800-5f0c-a2f0-b90b2f563080"/>
+    <cim:DiagramObject.IdentifiedObject rdf:resource="#_cb138eeb-bc2e-5e65-bb09-a1422ea8e880"/>
+  </cim:DiagramObject>
+  <cim:DiagramObjectPoint rdf:ID="_fa1f4649-fe6f-599e-98cf-b7df1d960231">
+    <cim:DiagramObjectPoint.DiagramObject rdf:resource="#_b1bcd98e-0607-589b-9ca0-1d7f99075e78"/>
+    <cim:DiagramObjectPoint.sequenceNumber>1</cim:DiagramObjectPoint.sequenceNumber>
+    <cim:DiagramObjectPoint.xPosition>684.0</cim:DiagramObjectPoint.xPosition>
+    <cim:DiagramObjectPoint.yPosition>382.0</cim:DiagramObjectPoint.yPosition>
+  </cim:DiagramObjectPoint>
+  <cim:DiagramObject rdf:ID="_34a78558-470c-5c5f-ac1d-5ebbd7fd2601">
+    <cim:DiagramObject.Diagram rdf:resource="#_a9c9c5c2-6800-5f0c-a2f0-b90b2f563080"/>
+    <cim:DiagramObject.IdentifiedObject rdf:resource="#_79a65c11-c4c0-53ec-911a-1f9cf6512667"/>
+  </cim:DiagramObject>
+  <cim:DiagramObjectPoint rdf:ID="_0afcb9ec-f9bf-5245-82e0-7fcfea813b1a">
+    <cim:DiagramObjectPoint.DiagramObject rdf:resource="#_34a78558-470c-5c5f-ac1d-5ebbd7fd2601"/>
+    <cim:DiagramObjectPoint.sequenceNumber>1</cim:DiagramObjectPoint.sequenceNumber>
+    <cim:DiagramObjectPoint.xPosition>176.0</cim:DiagramObjectPoint.xPosition>
+    <cim:DiagramObjectPoint.yPosition>218.0</cim:DiagramObjectPoint.yPosition>
+  </cim:DiagramObjectPoint>
+  <cim:DiagramObject rdf:ID="_8b417e80-f881-53d9-ba1a-ed012a58b51d">
+    <cim:DiagramObject.Diagram rdf:resource="#_a9c9c5c2-6800-5f0c-a2f0-b90b2f563080"/>
+    <cim:DiagramObject.IdentifiedObject rdf:resource="#_6e802b7e-404c-554b-8f85-963c19406c86"/>
+  </cim:DiagramObject>
+  <cim:DiagramObjectPoint rdf:ID="_2539c8f6-1ea4-5e84-adde-7fda8849294a">
+    <cim:DiagramObjectPoint.DiagramObject rdf:resource="#_8b417e80-f881-53d9-ba1a-ed012a58b51d"/>
+    <cim:DiagramObjectPoint.sequenceNumber>1</cim:DiagramObjectPoint.sequenceNumber>
+    <cim:DiagramObjectPoint.xPosition>438.0</cim:DiagramObjectPoint.xPosition>
+    <cim:DiagramObjectPoint.yPosition>350.0</cim:DiagramObjectPoint.yPosition>
+  </cim:DiagramObjectPoint>
+  <cim:DiagramObject rdf:ID="_7bd24118-3d91-5753-b01c-e7629c9097fb">
+    <cim:DiagramObject.Diagram rdf:resource="#_a9c9c5c2-6800-5f0c-a2f0-b90b2f563080"/>
+    <cim:DiagramObject.IdentifiedObject rdf:resource="#_0b9cd3d9-de21-5bcc-9400-745596f4be86"/>
+  </cim:DiagramObject>
+  <cim:DiagramObjectPoint rdf:ID="_0511bad0-c27a-5a84-b9a3-22393a3f5ba1">
+    <cim:DiagramObjectPoint.DiagramObject rdf:resource="#_7bd24118-3d91-5753-b01c-e7629c9097fb"/>
+    <cim:DiagramObjectPoint.sequenceNumber>1</cim:DiagramObjectPoint.sequenceNumber>
+    <cim:DiagramObjectPoint.xPosition>88.0</cim:DiagramObjectPoint.xPosition>
+    <cim:DiagramObjectPoint.yPosition>126.0</cim:DiagramObjectPoint.yPosition>
+  </cim:DiagramObjectPoint>
+  <cim:DiagramObject rdf:ID="_4994c5a9-4f61-5e87-b1a4-7805db572278">
+    <cim:DiagramObject.Diagram rdf:resource="#_a9c9c5c2-6800-5f0c-a2f0-b90b2f563080"/>
+    <cim:DiagramObject.IdentifiedObject rdf:resource="#_8dade349-b8e0-538f-81c1-0a2f848b2eb6"/>
+  </cim:DiagramObject>
+  <cim:DiagramObjectPoint rdf:ID="_5553ab91-0ceb-58dc-bade-4f04e70189db">
+    <cim:DiagramObjectPoint.DiagramObject rdf:resource="#_4994c5a9-4f61-5e87-b1a4-7805db572278"/>
+    <cim:DiagramObjectPoint.sequenceNumber>1</cim:DiagramObjectPoint.sequenceNumber>
+    <cim:DiagramObjectPoint.xPosition>328.0</cim:DiagramObjectPoint.xPosition>
+    <cim:DiagramObjectPoint.yPosition>350.0</cim:DiagramObjectPoint.yPosition>
+  </cim:DiagramObjectPoint>
+  <cim:DiagramObject rdf:ID="_b8f2ab3f-405a-5c07-baeb-7010f355949f">
+    <cim:DiagramObject.Diagram rdf:resource="#_a9c9c5c2-6800-5f0c-a2f0-b90b2f563080"/>
+    <cim:DiagramObject.IdentifiedObject rdf:resource="#_913e9d1d-a025-5062-8ed3-6be1afaf2104"/>
+  </cim:DiagramObject>
+  <cim:DiagramObjectPoint rdf:ID="_c33c74d7-63d9-593a-a437-2bc4637cb104">
+    <cim:DiagramObjectPoint.DiagramObject rdf:resource="#_b8f2ab3f-405a-5c07-baeb-7010f355949f"/>
+    <cim:DiagramObjectPoint.sequenceNumber>1</cim:DiagramObjectPoint.sequenceNumber>
+    <cim:DiagramObjectPoint.xPosition>438.0</cim:DiagramObjectPoint.xPosition>
+    <cim:DiagramObjectPoint.yPosition>218.0</cim:DiagramObjectPoint.yPosition>
+  </cim:DiagramObjectPoint>
+  <cim:DiagramObject rdf:ID="_06c0c908-e62c-5bbd-b7ca-fe3afe219e10">
+    <cim:DiagramObject.Diagram rdf:resource="#_a9c9c5c2-6800-5f0c-a2f0-b90b2f563080"/>
+    <cim:DiagramObject.IdentifiedObject rdf:resource="#_8bfbb132-1a47-5978-be5b-d183e748e939"/>
+  </cim:DiagramObject>
+  <cim:DiagramObjectPoint rdf:ID="_9485411d-9eb9-5361-8cad-c2bbd2de331e">
+    <cim:DiagramObjectPoint.DiagramObject rdf:resource="#_06c0c908-e62c-5bbd-b7ca-fe3afe219e10"/>
+    <cim:DiagramObjectPoint.sequenceNumber>1</cim:DiagramObjectPoint.sequenceNumber>
+    <cim:DiagramObjectPoint.xPosition>324.0</cim:DiagramObjectPoint.xPosition>
+    <cim:DiagramObjectPoint.yPosition>126.0</cim:DiagramObjectPoint.yPosition>
+  </cim:DiagramObjectPoint>
+  <cim:DiagramObject rdf:ID="_0edfa8fd-6a43-5af4-b06e-d64f7a96a4f5">
+    <cim:DiagramObject.Diagram rdf:resource="#_a9c9c5c2-6800-5f0c-a2f0-b90b2f563080"/>
+    <cim:DiagramObject.IdentifiedObject rdf:resource="#_aaf3f1a4-32da-515f-9b87-b8650455449c"/>
+  </cim:DiagramObject>
+  <cim:DiagramObjectPoint rdf:ID="_3dd559c0-59a2-572c-8289-9d800570b36e">
+    <cim:DiagramObjectPoint.DiagramObject rdf:resource="#_0edfa8fd-6a43-5af4-b06e-d64f7a96a4f5"/>
+    <cim:DiagramObjectPoint.sequenceNumber>1</cim:DiagramObjectPoint.sequenceNumber>
+    <cim:DiagramObjectPoint.xPosition>332.67</cim:DiagramObjectPoint.xPosition>
+    <cim:DiagramObjectPoint.yPosition>474.0</cim:DiagramObjectPoint.yPosition>
+  </cim:DiagramObjectPoint>
+  <cim:DiagramObject rdf:ID="_7a244ff8-735f-5038-be48-b64ec1eeb9c1">
+    <cim:DiagramObject.Diagram rdf:resource="#_a9c9c5c2-6800-5f0c-a2f0-b90b2f563080"/>
+    <cim:DiagramObject.IdentifiedObject rdf:resource="#_d6b75087-afbb-5879-9c99-1e6516ba2da4"/>
+  </cim:DiagramObject>
+  <cim:DiagramObjectPoint rdf:ID="_7417375d-513b-5fac-a9ac-193578d4f9c6">
+    <cim:DiagramObjectPoint.DiagramObject rdf:resource="#_7a244ff8-735f-5038-be48-b64ec1eeb9c1"/>
+    <cim:DiagramObjectPoint.sequenceNumber>1</cim:DiagramObjectPoint.sequenceNumber>
+    <cim:DiagramObjectPoint.xPosition>684.0</cim:DiagramObjectPoint.xPosition>
+    <cim:DiagramObjectPoint.yPosition>350.0</cim:DiagramObjectPoint.yPosition>
+  </cim:DiagramObjectPoint>
+  <cim:DiagramObject rdf:ID="_98ccb255-9696-55d6-be8c-c2bcdfaaac32">
+    <cim:DiagramObject.Diagram rdf:resource="#_a9c9c5c2-6800-5f0c-a2f0-b90b2f563080"/>
+    <cim:DiagramObject.IdentifiedObject rdf:resource="#_a54a42ec-4a4e-534c-95e9-7047fe513540"/>
+  </cim:DiagramObject>
+  <cim:DiagramObjectPoint rdf:ID="_e708342a-7b79-53ee-a178-aed441ebd7a3">
+    <cim:DiagramObjectPoint.DiagramObject rdf:resource="#_98ccb255-9696-55d6-be8c-c2bcdfaaac32"/>
+    <cim:DiagramObjectPoint.sequenceNumber>1</cim:DiagramObjectPoint.sequenceNumber>
+    <cim:DiagramObjectPoint.xPosition>412.0</cim:DiagramObjectPoint.xPosition>
+    <cim:DiagramObjectPoint.yPosition>350.0</cim:DiagramObjectPoint.yPosition>
+  </cim:DiagramObjectPoint>
+  <cim:DiagramObject rdf:ID="_c819dca4-c026-53ee-a32d-f29b215b25af">
+    <cim:DiagramObject.Diagram rdf:resource="#_a9c9c5c2-6800-5f0c-a2f0-b90b2f563080"/>
+    <cim:DiagramObject.IdentifiedObject rdf:resource="#_3da6a73f-8675-50ee-a925-293115cb4195"/>
+  </cim:DiagramObject>
+  <cim:DiagramObjectPoint rdf:ID="_ecdbb949-1930-5629-bc21-9afb1d4ca115">
+    <cim:DiagramObjectPoint.DiagramObject rdf:resource="#_c819dca4-c026-53ee-a32d-f29b215b25af"/>
+    <cim:DiagramObjectPoint.sequenceNumber>1</cim:DiagramObjectPoint.sequenceNumber>
+    <cim:DiagramObjectPoint.xPosition>350.0</cim:DiagramObjectPoint.xPosition>
+    <cim:DiagramObjectPoint.yPosition>382.0</cim:DiagramObjectPoint.yPosition>
+  </cim:DiagramObjectPoint>
+</rdf:RDF>

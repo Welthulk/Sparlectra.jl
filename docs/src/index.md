@@ -9,12 +9,12 @@ EditURL = "../../README.md"
 # Sparlectra.jl
 
 > **Note on version 2.0:** Sparlectra 2.0 is split into packages: the core `Sparlectra`,
-> the formats `SparlectraAdapters` (MATPOWER, CGMES, PowSyBl, DTF), the Web UI
+> the formats `SparlectraAdapters` (MATPOWER, CGMES, PowSyBl, DTF, UCTE), the Web UI
 > `SparlectraApp` and `SparlectraWorkshops`. All four are registered; the section
 > Installation below names the one to add. Changes for 1.x users:
 > [Moving from 1.x to 2.0](migration_2_0.md).
 
-Power-system analysis in Julia: AC and DC power flow, quasi-static time series, WLS state estimation with tap estimation, IEC 60909 short circuit, scenarios and N-1 contingency; import of CGMES, MATPOWER, PowSyBl IIDM, DTF and SCF, export of CGMES, MATPOWER and SCF.
+Power-system analysis in Julia: AC and DC power flow, quasi-static time series, WLS state estimation with tap estimation, IEC 60909 short circuit, scenarios and N-1 contingency; import of CGMES, MATPOWER, PowSyBl IIDM, DTF, UCTE and SCF, export of CGMES, MATPOWER and SCF.
 
 [![Documentation](https://github.com/Welthulk/Sparlectra.jl/actions/workflows/jekyll-gh-pages.yml/badge.svg)](https://welthulk.github.io/Sparlectra.jl/)
 [![Version](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2FWelthulk%2FSparlectra.jl%2Fmain%2FProject.toml&query=%24.version&label=version&prefix=v&color=blue)](https://github.com/Welthulk/Sparlectra.jl/blob/main/Project.toml)
@@ -39,7 +39,7 @@ The full capability list is in the [feature matrix](feature_matrix.md).
 
 ## Workshops
 
-Fourteen workshops as Jupyter notebooks, from a first network to state
+Fifteen workshops as Jupyter notebooks, from a first network to state
 estimation, QSTS and APSLF, and the example programs make up the package
 [SparlectraWorkshops.jl](https://github.com/Welthulk/SparlectraWorkshops.jl).
 One command sets up a workshop folder with Julia, the packages and the
@@ -57,7 +57,7 @@ Sparlectra is four registered packages:
 | Package | Content | Repository |
 |---|---|---|
 | `Sparlectra` | the library: power flow, state estimation, short circuit, QSTS, N-1, the SCF case format | this one |
-| `SparlectraAdapters` | import and export of MATPOWER, CGMES, DTF, PowSyBl and PGM | this one, `lib/SparlectraAdapters` |
+| `SparlectraAdapters` | import and export of MATPOWER, CGMES, DTF, UCTE, PowSyBl and PGM | this one, `lib/SparlectraAdapters` |
 | `SparlectraApp` | Web UI, run API, sysimage build | [SparlectraApp.jl](https://github.com/Welthulk/SparlectraApp.jl) |
 | `SparlectraWorkshops` | workshops and example programs | [SparlectraWorkshops.jl](https://github.com/Welthulk/SparlectraWorkshops.jl) |
 
@@ -194,7 +194,7 @@ bugs to [Issues](https://github.com/Welthulk/Sparlectra.jl/issues).
 Commercial integration and support are planned. If you are
 interested, please get in touch via Discussions for now.
 
-Workshops and training are offered separately by the maintainer.
+Workshops and training are offered separately by the author.
 
 ## Citing
 

@@ -35,21 +35,79 @@ function _sld_with_class(attrs::AbstractString, cls::AbstractString)::String
   return replace(attrs, r" class=\"([^\"]*)\"" => SubstitutionString(string(" class=\"\\1 ", cls, "\"")); count = 1)
 end
 
+# --- connections of units and shunts to their busbar -----------------------
+
+const _SldPoint = Tuple{Float64,Float64}
+
+# the drawn busbars per bus and the ends of all terminal connections, in
+# picture coordinates
+function _sld_bars_and_wires(items, X, Y)
+  bars, wires = Dict{Int,Vector{Vector{_SldPoint}}}(), _SldPoint[]
+  for it in items
+    isempty(it.points) && continue
+    pts = _SldPoint[(X(x), Y(y)) for (x, y) in it.points]
+    it.kind === :node && it.index != 0 && push!(get!(Vector{Vector{_SldPoint}}, bars, it.index), pts)
+    it.kind === :wire && push!(wires, first(pts), last(pts))
+  end
+  return bars, wires
+end
+
+# the bus of a unit or shunt item, 0 for an item without element
+function _sld_bus(net, it)::Int
+  it.index == 0 && return 0
+  return it.kind === :unit ? Sparlectra.getPosumerBusIndex(net.prosumpsVec[it.index]) : Int(net.shuntVec[it.index].busIdx)
+end
+
+# the point of the busbars of a bus next to p, nothing when none is drawn
+function _sld_foot(bus::Int, p::_SldPoint, bars)::Union{Nothing,_SldPoint}
+  best, dist = nothing, Inf
+  for pts in get(bars, bus, Vector{_SldPoint}[]), k in 1:max(1, length(pts) - 1)
+    (x1, y1), (x2, y2) = pts[k], pts[min(k + 1, length(pts))]
+    l2 = (x2 - x1)^2 + (y2 - y1)^2
+    t = l2 == 0.0 ? 0.0 : clamp(((p[1] - x1) * (x2 - x1) + (p[2] - y1) * (y2 - y1)) / l2, 0.0, 1.0)
+    q = (x1 + t * (x2 - x1), y1 + t * (y2 - y1))
+    d = hypot(p[1] - q[1], p[2] - q[2])
+    d < dist && ((best, dist) = (q, d))
+  end
+  return best
+end
+
+# the line from the busbar to a unit or shunt, unless the layout itself draws
+# a terminal connection that ends at the symbol
+function _sld_connection(foot::Union{Nothing,_SldPoint}, p::_SldPoint, wires::Vector{_SldPoint}, color::AbstractString)::String
+  foot === nothing && return ""
+  any(w -> hypot(w[1] - p[1], w[2] - p[2]) < 12.0, wires) && return ""
+  return string("<polyline class=\"sld-con\" points=\"", _sld_num(foot[1]), ",", _sld_num(foot[2]), " ", _sld_num(p[1]), ",", _sld_num(p[2]), "\" fill=\"none\" stroke=\"", color, "\" stroke-width=\"2\" pointer-events=\"none\"/>\n")
+end
+
+# the arrow of an infeed: on its connection, from the circle to the busbar,
+# in the local coordinates of the symbol
+function _sld_infeed_arrow(foot::Union{Nothing,_SldPoint}, p::_SldPoint, color::AbstractString)::String
+  (foot === nothing || foot == p) && return ""
+  a = rad2deg(atan(foot[2] - p[2], foot[1] - p[1]))
+  return string("<path class=\"sld-in\" transform=\"rotate(", _sld_num(a), ")\" d=\"M9,-4 L17,0 L9,4 Z\" fill=\"", color, "\"/>")
+end
+
 """
     netDiagramSVG(net; diagram = 1, width = 1600, vm = nothing, loading = nothing) -> String
 
 Diagram number `diagram` of `net.layout` as an SVG document: busbars and
 lines as drawn in the layout, transformers as two circles (a three-winding
 transformer as three), loads as arrows, generators and network injections as
-circles, shunts as a capacitor sign, switches as squares (hollow when open),
+circles with an arrow to the busbar, shunts as a capacitor sign (each joined
+to its busbar, also when the layout draws no connection), switches as squares (hollow when open),
 terminal connections as thin grey lines; colours by voltage level, the
 layout scaled to `width` pixels. Every object that refers to an element of
 the net (`LayoutItem.index != 0`) carries `data-kind` and `data-index` (its
 index in the net) and its name as tooltip, so a page can attach values to
-it; terminal connections carry neither. In a browser a script inside the
+it; terminal connections carry neither. A switch with an mRID
+(`LayoutItem.mrid`) carries `data-mrid` and `data-open` as well, also one
+the import did not keep (`data-index="0"`, the mRID as tooltip), so a page
+can operate it. In a browser a script inside the
 SVG zooms with the mouse wheel and pans by dragging, like a map: positions,
 routes and busbar lengths spread out, while symbols, line and busbar widths
-and texts keep their size on the screen. The bus names show from threefold
+and texts keep their size on the screen; made smaller than drawn (down to a
+tenth) they shrink with it. The bus names show from threefold
 zoom on, and in an HTML page three buttons (zoom in, zoom out, whole
 diagram) appear at the lower left. `#zoom=4@x,y` in the address opens the
 diagram fourfold around the point (x, y) of the SVG. Throws `ArgumentError`
@@ -92,22 +150,30 @@ function netDiagramSVG(net::Sparlectra.Net; diagram::Integer = 1, width::Real = 
   ymin, ymax = extrema(last.(allpts))
   m = 30.0
   s = (width - 2m) / max(xmax - xmin, 1e-9)
-  height = (ymax - ymin) * s + 2m
+  # draw order: connections first, symbols on top
+  order = Dict(:wire => 1, :branch => 2, :node => 3, :transformer3w => 4, :shunt => 5, :unit => 5, :switch => 6)
+  items = sort(d.items; by = it -> get(order, it.kind, 9))
+  infos = [Sparlectra.layout_item_info(net, it) for it in items]
+  # a drawing that reaches under the mode buttons and the legend at the upper
+  # left starts below them
+  (wl, hl0) = _kv_legend_size(_kv_legend_rows(items, infos))
+  covered = any(items) do it
+    xs, ys = extrema(first, it.points; init = (Inf, -Inf)), extrema(last, it.points; init = (Inf, -Inf))
+    m + (xs[1] - xmin) * s < wl && (L.y_down ? ys[1] - ymin : ymax - ys[2]) * s + m < hl0
+  end
+  top = covered ? hl0 + 14.0 : m
+  height = (ymax - ymin) * s + top + m
   # symbols grow with the scale of the layout (DL draws them at about four
   # units), between 6 and 14 pixels
   r = clamp(1.8 * s, 6.0, 14.0)
   # switches are smaller than DL draws them on dense diagrams
   h = clamp(1.2 * s, 3.0, 5.0)
   X(x) = m + (x - xmin) * s
-  Y(y) = L.y_down ? m + (y - ymin) * s : m + (ymax - y) * s
+  Y(y) = L.y_down ? top + (y - ymin) * s : top + (ymax - y) * s
   io = IOBuffer()
   print(io, "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"", _sld_num(width), "\" height=\"", _sld_num(height), "\" viewBox=\"0 0 ", _sld_num(width), " ", _sld_num(height), "\" style=\"background:", _SLD_BG, "\">\n")
   # symbols, widths and texts keep their screen size while zooming (zoom.jl)
   print(io, _SLD_MAP_STYLE)
-  # draw order: connections first, symbols on top
-  order = Dict(:wire => 1, :branch => 2, :node => 3, :transformer3w => 4, :shunt => 5, :unit => 5, :switch => 6)
-  items = sort(d.items; by = it -> get(order, it.kind, 9))
-  infos = [Sparlectra.layout_item_info(net, it) for it in items]
   # heatmap values per item (heat.jl); NaN where an item has none
   busvm = vm === nothing ? _heat_bus_vm(net) : vm
   hv = [_heat_item_vm(it, busvm) for it in items]
@@ -150,6 +216,7 @@ function netDiagramSVG(net::Sparlectra.Net; diagram::Integer = 1, width::Real = 
   # by 1/zoom (zoom.jl), so a symbol keeps its size on the screen and stays
   # on its anchor while the geometry spreads out.
   sym(content) = string("<g class=\"sld-sym\">", content, "</g>")
+  bars, wires = _sld_bars_and_wires(items, X, Y)
   for (j, it) in enumerate(items)
     info = infos[j]
     if heat && kcat(it.kind) != group
@@ -196,18 +263,29 @@ function netDiagramSVG(net::Sparlectra.Net; diagram::Integer = 1, width::Real = 
       print(io, "</g></g>\n")
     elseif it.kind === :switch
       # a switch carries no heat class; the square keeps its size around its
-      # middle, which is its anchor (sld-mid)
+      # middle, which is its anchor (sld-mid). With an mRID it names itself
+      # and its position (data-mrid, data-open), also without element, so a
+      # page can operate it; such a switch is clickable like an element
       fill = info.open ? _SLD_BG : (it.index == 0 ? _SLD_WIRE : "#e6edf3")
-      print(io, "<rect class=\"sld-mid\" x=\"", _sld_num(x0 - h), "\" y=\"", _sld_num(y0 - h), "\" width=\"", _sld_num(2h), "\" height=\"", _sld_num(2h), "\" fill=\"", fill, "\" stroke=\"#e6edf3\" stroke-width=\"1.5\"", attrs, ">", title, "</rect>\n")
+      swattrs = attrs
+      if !isempty(it.mrid)
+        it.index == 0 && (swattrs = string(" data-kind=\"switch\" data-index=\"0\" style=\"cursor:pointer\""))
+        swattrs = string(swattrs, " data-mrid=\"", _sld_esc(it.mrid), "\" data-open=\"", info.open, "\"")
+      end
+      swtitle = it.index == 0 && !isempty(it.mrid) ? string("<title>", _sld_esc(it.mrid), info.open ? " (open)" : "", "</title>") : title
+      print(io, "<rect class=\"sld-mid\" x=\"", _sld_num(x0 - h), "\" y=\"", _sld_num(y0 - h), "\" width=\"", _sld_num(2h), "\" height=\"", _sld_num(2h), "\" fill=\"", fill, "\" stroke=\"#e6edf3\" stroke-width=\"1.5\"", swattrs, ">", swtitle, "</rect>\n")
     elseif it.kind === :unit
+      foot = _sld_foot(_sld_bus(net, it), (x0, y0), bars)
+      print(io, _sld_connection(foot, (x0, y0), wires, c))
       if info.unit === :generator || info.unit === :external
         label = info.unit === :external ? "E" : "G"
-        print(io, "<g transform=\"translate(", _sld_num(x0), ",", _sld_num(y0), ")\"", attrs, ">", title, sym(string("<circle r=\"7\" fill=\"", _SLD_BG, "\" stroke=\"", c, "\" stroke-width=\"2\"/><text y=\"3.5\" fill=\"", c, "\" font-size=\"9\" font-family=\"monospace\" text-anchor=\"middle\">", label, "</text>")), "</g>\n")
+        print(io, "<g transform=\"translate(", _sld_num(x0), ",", _sld_num(y0), ")\"", attrs, ">", title, sym(string(_sld_infeed_arrow(foot, (x0, y0), c), "<circle r=\"7\" fill=\"", _SLD_BG, "\" stroke=\"", c, "\" stroke-width=\"2\"/><text y=\"3.5\" fill=\"", c, "\" font-size=\"9\" font-family=\"monospace\" text-anchor=\"middle\">", label, "</text>")), "</g>\n")
       else
         print(io, "<g transform=\"translate(", _sld_num(x0), ",", _sld_num(y0), ") rotate(", _sld_num(it.rotation), ")\"", attrs, ">", title, sym(string("<path d=\"M0,-6 L0,6 M-4,1 L0,6 L4,1\" fill=\"none\" stroke=\"", c, "\" stroke-width=\"1.5\" pointer-events=\"all\"/>")), "</g>\n")
       end
     elseif it.kind === :shunt
-      print(io, "<g transform=\"translate(", _sld_num(x0), ",", _sld_num(y0), ") rotate(", _sld_num(it.rotation), ")\"", attrs, ">", title, sym(string("<path d=\"M-5,-2 L5,-2 M-5,2 L5,2 M0,-7 L0,-2\" fill=\"none\" stroke=\"", c, "\" stroke-width=\"1.5\" pointer-events=\"all\"/>")), "</g>\n")
+      print(io, _sld_connection(_sld_foot(_sld_bus(net, it), (x0, y0), bars), (x0, y0), wires, c))
+      print(io, "<g transform=\"translate(", _sld_num(x0), ",", _sld_num(y0), ") rotate(", _sld_num(it.rotation), ")\"", attrs, ">", title, sym(string("<rect x=\"-5\" y=\"-2\" width=\"10\" height=\"4\" fill=\"", _SLD_BG, "\"/><path d=\"M-5,-2 L5,-2 M-5,2 L5,2 M0,-7 L0,-2\" fill=\"none\" stroke=\"", c, "\" stroke-width=\"1.5\" pointer-events=\"all\"/>")), "</g>\n")
     end
   end
   isempty(group) || print(io, "</g>\n")

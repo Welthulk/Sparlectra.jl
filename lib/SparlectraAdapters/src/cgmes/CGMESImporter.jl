@@ -36,8 +36,10 @@ import Downloads
 import ..Sparlectra
 # the CGMES import section of the configuration (the parent module SparlectraAdapters)
 import ..CGMESImportConfig, ..CGMES_AREA_SOURCE_VALUES, .._adapter_scratch_dir
+# the voltage codes of UCTE node codes, for the detection of a delivery converted from UCTE
+using ..UCTEImporter: UCTE_VOLTAGE_CODES
 # the structural identity keys of net.cgmes_ids live in the core (src/element_keys.jl)
-using ..Sparlectra: _cgmesOrderedPair, _cgmesTrafoPairKey, cgmesCanonicalMrid, cgmesKeyACLineSegment, cgmesKeyBaseVoltage, cgmesKeyBusEquipment,
+using ..Sparlectra: _DOCUMENT_CACHE, _cached_document, _cgmesOrderedPair, _cgmesTrafoPairKey, cgmesCanonicalMrid, cgmesKeyACLineSegment, cgmesKeyBaseVoltage, cgmesKeyBusEquipment,
   cgmesKeyEquivalentBranch, cgmesKeyEquivalentBranchTransformer, cgmesKeyLineContainer, cgmesKeyModel, cgmesKeyPowerTransformer,
   cgmesKeyPowerTransformer3W, cgmesKeyTerminal, cgmesKeyTopologicalNode, cgmesKeyTransformerEnd, cgmesKeyVoltageLevel,
   cgmesNextBusEquipmentIndex!, cgmesNextParallelIndex!
@@ -49,6 +51,7 @@ export analyzeCGMES, importFailureAnalysis
 export CGMESTopology, buildTopology
 export fetchCGMESTestSet, ensureCGMESTestConfigurations, CGMES_TESTSET_ALIASES
 export fetchReliCapGridSet, RELICAPGRID_ALIASES, RELICAPGRID_COMBINED, allCGMESTestSetAliases
+export condenseImportMessages
 export CGMESImportResult, CGMESShortCircuitData, importCGMES, createNetFromCGMES, compareWithSV, cgmesMeasurementKeys, generateMeasurementTableFromSV, shortCircuitCoverage, printShortCircuitCoverage, dynamicsReportLines
 export writeCGMESFiles, CGMESLineShortCircuit, cgmesLineShortCircuitData, writeCGMESStateProfiles, writeCGMESDiagramLayout
 export CGMESSeriesInput, CGMESSeriesClassDiff, CGMESSeriesPair, CGMESSeriesReport, checkCGMESSeries, printCGMESSeriesReport, writeCGMESSeriesReport

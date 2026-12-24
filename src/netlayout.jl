@@ -19,7 +19,7 @@
 #          the `sparlectra.layout` block of an SCF file.
 
 """
-    LayoutItem(kind, index, legs, points, rotation)
+    LayoutItem(kind, index, legs, points, rotation[, mrid, open])
 
 One drawn object of a diagram. `kind` is `:node` (a bus), `:branch` (a line
 or two-winding transformer), `:transformer3w` (a three-winding transformer:
@@ -29,7 +29,11 @@ network injection, index into `net.prosumpsVec`), `:shunt` or `:wire` (a
 line without element: terminal connections and objects without a network
 element, index 0). `points` are the diagram coordinates as delivered
 (no unit, see `NetLayout.y_down`), `rotation` the angle of a symbol in
-degrees.
+degrees. `mrid` is the identifier of the drawn object in its source (the
+CGMES mRID; empty when the source has none), so a page can name a switch the
+import did not keep. `open` is the delivered position of such a switch
+(index 0); for an item with an element the status of the element counts.
+Without the last two arguments `mrid` is empty and `open` false.
 """
 struct LayoutItem
   kind::Symbol
@@ -37,7 +41,11 @@ struct LayoutItem
   legs::Vector{Int}
   points::Vector{Tuple{Float64,Float64}}
   rotation::Float64
+  mrid::String
+  open::Bool
 end
+
+LayoutItem(kind::Symbol, index::Integer, legs::AbstractVector{<:Integer}, points, rotation::Real) = LayoutItem(kind, Int(index), Vector{Int}(legs), points, Float64(rotation), "", false)
 
 """
     NetDiagram(name, items)

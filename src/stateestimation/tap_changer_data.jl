@@ -525,11 +525,14 @@ end
 # is separable; inseparable steps (two ratio changers on one branch) cannot
 # be read from one complex number. Needed because tap controllers, a
 # write-back or user edits move the branch after the import.
-function tap_s_from_branch(set::SETapChangerSet, br::Branch)::Union{Nothing,Vector{Float64}}
+tap_s_from_branch(set::SETapChangerSet, br::Branch)::Union{Nothing,Vector{Float64}} = tap_s_from_values(set, br.tap_ratio, br.phase_shift_deg)
+
+# the same for a ratio and shift given as numbers
+function tap_s_from_values(set::SETapChangerSet, tap_ratio::Float64, phase_shift_deg::Float64)::Union{Nothing,Vector{Float64}}
   s = Float64[ch.step - ch.neutral for ch in set.changers]
   function resid(x)
     R, Phi = tap_set_ratio_shift(set, x)
-    return [R / br.tap_ratio - 1.0, deg2rad(_tap_wrap_deg(Phi - br.phase_shift_deg))]
+    return [R / tap_ratio - 1.0, deg2rad(_tap_wrap_deg(Phi - phase_shift_deg))]
   end
   r = resid(s)
   maximum(abs, r) <= 1e-10 && return s
@@ -540,7 +543,7 @@ function tap_s_from_branch(set::SETapChangerSet, br::Branch)::Union{Nothing,Vect
     J = zeros(2, k)
     for c in 1:k
       _, _, dR, dPhi = _tap_set_partials(set, s, c)
-      J[1, c] = dR / br.tap_ratio
+      J[1, c] = dR / tap_ratio
       J[2, c] = deg2rad(dPhi)
     end
     G = J' * J

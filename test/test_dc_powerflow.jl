@@ -79,6 +79,26 @@ function run_dc_powerflow_tests()
     @test isapprox(slack_row.p_gen_MW, 40.0; atol = 1e-6)
   end)() end
 
+  @testset "Branch without series reactance: refused by rundcpf!, substituted in the DC start" begin (function ()
+    # B2-B3 (r 0.02 pu) loses its reactance. MATPOWER makeBdc has no
+    # susceptance for it; the DC start gives it max(|r|, floor):
+    # b = 1 / 0.02 = 50 pu, and 1 / 1e-4 = 1e4 pu when r is 0 as well.
+    net = _dc3_net()
+    br = only(b for b in net.branchVec if (b.fromBus, b.toBus) == (2, 3))
+    br.x_pu = 0.0
+    @test_throws ArgumentError rundcpf!(deepcopy(net))
+    Bbus, _, _ = Sparlectra.assemble_dc_bbus(net; zero_x_pu = 1e-4)
+    @test Bbus[2, 3] == -50.0
+    net_r0 = deepcopy(net)
+    only(b for b in net_r0.branchVec if (b.fromBus, b.toBus) == (2, 3)).r_pu = 0.0
+    @test Sparlectra.assemble_dc_bbus(net_r0; zero_x_pu = 1e-4)[1][2, 3] == -1e4
+    # the DC start runs on the net and the AC solve converges from it
+    Sparlectra._dc_seed_rectangular_angles!(net, PowerFlowConfig())
+    @test all(isfinite(n._va_deg) for n in net.nodeVec)
+    ite, erg = runpf!(net, 20, 1e-8, 0; opt_flatstart = false)
+    @test erg == 0
+  end)() end
+
   @testset "Island coverage: two independent islands" begin (function ()
     island_net = Net(name = "dc_islands", baseMVA = 100.0)
     for busName in ("A1", "A2", "B1", "B2")
@@ -154,7 +174,7 @@ function run_dc_powerflow_tests()
     @test dc_pf_status(net).numerical_converged
   end)() end
 
-  @testset "DC start: imbalance shared by Pg, PQ buses at the mean setpoint (sp_case9)" begin (function ()
+  @testset "DC start: imbalance shared by Pg, PV and PQ buses at the mean setpoint (sp_case9)" begin (function ()
     # Hand calculation on the shipped sp_case9.m. Generators: bus 1 (slack)
     # Pg 78.602 Vg 1.04, bus 2 Pg 150 Vg 1.025, bus 3 Pg 90 Vg 1.025; loads
     # 90 + 100 + 125 = 315 MW. Imbalance D = 318.602 - 315 = 3.602 MW.
@@ -163,7 +183,8 @@ function run_dc_powerflow_tests()
     # is the bus injection and theta_g - theta_h = P_g * x * tap (pu).
     # MATPOWER dcpf (rundcpf!, on the SCF conversion sp_case9.scf.json): the slack injects 78.602 - 3.602 = 75 MW.
     # DC start: every generator gives up D * Pg / 318.602.
-    # PQ start magnitude: (1.04 + 1.025 + 1.025) / 3 = 1.03 pu.
+    # PV and PQ start magnitude: (1.04 + 1.025 + 1.025) / 3 = 1.03 pu, the
+    # slack keeps 1.04.
     path = joinpath(dirname(@__DIR__), "data", "scf", "sp_case9.scf.json")
     bus_of(net) = Dict(get(net.busOrigIdxDict, k, k) => k for k in eachindex(net.nodeVec))
     factor = 1.0 - 3.602 / 318.602
@@ -180,12 +201,15 @@ function run_dc_powerflow_tests()
     @test isapprox(dtheta(net, b, 1, 4), 0.78602 * factor * 0.06; atol = 1e-12)
     @test isapprox(dtheta(net, b, 2, 7), 1.50 * factor * 0.065 * 0.98; atol = 1e-12)
     @test isapprox(dtheta(net, b, 3, 9), 0.90 * factor * 0.06 * 1.025; atol = 1e-12)
-    @test [net.nodeVec[b[k]]._vm_pu for k in 1:3] == [1.04, 1.025, 1.025]
-    @test all(isapprox(net.nodeVec[b[k]]._vm_pu, 1.03; atol = 1e-12) for k in 4:9)
+    @test net.nodeVec[b[1]]._vm_pu == 1.04
+    @test all(isapprox(net.nodeVec[b[k]]._vm_pu, 1.03; atol = 1e-12) for k in 2:9)
+    # the solve still holds the PV buses at their setpoints
+    @test Sparlectra._bus_voltage_setpoints_from_prosumers(net)[[b[2], b[3]]] == [1.025, 1.025]
 
-    # the flat start puts the PQ buses at the same magnitude, angles flat
+    # the flat start puts the PV and PQ buses at the same magnitude, angles flat
     V0, _ = Sparlectra.initialVrect(Sparlectra.importSCF(path); flatstart = true)
-    @test all(isapprox(V0[b[k]], 1.03 + 0.0im; atol = 1e-12) for k in 4:9)
+    @test V0[b[1]] == 1.04 + 0.0im
+    @test all(isapprox(V0[b[k]], 1.03 + 0.0im; atol = 1e-12) for k in 2:9)
 
     # a Q limit that moves the PV bus 2 to PQ does not move the mean: the
     # regulating machine still counts, (1.04 + 1.025 + 1.025) / 3 = 1.03 pu
@@ -201,6 +225,65 @@ function run_dc_powerflow_tests()
     @test all(isapprox(pq_after[b[k]], 1.03; atol = 1e-12) for k in 4:9)
     V0_q, _ = Sparlectra.initialVrect(net_q; flatstart = true)
     @test all(isapprox(V0_q[b[k]], 1.03 + 0.0im; atol = 1e-12) for k in 4:9)
+  end)() end
+
+  @testset "DC start: a part behind a switch-only bus starts at the mean of its power flow island" begin (function ()
+    # A (reference, 1.05 pu) -- B, D -- E (regulating machine, 1.03 pu), and
+    # the switch-only bus C between them: closed links B-C and C-D, no
+    # branch at C. The branch-only marking types C Isolated. The power flow
+    # contracts B, C and D onto one node, so A, B, C, D, E are one island
+    # with the mean setpoint (1.05 + 1.03) / 2 = 1.04 pu.
+    net = Net(name = "switch_only_bus", baseMVA = 100.0)
+    for b in ("A", "B", "C", "D", "E")
+      # the reference bus stores its magnitude, as an import writes it: the
+      # DC start keeps the stored magnitude of the slack
+      addBus!(net = net, busName = b, vn_kV = 110.0, vm_pu = b == "A" ? 1.05 : 1.0)
+    end
+    addPIModelACLine!(net = net, fromBus = "A", toBus = "B", r_pu = 0.0, x_pu = 0.1, b_pu = 0.0, status = 1)
+    addPIModelACLine!(net = net, fromBus = "D", toBus = "E", r_pu = 0.0, x_pu = 0.2, b_pu = 0.0, status = 1)
+    # before the prosumers: addLink! wants both buses of one type
+    addLink!(net = net, fromBus = "B", toBus = "C", status = 1)
+    addLink!(net = net, fromBus = "C", toBus = "D", status = 1)
+    addProsumer!(net = net, busName = "A", type = "EXTERNALNETWORKINJECTION", vm_pu = 1.05, va_deg = 0.0, referencePri = "A")
+    addProsumer!(net = net, busName = "E", type = "SYNCHRONOUSMACHINE", p = 30.0, vm_pu = 1.03, va_deg = 0.0)
+    addProsumer!(net = net, busName = "B", type = "ENERGYCONSUMER", p = 10.0, q = 3.0)
+    addProsumer!(net = net, busName = "D", type = "ENERGYCONSUMER", p = 40.0, q = 5.0)
+    ok, msg = validate!(net = net)
+    @test ok
+    markIsolatedBuses!(net = net)
+    a, b, c, d, e = (net.busDict[k] for k in ("A", "B", "C", "D", "E"))
+    @test Sparlectra.getNodeType(net.nodeVec[c]) == Sparlectra.Isolated
+
+    # the components of the net as it stands split at C: {A, B} holds the
+    # reference alone (1.05), {D, E} the machine alone (1.03), C is in none
+    @test Sparlectra.electricalIslandComponents(net) == [[a, b], [d, e]]
+    @test Sparlectra._pq_start_magnitudes(net) == [1.05, 1.05, 1.0, 1.03, 1.03]
+    # the islands of the power flow do not
+    islands = first(Sparlectra._power_flow_islands(net))
+    @test islands == [[a, b, c, d, e]]
+    @test all(isapprox(v, 1.04; atol = 1e-12) for v in Sparlectra._pq_start_magnitudes(net; islands = islands))
+
+    Sparlectra._dc_seed_rectangular_angles!(net, PowerFlowConfig())
+    vm = [n._vm_pu for n in net.nodeVec]
+    va = [n._va_deg for n in net.nodeVec]
+    @test vm[a] == 1.05
+    @test all(isapprox(vm[k], 1.04; atol = 1e-12) for k in (b, c, d, e))
+    # B, C and D are one node. The schedule balances (the reference has no
+    # scheduled Pg, loads 50 MW, machine 30 MW), so A feeds 20 MW over
+    # x = 0.1 and E 30 MW over x = 0.2: theta_B = -0.2 * 0.1 rad,
+    # theta_E - theta_D = 0.3 * 0.2 rad
+    @test va[b] == va[c] == va[d]
+    @test isapprox(deg2rad(va[b] - va[a]), -0.2 * 0.1; atol = 1e-12)
+    @test isapprox(deg2rad(va[e] - va[d]), 0.3 * 0.2; atol = 1e-12)
+
+    # the solve from this start ends where the flat start ends
+    flat = deepcopy(net)
+    it_flat, st_flat = redirect_stdout(() -> runpf!(flat, 30, 1e-10, 0; method = :rectangular, opt_flatstart = true), devnull)
+    it_dc, st_dc = redirect_stdout(() -> runpf!(net, 30, 1e-10, 0; method = :rectangular, opt_flatstart = false), devnull)
+    @test st_flat == 0
+    @test st_dc == 0
+    @test all(isapprox(net.nodeVec[k]._vm_pu, flat.nodeVec[k]._vm_pu; atol = 1e-8) for k in (a, b, c, d, e))
+    @test all(isapprox(net.nodeVec[k]._va_deg, flat.nodeVec[k]._va_deg; atol = 1e-6) for k in (a, b, c, d, e))
   end)() end
 
   @testset "Config validation: solver=dc, dc.angle_reference_deg, dc_seed_unconditional" begin (function ()

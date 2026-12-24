@@ -978,21 +978,43 @@ _isCGMESSource(ps)::Bool = Sparlectra.isGenerator(ps) && (something(ps.pVal, 0.0
 # de-energized component (load sign P < 0), empty when there is none.
 _droppedLoadInfeed(p::Float64)::String = p > 0.0 ? ", load infeed P = $(round(p; digits = 2)) MW dropped" : ""
 
+# The prosumers at each bus and the branches touching it, by position in
+# net.prosumpsVec and net.branchVec. Built once by a caller of
+# _deEnergizeBuses!: a delivery can carry hundreds of components to switch
+# off, and a scan over all prosumers and branches for each of them made that
+# pass quadratic.
+function _busElementIndex(net)::@NamedTuple{prosumers::Vector{Vector{Int}}, branches::Vector{Vector{Int}}}
+  n = length(net.nodeVec)
+  prosumers = [Int[] for _ = 1:n]
+  for (k, ps) in enumerate(net.prosumpsVec)
+    b = ps.comp.cFrom_bus
+    b === nothing || push!(prosumers[Int(b)], k)
+  end
+  branches = [Int[] for _ = 1:n]
+  for (k, br) in enumerate(net.branchVec)
+    push!(branches[br.fromBus], k)
+    br.toBus == br.fromBus || push!(branches[br.toBus], k)
+  end
+  return (prosumers = prosumers, branches = branches)
+end
+
 # Switch off the buses `buses`: injections zeroed, every branch touching
 # them out of service, the buses typed Isolated. Returns the number of
 # zeroed injections, the unsupplied load P, the dropped load infeed P and
 # the dropped generation P of units that fed in (MW). The caller reports;
-# markIsolatedBuses! sets the voltages to 0.
-function _deEnergizeBuses!(net, buses::Vector{Int})::Tuple{Int,Float64,Float64,Float64}
-  busset = Set(buses)
+# markIsolatedBuses! sets the voltages to 0. `index` is `_busElementIndex`
+# of the net.
+function _deEnergizeBuses!(net, buses::Vector{Int}, index)::Tuple{Int,Float64,Float64,Float64}
   # Zero the injections rather than deleting the prosumers: the components
   # stay visible in reports, they just no longer contribute to the balance.
   nload = 0
   p_load = 0.0
   p_fed = 0.0
   p_gen = 0.0
-  for ps in net.prosumpsVec
-    ps.comp.cFrom_bus in busset || continue
+  # in the order of net.prosumpsVec, so the sums do not depend on the order
+  # of `buses`
+  for k in sort!(reduce(vcat, (index.prosumers[b] for b in buses); init = Int[]))
+    ps = net.prosumpsVec[k]
     # unsupplied: what a load consumes, and what a generator-type unit drew
     # (pVal <= 0). A load that feeds in (pVal < 0) is kept apart: netting it
     # against the drawn power would report a smaller or even negative
@@ -1011,8 +1033,8 @@ function _deEnergizeBuses!(net, buses::Vector{Int})::Tuple{Int,Float64,Float64,F
   # Any branch touching the buses goes out of service. Testing only one end
   # is enough -- a branch with one end inside cannot have the other end in
   # an energized component, or the component would have been connected.
-  for br in net.branchVec
-    (br.fromBus in busset || br.toBus in busset) && (br.status = 0)
+  for b in buses, k in index.branches[b]
+    net.branchVec[k].status = 0
   end
   for i in buses
     i in net.isoNodes && continue
@@ -1110,6 +1132,7 @@ function _deEnergizeSourcelessComponents!(net, ctx::_MapCtx)
   prosumer_buses = Set{Int}(ps.comp.cFrom_bus for ps in net.prosumpsVec if ps.comp.cFrom_bus !== nothing)
   # sorted by root (the smallest bus index of the component), so the
   # messages come in the same order on every run
+  index = _busElementIndex(net)
   for (r, buses) in sort!(collect(members); by = first)
     has_source[r] && continue
     # A single bus with nothing attached is a harmless leftover (open bay,
@@ -1117,7 +1140,7 @@ function _deEnergizeSourcelessComponents!(net, ctx::_MapCtx)
     # message log. Anything larger, or a lone bus that does carry an injection,
     # is reported.
     length(buses) == 1 && !(buses[1] in prosumer_buses) && continue
-    nload, p_load, p_fed, _ = _deEnergizeBuses!(net, buses)
+    nload, p_load, p_fed, _ = _deEnergizeBuses!(net, buses, index)
     push!(ctx.messages, "notice: de-energized a component of $(length(buses)) bus(es) around $(net.nodeVec[first(buses)].comp.cName): no source inside (no unit with P > 0 or voltage regulation); $(nload) injection(s) zeroed, load P = $(round(p_load; digits = 2)) MW unsupplied$(_droppedLoadInfeed(p_fed))")
     n_comp += 1
     n_bus += length(buses)
@@ -1525,6 +1548,88 @@ function _recordBranchTerminals!(ctx::_MapCtx, net, topo::CGMESTopology, eq::CIM
   return nothing
 end
 
+# Typical series values of an overhead line per km by nominal voltage
+# (lower bound in kV, r and x in Ohm/km): 380 kV quad bundle, 220 kV twin
+# bundle, 110 kV single conductor, distribution level.
+const _CGMES_STANDARD_LINE_OHM_PER_KM = [(300.0, 0.03, 0.26), (200.0, 0.06, 0.30), (60.0, 0.12, 0.40), (0.0, 0.25, 0.35)]
+# A line with r = x = 0 is "long" from this length on (km) and then gets the
+# standard values instead of becoming a bus link.
+const _CGMES_ZERO_Z_LONG_LINE_KM = 1.0
+
+function _cgmesStandardLineOhm(vn_kV::Float64, length_km::Float64)
+  for (vmin, r, x) in _CGMES_STANDARD_LINE_OHM_PER_KM
+    vn_kV >= vmin && return (r * length_km, x * length_km)
+  end
+  return (0.25 * length_km, 0.35 * length_km)
+end
+
+# The substation of a topological node: its container is a VoltageLevel (then
+# its Substation) or the substation itself; nothing when the data name none.
+function _cgmesSubstationOfTN(store::CGMESStore, tn_mrid::AbstractString)::Union{Nothing,String}
+  tn = get(store.objects, tn_mrid, nothing)
+  tn === nothing && return nothing
+  c = ref(store, tn, :ConnectivityNodeContainer)
+  c === nothing && return nothing
+  c.class === :Substation && return c.mrid
+  c.class === :VoltageLevel || return nothing
+  sub = ref(store, c, :Substation)
+  return sub === nothing ? nothing : sub.mrid
+end
+
+# What a line or series compensator with an impedance below the bus link
+# threshold becomes. A series compensator and a short line (length below
+# _CGMES_ZERO_Z_LONG_LINE_KM, or no length and both ends in one substation)
+# are a bus link. A long line (length from that value on, or no length and
+# ends in different substations) is a real conductor whose impedance is
+# missing: it gets the standard values of its voltage level, without a
+# length for 1 km.
+function _zeroImpedanceLine(store::CGMESStore, line::CIMObject, cls::Symbol, t1, t2)
+  cls === :ACLineSegment || return (kind = :link, r = 0.0, x = 0.0, why = "")
+  len = num(line, :length)
+  if len === nothing
+    s1 = _cgmesSubstationOfTN(store, t1.tn)
+    s2 = _cgmesSubstationOfTN(store, t2.tn)
+    (s1 !== nothing && s1 == s2) && return (kind = :link, r = 0.0, x = 0.0, why = "")
+    (s1 === nothing || s2 === nothing) && return (kind = :link, r = 0.0, x = 0.0, why = "")
+    r, x = _cgmesStandardLineOhm(max(t1.vn_kV, t2.vn_kV), 1.0)
+    return (kind = :standard, r = r, x = x, why = "two substations without a length (1 km assumed)")
+  end
+  len < _CGMES_ZERO_Z_LONG_LINE_KM && return (kind = :link, r = 0.0, x = 0.0, why = "")
+  r, x = _cgmesStandardLineOhm(max(t1.vn_kV, t2.vn_kV), len)
+  return (kind = :standard, r = r, x = x, why = "$(len) km")
+end
+
+# A short line with r = x = 0 as a bus link. Such a line is a shunt device
+# written as a line (a UCTE conversion writes reactors this way, bch < 0):
+# its gch, bch become a shunt element of its own with the name of the line,
+# a reactor for bch < 0, a capacitor for bch > 0. With one end open the line
+# hangs on the closed bus and builds no link (the same Schur complement as a
+# partially open branch); with both ends open it builds nothing.
+function _mapZeroImpedanceLineAsLink!(net, ctx::_MapCtx, line::CIMObject, cls::Symbol, b1, b2, t1, t2, c1::Bool, c2::Bool)
+  name = something(str(line, :name), line.mrid)
+  push!(ctx.skipped, line.mrid)
+  (c1 || c2) || return nothing
+  if c1 && c2
+    lidx = Sparlectra.addLink!(net = net, fromBus = b1, toBus = b2, status = 1)
+    ctx.element_by_mrid[line.mrid] = (:link, lidx)
+    cgmesNextBusEquipmentIndex!(ctx.eqp_counters, "LNK", _cgmesTrafoPairKey(b1, b2))
+  end
+  g_full = cls === :ACLineSegment ? num(line, :gch, 0.0) : 0.0
+  b_full = cls === :ACLineSegment ? num(line, :bch, 0.0) : 0.0
+  bus, vn = c1 ? (b1, t1.vn_kV) : (b2, t2.vn_kV)
+  device = "no shunt"
+  if g_full != 0.0 || b_full != 0.0
+    Sparlectra.addShuntMatpower!(net = net, busName = bus, Gs = g_full * vn^2, Bs = b_full * vn^2)
+    _cgmesTakeName!(net.shuntVec[end].comp, line)
+    ctx.element_by_mrid[string(line.mrid, "#charging")] = (:shunt, length(net.shuntVec))
+    device = b_full < 0.0 ? "reactor" : "capacitor"
+    device *= " of $(round(b_full * vn^2; sigdigits = 4)) MVAr at 1 pu on $(bus)"
+  end
+  what = c1 && c2 ? "bus link $(b1) = $(b2)" : "one end open, no link"
+  push!(ctx.messages, "notice: $(cls) $(name) has an impedance below $(ctx.eb_min_z_pu) pu, $(what), $(device)")
+  return nothing
+end
+
 function _mapLines!(net, store, topo, created, svmap, baseMVA, ctx::_MapCtx)
   # First-seen parallel index per bus pair: must count exactly the lines
   # that reach net.linesAC so the exporter (walking net.linesAC in the same
@@ -1577,6 +1682,17 @@ function _mapLines!(net, store, topo, created, svmap, baseMVA, ctx::_MapCtx)
         push!(ctx.skipped, line.mrid)
         continue
       end
+      r_ohm = num(line, :r, 0.0)
+      x_ohm = num(line, :x, 0.0)
+      if abs(complex(r_ohm, x_ohm)) / (t1.vn_kV^2 / baseMVA) < ctx.eb_min_z_pu
+        zfix = _zeroImpedanceLine(store, line, cls, t1, t2)
+        if zfix.kind === :link
+          _mapZeroImpedanceLineAsLink!(net, ctx, line, cls, b1, b2, t1, t2, c1, c2)
+          continue
+        end
+        r_ohm, x_ohm = zfix.r, zfix.x
+        push!(ctx.messages, "notice: $(cls) $(name) has r = x = 0 over $(zfix.why), standard values r = $(round(r_ohm; sigdigits = 4)) Ohm, x = $(round(x_ohm; sigdigits = 4)) Ohm used")
+      end
       # branch model convention (calcAdmittance): series/shunt admittance on
       # the TO-side voltage base, complex ratio t at the from side
       # a CGMES line carries one charging admittance (bch, gch), so the two
@@ -1584,8 +1700,8 @@ function _mapLines!(net, store, topo, created, svmap, baseMVA, ctx::_MapCtx)
       g_half = cls == :ACLineSegment ? 0.5 * num(line, :gch, 0.0) : 0.0
       b_half = cls == :ACLineSegment ? 0.5 * num(line, :bch, 0.0) : 0.0
       pu = Sparlectra.pi_branch_pu_between_levels(
-        r = num(line, :r, 0.0),
-        x = num(line, :x, 0.0),
+        r = r_ohm,
+        x = x_ohm,
         g_from = g_half,
         b_from = b_half,
         g_to = g_half,
@@ -2611,7 +2727,9 @@ Fallback chain, strongest evidence first:
     a node that carries a `SynchronousMachine`, an
     `ExternalNetworkInjection` or an `EquivalentInjection`: it is the
     reference the exporting tool actually used;
- 2. SSH `referencePriority` markers;
+ 2. SSH `referencePriority` markers; several units at the strongest value
+    are ranked by the bus count of their electrical island
+    (`island_size(bus)`), then by rating;
  3. the only / the largest `ExternalNetworkInjection`: a network equivalent is
     the natural reference;
  4. the largest `SynchronousMachine`.
@@ -2620,12 +2738,14 @@ Fallback chain, strongest evidence first:
 `TopologicalIsland` name from the SV, else the electrical island number);
 `has_sv_ref` says whether the SV declares any angle reference at all, so the
 message of step 4 does not claim there is none when the declared one
-carries no injection.
+carries no injection. `island_references` states that the units with
+`referencePriority` 1 are the references of their islands (a delivery
+converted from UCTE); the notice of step 2 then says so.
 
 Errors out when a delivery offers none of them: an angle reference cannot
 be invented.
 """
-function _chooseSlack(scan::_SlackScan, messages::Vector{String}, island_label::Function, has_sv_ref::Bool)::String
+function _chooseSlack(scan::_SlackScan, messages::Vector{String}, island_label::Function, has_sv_ref::Bool; island_size::Function = _ -> 0, island_references::Bool = false)::String
   if !isempty(scan.sv_refs)
     # Ascending sort ranks by the tuple layout documented at _SlackScan.
     sort!(scan.sv_refs)
@@ -2640,10 +2760,22 @@ function _chooseSlack(scan::_SlackScan, messages::Vector{String}, island_label::
     ties = count(t -> t[1] == top, scan.by_priority)
     if ties > 1
       # CGMES leaves the winner undefined when several units share the
-      # highest referencePriority; we break the tie by rating, then by name,
-      # which need not match the exporting tool's choice (RealGrid: two
-      # machines at priority 1, its documentation names the other one).
-      push!(messages, "notice: $(ties) units share referencePriority $(top), slack chosen by largest rating; the source tool may have picked a different one")
+      # highest referencePriority; we break the tie by the size of the
+      # electrical island (a unit in a small fragment would leave the main
+      # grid without a reference), then by rating, then by name, which need
+      # not match the exporting tool's choice (RealGrid: two machines at
+      # priority 1, its documentation names the other one).
+      tied = filter(t -> t[1] == top, scan.by_priority)
+      sizes = [island_size(t[3]) for t in tied]
+      bus = tied[argmax(sizes)][3]
+      by_size = maximum(sizes) > minimum(sizes)
+      if island_references && top == 1.0
+        # a delivery converted from UCTE: each of them is the slack node of
+        # its island (_selectSlackBuses), the primary one that of the largest
+        push!(messages, "notice: $(ties) units with referencePriority 1, each the reference of its electrical island; the primary slack is the one in the largest island ($(maximum(sizes)) buses)")
+      else
+        push!(messages, "notice: $(ties) units share referencePriority $(top), slack chosen by $(by_size ? "largest island ($(maximum(sizes)) buses), then " : "")largest rating; the source tool may have picked a different one")
+      end
     end
     push!(messages, "slack: referencePriority marker → $(bus)")
     return bus
@@ -2695,20 +2827,27 @@ against deliveries whose island declarations and switch states disagree.
 
 `island_label(bus)` names the island of a bus for the messages.
 
+`priority_refs` are further buses that state the reference of their island:
+the buses of the units with `referencePriority` 1 in a delivery converted
+from UCTE, where that value marks the slack node of an island and not a
+rank (such a delivery has no SV). They are candidates like the SV angle
+references.
+
 An island that has a source but neither an angle reference here nor a
 voltage-regulating unit gets its slack later, from
 `_slackForIslandsWithoutReference!`, once de-energization and isolation have
 decided which islands exist.
 """
-function _selectSlackBuses(net, ctx::_MapCtx, primary::String, angle_ref_buses::Set{String}, pending, multi_slack::Bool, island_label::Function)::Set{String}
+function _selectSlackBuses(net, ctx::_MapCtx, primary::String, angle_ref_buses::Set{String}, pending, multi_slack::Bool, island_label::Function; priority_refs::Set{String} = Set{String}())::Set{String}
   chosen = Set{String}([primary])
+  all_refs = union(angle_ref_buses, priority_refs)
   # Only angle references that carry a unit able to hold the reference are
   # candidates (_isReferenceUnit): a reference node without one cannot hold
   # a voltage and would produce a slack bus with nothing behind it.
-  candidates = [b for b in angle_ref_buses if b != primary && any(inj -> inj.bus == b && _isReferenceUnit(inj), pending)]
+  candidates = [b for b in all_refs if b != primary && any(inj -> inj.bus == b && _isReferenceUnit(inj), pending)]
   isempty(candidates) && return chosen
   if !multi_slack
-    push!(ctx.messages, "notice: the SV declares further angle reference(s) ($(join(sort(candidates), ", "))), not promoted to slack; pass multi_slack = true to give separate electrical islands their own reference")
+    push!(ctx.messages, "notice: the $(isempty(priority_refs) ? "SV" : "delivery") declares further angle reference(s) ($(join(sort(candidates), ", "))), not promoted to slack; pass multi_slack = true to give separate electrical islands their own reference")
     return chosen
   end
 
@@ -2730,12 +2869,12 @@ function _selectSlackBuses(net, ctx::_MapCtx, primary::String, angle_ref_buses::
       h = get(holder, isl, primary)
       h_isl, b_isl = island_label(h), island_label(b)
       b_of = b_isl == h_isl ? "" : " of $(b_isl)"
-      push!(ctx.messages, "notice: $(h_isl): angle reference $(h), other injections keep their own bus type; the SV angle reference $(b)$(b_of) lies in the same electrical island and is not promoted to slack")
+      push!(ctx.messages, "notice: $(h_isl): angle reference $(h), other injections keep their own bus type; the $(b in angle_ref_buses ? "SV angle reference" : "referencePriority 1 node") $(b)$(b_of) lies in the same electrical island and is not promoted to slack")
       continue
     end
     holder[isl] = b
     push!(chosen, b)
-    push!(ctx.messages, "notice: $(island_label(b)): angle reference $(b) taken from SV")
+    push!(ctx.messages, "notice: $(island_label(b)): angle reference $(b) taken from $(b in angle_ref_buses ? "SV" : "referencePriority 1")")
     push!(ctx.messages, "slack: additional reference $(b) for electrical island $(isl)")
   end
   return chosen
@@ -2748,8 +2887,9 @@ end
 # A unit with P = 0 or drawing power is never the slack, also not by its
 # referencePriority or its reserve, because it feeds nothing into the
 # island. Among the candidates:
-#  1. the strongest referencePriority (the smallest positive value), ties to
-#     the smallest prosumer index;
+#  1. the strongest referencePriority (the smallest positive value); several
+#     units at that value are ranked among themselves by 2 and 3, so their
+#     size decides and not their order in the delivery;
 #  2. else the largest active power reserve maxP - pVal among the units with
 #     a known maxP on buses whose degree is not 1;
 #  3. else the largest infeed on a bus whose degree is not 1, and when only
@@ -2762,21 +2902,24 @@ function _islandSlackUnit(net, ks::Vector{Int}, degree::Vector{Int})::Tuple{Int,
   inner(k) = degree[Int(net.prosumpsVec[k].comp.cFrom_bus)] != 1
   feed = [k for k in ks if pval(k) > 0.0]
   prio = [k for k in feed if net.prosumpsVec[k].referencePriority > 0]
+  stated = ""
   if !isempty(prio)
-    k = first(sort(prio; by = k -> (net.prosumpsVec[k].referencePriority, k)))
-    return k, "referencePriority $(net.prosumpsVec[k].referencePriority)"
+    top = minimum(k -> net.prosumpsVec[k].referencePriority, prio)
+    feed = [k for k in prio if net.prosumpsVec[k].referencePriority == top]
+    length(feed) == 1 && return only(feed), "referencePriority $(top)"
+    stated = "referencePriority $(top) of $(length(feed)) units, "
   end
   reserve(k) = net.prosumpsVec[k].maxP - pval(k)
   with_reserve = [k for k in feed if inner(k) && net.prosumpsVec[k].maxP !== nothing && isfinite(net.prosumpsVec[k].maxP)]
   if !isempty(with_reserve)
     k = first(sort(with_reserve; by = k -> (-reserve(k), k)))
-    return k, "largest active power reserve off the degree-1 buses, $(round(reserve(k); digits = 2)) MW"
+    return k, "$(stated)largest active power reserve off the degree-1 buses, $(round(reserve(k); digits = 2)) MW"
   end
   pool = filter(inner, feed)
   note = isempty(pool) ? "only degree-1 buses carry infeed" : "no known maxP off the degree-1 buses"
   isempty(pool) && (pool = feed)
   k = first(sort(pool; by = k -> (-pval(k), k)))
-  return k, "largest infeed, P = $(round(pval(k); digits = 2)) MW, $(note)"
+  return k, "$(stated)largest infeed, P = $(round(pval(k); digits = 2)) MW, $(note)"
 end
 
 """
@@ -2804,7 +2947,8 @@ one whose only source is a machine regulating a remote bus is left to
 
 Slack candidates are only the units with infeed; a unit with P = 0 or
 drawing power is never one, and a static var compensator neither. Among
-them (`_islandSlackUnit`): the strongest `referencePriority`, else the
+them (`_islandSlackUnit`): the strongest `referencePriority` (several units
+at that value are ranked by the rules that follow), else the
 largest active power reserve `maxP - pVal` on a bus of degree greater than 1
 (degree: neighbour buses over closed in-service branches and closed links;
 the only bus of a single-bus island counts as such a bus), else the largest
@@ -2869,6 +3013,7 @@ function _slackForIslandsWithoutReference!(net, store::CGMESStore, ctx::_MapCtx)
   # on the first member that is not isolated
   fed = Sparlectra._linkFedIsolatedBuses(net)
   n_off = 0
+  index = _busElementIndex(net)
   for (buses, has_ref) in zip(islands, held)
     has_ref && continue
     ks_all = reduce(vcat, (get(units, b, Int[]) for b in buses); init = Int[])
@@ -2881,7 +3026,7 @@ function _slackForIslandsWithoutReference!(net, store::CGMESStore, ctx::_MapCtx)
       if isempty(ks)
         # every unit of the island is grid-following: nothing forms voltage
         # and frequency, the island cannot stand in operation
-        nload, p_load, p_fed, p_gen = _deEnergizeBuses!(net, buses)
+        nload, p_load, p_fed, p_gen = _deEnergizeBuses!(net, buses, index)
         n_off += 1
         push!(ctx.messages, "warning: electrical island of $(length(buses)) bus(es) around $(around) has infeed from grid-following units only and cannot stand in operation; switched off, $(nload) injection(s) zeroed, generation P = $(round(p_gen; digits = 2)) MW dropped, load P = $(round(p_load; digits = 2)) MW unsupplied$(_droppedLoadInfeed(p_fed))")
       else
@@ -3000,6 +3145,41 @@ end
 
 # names for a notice: up to five, then an ellipsis
 _shortList(names::Vector{String})::String = length(names) <= 5 ? join(names, ", ") : join(names[1:5], ", ") * ", ..."
+
+# Share of voltage regulating machines without usable Q limits from which
+# the delivery is taken to state no limits at all (a UCTE conversion writes
+# minQ/maxQ for a few units only): above it the missing limits are open.
+const _CGMES_MISSING_Q_LIMITS_SHARE = 0.5
+
+# The Q band of the synchronous machines whose minQ/maxQ and capability curve
+# give no usable range (missing, equal or inverted). Few of them: the
+# substitute band +-max(ratedS, baseMVA) set in the loop stays, it keeps a
+# unit from carrying an unlimited Q. Most of the regulating units: the
+# delivery gives no limits, a substitute band of baseMVA would hold back
+# thousands of units, so their band is left open (qMin = qMax = nothing, the
+# Q limit check passes them). A unit with remote control keeps the
+# substitute band, its controller needs a finite range. One notice either
+# way, not one per machine.
+function _applyMissingMachineQLimits!(pending::Vector{NamedTuple}, messages::Vector{String}, no_q, no_q_fixed::Vector{String}, n_regulating::Int)
+  isempty(no_q_fixed) || push!(messages, "notice: $(length(no_q_fixed)) SynchronousMachine(s) without voltage regulation have no usable minQ/maxQ, substitute band ±max(ratedS, baseMVA): $(_shortList(no_q_fixed))")
+  isempty(no_q) && return nothing
+  names = [u.name for u in no_q]
+  share = length(no_q) / max(n_regulating, 1)
+  pct = round(100 * share; digits = 1)
+  if share > _CGMES_MISSING_Q_LIMITS_SHARE
+    opened = 0
+    for u in no_q
+      u.remote && continue
+      pending[u.idx] = merge(pending[u.idx], (qMin = nothing, qMax = nothing))
+      opened += 1
+    end
+    kept = length(no_q) - opened
+    push!(messages, "notice: $(length(no_q)) of $(n_regulating) voltage regulating SynchronousMachines ($(pct) %) have no usable minQ/maxQ, the delivery gives no reactive limits: Q limits of $(opened) of them are off$(kept == 0 ? "" : ", $(kept) with remote control keep ±max(ratedS, baseMVA)"): $(_shortList(names))")
+  else
+    push!(messages, "notice: $(length(no_q)) of $(n_regulating) voltage regulating SynchronousMachines ($(pct) %) have no usable minQ/maxQ, substitute band ±max(ratedS, baseMVA): $(_shortList(names))")
+  end
+  return nothing
+end
 
 """
 Decide which remote machine-control plans survive (#294 point 3).
@@ -3863,6 +4043,11 @@ function _mapInjections!(net, store, topo, created, svmap, ctx::_MapCtx; multi_s
   # SVCs): names for one notice per class, mRIDs for the slack notice in the
   # flush below
   ctrl_off = @NamedTuple{class::Symbol, mrid::String, name::String}[]
+  # machines without usable Q limits, decided on after the loop
+  # (_applyMissingMachineQLimits!)
+  n_regulating = 0
+  sm_no_q = @NamedTuple{idx::Int, name::String, wide::Float64, remote::Bool}[]
+  sm_no_q_fixed = String[]
   for sm in objectsOf(store, :SynchronousMachine)
     t = busOfEquipment(topo, sm, 1)
     name = something(str(sm, :name), sm.mrid)
@@ -3922,10 +4107,10 @@ function _mapInjections!(net, store, topo, created, svmap, ctx::_MapCtx; multi_s
       qlo = _limitHullMin(num(sm, :minQ), num(sm, :maxQ))
       qhi = _limitHullMax(num(sm, :minQ), num(sm, :maxQ))
     end
-    if qlo === nothing || qhi === nothing || (qhi - qlo) < 1e-6
+    no_q_limits = qlo === nothing || qhi === nothing || (qhi - qlo) < 1e-6
+    if no_q_limits
       qlo = -qwide
       qhi = qwide
-      push!(ctx.messages, "notice: SynchronousMachine $(name) has no usable scalar minQ/maxQ, using ±$(qwide) MVAr")
     end
     prio = num(sm, :referencePriority, 0.0)
     # the rating ranks the slack candidates; a placeholder rating (9999 MVA
@@ -3987,8 +4172,15 @@ function _mapInjections!(net, store, topo, created, svmap, ctx::_MapCtx; multi_s
         rc_mrid = sm_rc === nothing ? nothing : sm_rc.mrid,
       ),
     )
+    if vctrl
+      n_regulating += 1
+      no_q_limits && push!(sm_no_q, (idx = length(pending), name = name, wide = qwide, remote = is_remote))
+    elseif no_q_limits
+      push!(sm_no_q_fixed, name)
+    end
   end
   _noteRegulationOff!(ctx.messages, ctrl_off, :SynchronousMachine)
+  _applyMissingMachineQLimits!(pending, ctx.messages, sm_no_q, sm_no_q_fixed, n_regulating)
 
   # AsynchronousMachine (#294 point 6), Stage-0 model: a fixed PQ operating
   # point from SSH (`RotatingMachine.p`/`q`, load convention, a motor
@@ -4392,12 +4584,26 @@ function _mapInjections!(net, store, topo, created, svmap, ctx::_MapCtx; multi_s
     island_of[] === nothing && (island_of[] = Sparlectra.electricalIslandOfBus(net))
     return "electrical island $(get(island_of[], get(net.busDict, bus, 0), 0))"
   end
-  slack_bus = _chooseSlack(scan, ctx.messages, island_label, !isempty(angle_ref_buses))
+  island_count = Ref{Union{Nothing,Dict{Int,Int}}}(nothing)
+  island_size = function (bus::String)
+    island_of[] === nothing && (island_of[] = Sparlectra.electricalIslandOfBus(net))
+    if island_count[] === nothing
+      island_count[] = Dict{Int,Int}()
+      for isl in values(island_of[])
+        island_count[][isl] = get(island_count[], isl, 0) + 1
+      end
+    end
+    return get(island_count[], get(island_of[], get(net.busDict, bus, 0), 0), 0)
+  end
+  slack_bus = _chooseSlack(scan, ctx.messages, island_label, !isempty(angle_ref_buses); island_size = island_size, island_references = topo.ucte_origin && multi_slack)
   # One slack per island: every SV angle-reference bus that carries a unit
   # becomes a reference, not just the primary one. A multi-island delivery
   # (ReliCapGrid/Svedala: two islands) is otherwise unsolvable, each island
   # needs its own angle reference.
-  slack_buses = _selectSlackBuses(net, ctx, slack_bus, angle_ref_buses, pending, multi_slack, island_label)
+  # A delivery converted from UCTE has no SV, and its referencePriority 1
+  # marks the slack node of an island: these buses are references as well.
+  priority_refs = topo.ucte_origin ? Set{String}(t[3] for t in scan.by_priority if t[1] == 1.0) : Set{String}()
+  slack_buses = _selectSlackBuses(net, ctx, slack_bus, angle_ref_buses, pending, multi_slack, island_label; priority_refs = priority_refs)
   ctx.machine_control && _resolveMachineControlPlans!(pending, net, slack_buses, ctx.messages)
   marked = Set{String}()
   for inj in pending
@@ -4780,6 +4986,17 @@ record; one notice counts the sources and one names those without
 impedance. Off, the injection stays as mapped (PQ at the SSH p and q, PV
 with `regulationStatus`, slack when it holds the SV angle reference).
 
+A delivery converted from the UCTE format is detected by its node names
+(`ucteOrigin`) and imported with the UCTE rules, named in one notice: the
+`BaseVoltage` of a node is only its voltage code, so the nominal voltage of
+a galvanic zone comes from the rated voltages of its transformer windings
+where they agree and deviate by more than 15 %; and every unit with
+`referencePriority` 1 is the reference of its electrical island (with
+`multi_slack`), since that value marks the slack node of an island there
+and the delivery has no SV. `ucte_origin = true` or `false` sets the
+verdict instead of the detection; `topo.ucte_origin` of the result states
+it.
+
 `area_source` sets the area of every bus (`Node._area`, the partition of
 `runse_multi_area!`): `:model_authority` (default) the operator model of
 a CGM, i.e. the `Model.modelingAuthoritySet` of the EQ file that defines
@@ -4834,6 +5051,8 @@ function importCGMES(;
   name::Union{Nothing,String} = nothing,
   retain_reported_switches::Bool = false,
   retain_switches::AbstractVector{<:AbstractString} = String[],
+  # whether the delivery is a conversion from UCTE; nothing: detected
+  ucte_origin::Union{Nothing,Bool} = nothing,
   # reader of the store (internal hook, see `register_cgmes_reader!`);
   # not used when `path` is already a store
   reader::Symbol = :default,
@@ -4841,15 +5060,24 @@ function importCGMES(;
   area_source in CGMES_AREA_SOURCE_VALUES || throw(ArgumentError("importCGMES: area_source must be one of $(join(CGMES_AREA_SOURCE_VALUES, ", ")), got :$(area_source)"))
   vset_min_pu <= vset_max_pu || throw(ArgumentError("importCGMES: vset_min_pu ($(vset_min_pu)) must not exceed vset_max_pu ($(vset_max_pu))"))
   hvdc_mode in (:injections, :paired_control) || throw(ArgumentError("importCGMES: hvdc_mode must be :injections or :paired_control, got :$(hvdc_mode)"))
-  # the topology processor below is the one step that writes into the store;
-  # a caller's store is copied only when it will run
+  # the split at retained switches and the topology processor below write into
+  # the store; a store that others keep (the caller's or a cached one) is
+  # copied before either of them runs
+  kept = nothing
   store = if path isa CGMESStore
-    _nodeBreakerProcessorApplies(path) ? deepcopy(path) : path
+    kept = path
   else
     # the DY profile only with cgmes_import.read_dynamics; without it the DY
     # file is skipped as before ("profile not in import set")
-    loadCGMES(path; profile_filter = read_dynamics ? IMPORT_PROFILE_TAGS_WITH_DY : IMPORT_PROFILE_TAGS, reader = reader)
+    tags = read_dynamics ? IMPORT_PROFILE_TAGS_WITH_DY : IMPORT_PROFILE_TAGS
+    read_store() = loadCGMES(path; profile_filter = tags, reader = reader)
+    if _DOCUMENT_CACHE[] === nothing
+      read_store()
+    else
+      kept = _cached_document(read_store, path isa AbstractString ? (path,) : path, :cgmes_store, (tags, reader))
+    end
   end
+  kept !== nothing && _nodeBreakerProcessorApplies(store) && (store = deepcopy(kept))
   equivalent_branch_min_z_pu >= 0.0 || throw(ArgumentError("importCGMES: equivalent_branch_min_z_pu must not be negative, got $(equivalent_branch_min_z_pu)"))
   ctx = _MapCtx(tap_control, ignore_connected; machine_control = machine_control, vset_min_pu = vset_min_pu, vset_max_pu = vset_max_pu, strict_guards = strict_placeholder_guards, map_energy_source = map_energy_source, map_power_electronics = map_power_electronics, eb_min_z_pu = equivalent_branch_min_z_pu, ei_as_source = equivalent_injection_as_source)
   ignore_connected && push!(ctx.messages, "notice: ignore_connected = true, SSH Terminal.connected flags are overridden, everything is treated as in service")
@@ -4900,8 +5128,7 @@ function importCGMES(;
   # topological node that holds one is split at its connectivity nodes
   union!(ctx.retained, _retainedSwitchSet(store, retain_reported_switches, retain_switches, ctx))
   if !isempty(ctx.retained)
-    # the split writes into the store: a caller's store is copied first
-    path isa CGMESStore && store === path && (store = deepcopy(path))
+    store === kept && (store = deepcopy(kept))
     _nodeBreakerProcessorApplies(store) || _splitTopologicalNodesAtRetainedSwitches!(store, ctx)
   end
   # node-breaker deliveries without a TP profile (#314): derive the bus
@@ -4923,7 +5150,7 @@ function importCGMES(;
     throw(CGMESImportError("CGMES import: the delivery carries no topology information, neither a TP profile (TopologicalNode) nor usable node-breaker data (ConnectivityNode plus switches). A bus-branch delivery needs its TP file; a node-breaker delivery needs its EQ connectivity. See the import analysis (CLI: printed above; Web UI runs: cgmes_import_report.md).", analysis))
   end
 
-  topo = buildTopology(store; infer_base_voltages = infer_base_voltages, messages = ctx.messages)
+  topo = buildTopology(store; infer_base_voltages = infer_base_voltages, messages = ctx.messages, ucte_origin = ucte_origin)
   svmap = _svVoltageByTN(store)
   # the parts of a split node start at the SV voltage of the node
   for (tn, parent) in ctx.tn_parent
@@ -5071,8 +5298,12 @@ function importCGMES(;
   # the single-line diagram layout (1.5.0): the DL profile of the delivery,
   # read on its own so it never enters the import set (its references to
   # dynamics blocks would count as unresolved there)
-  dl = path isa CGMESStore ? path : loadCGMES(path; profile_filter = Set([:DL]))
-  net.layout = _cgmesLayout(dl, store, topo, ctx.element_by_mrid, net, ctx.messages)
+  # A delivery without a DL file has no layout: the second read would unpack
+  # and parse every file only to skip it. A file that names no profile is
+  # read under every filter, so it keeps the read when it holds objects.
+  has_dl = path isa CGMESStore || any(fi -> :DL in fi.profiles || (isempty(fi.profiles) && fi.object_count > 0), store.files)
+  dl = path isa CGMESStore ? path : has_dl ? _cached_document(() -> loadCGMES(path; profile_filter = Set([:DL])), path isa AbstractString ? (path,) : path, :cgmes_layout) : nothing
+  net.layout = dl === nothing ? nothing : _cgmesLayout(dl, store, topo, ctx.element_by_mrid, net, ctx.messages)
   _cgmesLineRatings!(net, store, ctx.element_by_mrid, ctx.messages)
   return CGMESImportResult(net, store, topo, sc, slack_bus, ctx.messages, ctx.branch_side, ctx.skipped, no_sv_buses, ctx.element_by_mrid, sv_tap_step_fits, dynamics)
 end

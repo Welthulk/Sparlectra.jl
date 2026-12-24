@@ -33,6 +33,7 @@ Loading the package registers its adapters with the library, so
 |---|---|---|
 | MATPOWER (`.m`) | `createNetFromMatPowerFile`, case download with `ensure_casefile` | `writeMatpowerCasefile` |
 | DTF | `createNetFromDTFFile` | |
+| UCTE-DEF (`.uct`) | `createNetFromUCTEFile` | |
 | PowSyBl (tables, `.xiidm` bundles) | `build_net_from_powsybl`, `read_powsybl_bundle` | `write_powsybl_bundle` |
 | CGMES (CIM) | `importCGMES`, `createNetFromCGMES` | `writeCGMESFiles`, `writeCGMESStateProfiles` |
 | PGM (power-grid-model JSON) | through `import_case` | |
@@ -41,7 +42,7 @@ Loading the package registers its adapters with the library, so
 ## Documentation
 
 The documentation of Sparlectra covers the adapters as well:
-<https://welthulk.github.io/Sparlectra.jl/> (pages MATPOWER, DTF format,
+<https://welthulk.github.io/Sparlectra.jl/> (pages MATPOWER, DTF format, UCTE format,
 PowSyBl import, CGMES import and export, and the adapters reference).
 
 ## License

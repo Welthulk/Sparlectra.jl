@@ -14,7 +14,7 @@ usually tuned with; the rest is YAML only.
 |---|---:|---:|---|---|
 | `power_flow.method` | Symbol/String | `rectangular` | `rectangular` | AC formulation; must match `benchmark.methods`. |
 | `power_flow.mode` | Symbol | `manual` | `manual`, `auto` | `manual` keeps every option as configured. `auto` inspects the network and fills the start-value, step-control and Q-limit strategy for keys you did not set (explicit keys always win); on non-convergence a bounded escalation ladder retries, the tolerance never changes. Decisions land in `auto_mode_decision.log` and the result metadata (`auto_profile`, `auto_final_stage`, `auto_final_solver`, `auto_final_strategy`, `auto_hints`). See the [Integration Guide](integration.md). Not for studies where every option must be pinned. |
-| `power_flow.flatstart` | Bool | `false` | `true`, `false` | Flat start: every angle at the slack angle, PV and slack buses at their setpoints, PQ buses at the mean setpoint of the slack and PV buses of their AC island (1.0 pu in an island without one, see [Start magnitude of PQ buses](@ref pf_pq_start_magnitude)), three-winding star points at the ratio of their lowest-impedance winding. `false` keeps the imported start voltages (MATPOWER `VM`/`VA`, CGMES `SvVoltage`, SCF `start_state`). While it is on, the run switches `start_projection`, `dc_seed_unconditional`, the two start modes and `start_mode.ratio_profile` off (`run.log` names the override); the ratio profile stays off in the rescue ladder and the auto mode as well, so only the star points start at their ratio. `start_current_iteration` and `apslf_start` follow their own keys and iterate from the flat profile. On CGMES runs an explicit `cgmes_import.start_values` wins, see [CGMES Import](cgmes_import.md). |
+| `power_flow.flatstart` | Bool | `false` | `true`, `false` | Flat start: every angle at the slack angle, the slack at its setpoint, PV and PQ buses at the mean setpoint of the slack and PV buses of their AC island (1.0 pu in an island without one, see [Start magnitude of PQ and PV buses](@ref pf_pq_start_magnitude)), three-winding star points at the ratio of their lowest-impedance winding. `false` keeps the imported start voltages (MATPOWER `VM`/`VA`, CGMES `SvVoltage`, SCF `start_state`). While it is on, the run switches `start_projection`, `dc_seed_unconditional`, the two start modes and `start_mode.ratio_profile` off (`run.log` names the override); the ratio profile stays off in the rescue ladder and the auto mode as well, so only the star points start at their ratio. `start_current_iteration` and `apslf_start` follow their own keys and iterate from the flat profile. On CGMES runs an explicit `cgmes_import.start_values` wins, see [CGMES Import](cgmes_import.md). |
 | `power_flow.tol` | Float64 | `1.0e-5` in the configuration file; the Web UI run form posts `1.0e-8` | positive real | Convergence bound for the largest single bus mismatch (infinity norm over active and reactive residuals; PV rows contribute their voltage residual). Physically `tol * baseMVA`: 1e-8 pu is 1 W at a 100 MVA base; the run log prints the equivalent. |
 | `power_flow.tol_MW` | Float64 or unset | unset | positive real | The same bound in MW. When set it wins over `tol` and is converted with the case base at run time (`tol = tol_MW / baseMVA`). Values at or above 1 MW are warned about, zero or negative refused. The run form offers it next to the per-unit field. |
 | `power_flow.max_iter` | Int | `80` | positive integer | Iteration cap; a run that reaches it ends as non-converged. |
@@ -279,16 +279,31 @@ used; a key a flat start switched off carries its configured value as
 `configured_value` in `_config_sources`. Mechanism: [Solver Guide](solver.md); recipes per case:
 [Start strategies](@ref start_strategies_page).
 
-### [Start magnitude of PQ buses](@id pf_pq_start_magnitude)
+### [Start magnitude of PQ and PV buses](@id pf_pq_start_magnitude)
 
 The flat start and the DC start (`dc_seed_unconditional`, the rescue
-ladder's `dc_seed`) put every PQ bus at the mean voltage setpoint of the
-slack and PV buses of its AC island: the setpoints the solver holds those
-buses at, averaged over the island. Islands are the connected parts over
-in-service branches and closed links. A PQ bus in an island without a slack
-or PV bus starts at 1.0 pu. A flat start is therefore flat angles at that
+ladder's `dc_seed`) put every PQ and PV bus at the mean voltage setpoint of
+the slack and PV buses of its AC island: the setpoints the solver holds those
+buses at, averaged over the island. Islands are those the power flow
+solves: the connected parts over in-service branches, with the buses joined
+by closed links counted as one node. A part that hangs on the network
+through a bus with switches alone therefore starts at the mean of that
+network. A PQ bus in an island without a slack or PV bus starts at 1.0 pu. A flat start is therefore flat angles at that
 magnitude, not 1.0 pu. On case_ACTIVSg70k the setpoints average 1.039 pu;
 with every PQ bus at 1.0 pu Newton diverged even from the solved angles.
+
+A PV bus starts at the island mean as well, not at its own setpoint;
+Newton moves it to the setpoint in the first steps. A stiff branch between
+a PV bus and a PQ bus that start at different magnitudes carries a large
+reactive mismatch into the first iteration: on a large CGMES model (Jena
+export) with couplings of 1e-5 pu reactance the mixed start gave one such
+branch 4200 pu and Newton diverged, from the uniform start it converged.
+The same holds for a part behind a switch-only bus: started at another
+magnitude than the buses its switches short it to, the largest island of
+that model began with 3700 pu of mismatch and diverged; from the common
+mean it begins with 60 pu and converges in 5 iterations, the flat start in
+8. In the DC start a PV bus whose solver setpoint is its stored
+magnitude (no regulating generator with a setpoint) keeps that magnitude.
 
 The slack and PV buses of the mean are those of the import: a bus with a
 slack unit or a voltage-regulating generator counts also after a Q limit
@@ -315,6 +330,13 @@ whole imbalance. On case_ACTIVSg70k the losses are 18300 MW; at the slack
 they wind the DC angles to 361 degrees against -175 to +38 degrees in the
 solution, shared by the generators they stay within 43 degrees of it.
 
+A branch without series reactance (`x_pu == 0`) has no susceptance in the
+DC model. The standalone DC power flow refuses such a net as MATPOWER does;
+the DC start gives the branch its impedance magnitude, at least 1e-4 pu, so
+the angles are still estimated. Before, the DC candidate of the start
+projection fell back to `imag(Ybus)` without the phase-shifter injections
+on such a net and lost against the flat seed.
+
 | YAML path | Type | Default | Allowed values | Meaning |
 |---|---:|---:|---|---|
 | `power_flow.start_mode.angle_mode` | Symbol/String | `dc` | `classic`, `dc`, `bus_va_blend`, `matpower_va` | Start angles: zero, a DC estimate (see DC start angles above), the mean of the current and the imported angle, or the imported angle. Prefer the imported angles when a trusted solved state exists. |
@@ -326,7 +348,7 @@ solution, shared by the generators they stay within 43 degrees of it.
 | `power_flow.start_mode.branch_guard` | Bool | `true` | `true`, `false` | Branch sanity guard on candidate starts. |
 | `power_flow.start_mode.measure_candidates` | Bool | `true` | `true`, `false` | Score the candidates by mismatch before selection. |
 | `power_flow.start_mode.accept_unmeasured_dc_start` | Bool | `false` | `true`, `false` | Accept the DC start without the measurement check (synthetic studies). |
-| `power_flow.start_mode.dc_seed_unconditional` | Bool | `false` | `true`, `false` | Run the standalone DC power flow (the solver of `solver: dc`, per island) before Newton-Raphson and always take its angles, bypassing `angle_mode`, `try_dc_start` and `measure_candidates` and their quality gate: the `rundcpf!(seed_ac_start = true)` two-step inside the config-driven pipeline, with Q limits, wrong-branch detection and artifacts still applied to the AC solve. The angles are the DC start angles above (imbalance shared by the generators, unlike `solver: dc`); slack and PV buses keep their setpoints, PQ buses start at the mean setpoint of their island. Only with `solver: rectangular`; mutually exclusive with `apslf_start.enabled`. Web UI: **Use DC start values**, which grays out the two mode selects. |
+| `power_flow.start_mode.dc_seed_unconditional` | Bool | `false` | `true`, `false` | Run the standalone DC power flow (the solver of `solver: dc`, per island) before Newton-Raphson and always take its angles, bypassing `angle_mode`, `try_dc_start` and `measure_candidates` and their quality gate: the `rundcpf!(seed_ac_start = true)` two-step inside the config-driven pipeline, with Q limits, wrong-branch detection and artifacts still applied to the AC solve. The angles are the DC start angles above (imbalance shared by the generators, unlike `solver: dc`); the slack starts at the magnitude stored at its bus (the solve holds it at its setpoint), PV and PQ buses start at the mean setpoint of their island. Only with `solver: rectangular`; mutually exclusive with `apslf_start.enabled`. Web UI: **Use DC start values**, which grays out the two mode selects. |
 | `power_flow.start_mode.ratio_profile` | Bool | `true` | `true`, `false` | A candidate of the start projection on a flat seed: the flat profile with every PQ bus magnitude scaled by the product of the off-nominal transformer ratios on its shortest path from the reference (PV and slack keep their setpoints, angles stay 0). It wins under the same rule as the DC and blend candidates (smallest residual 2-norm, at least 10 percent below the flat profile); a requested DC angle start keeps precedence. When it acts it scales every PQ bus, not only three-winding star points. `power_flow.flatstart = true` switches it off for the whole run, rescue and auto stages included. Without the flat start the projection meets a flat seed in the rescue ladder (`power_flow.rescue`: the alternate start, where `angle_mode = dc` keeps precedence, and `dc_seed`, which always requests DC angles), in `power_flow.mode = auto` and in `runpf!` keyword calls with `opt_flatstart = true, start_projection = true`. No effect on a start from stored voltages. |
 | `power_flow.start_mode.rotate_behind_pst` | Bool | `false` | `true`, `false` | Flat start, and a stored start without any angle: a bus that the reference reaches only across phase-shifting transformers starts at the slack angle plus the shifts of a path with the fewest shifters; a bus that a path without shifter reaches keeps the slack angle (in a mesh the parallel path fixes its angle). Off, every bus starts at the slack angle and a shifter starts with its whole shift across its series impedance. See [Start strategies by case](start_strategies.md). |
 | `power_flow.start_mode.reuse_import_data` | Bool | `true` | `true`, `false` | Reuse the imported MATPOWER reference values during start generation (`matpower_import.*` voltage reference keys). |

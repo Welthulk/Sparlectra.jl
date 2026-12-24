@@ -218,6 +218,28 @@ line attributes along. The result page shows a *CGMES export* row and the
 export notices as a warning badge. Service callers set
 `export_cgmes: true` in the `start_powerflow_run` request.
 
+### [State profiles of a run](@id cgmes_state_profiles_webui)
+
+**Write CGMES state profiles after the run** (Settings page) writes the
+solved state of a power flow or state estimation of a CGMES case with
+[`writeCGMESStateProfiles`](@ref) as `cgmes_state_profiles.zip`: SSH and
+SV, plus a TP when the import derived its own nodes. The profiles refer to
+the delivered EQ and TP; load them together with these. A run that did
+not converge, a case of another format, and a state estimation that
+leaves buses without a voltage (observable islands one by one) write
+nothing and name the reason on the result page. Service callers set
+`cgmes_state_profiles: true` in the request.
+
+A finished run without the profiles shows the button **Write CGMES state
+profiles (SSH+SV)** on its result page. A run keeps no state, so the
+button repeats the power flow or state estimation with the recorded
+settings of the run (and its measurement set) and stores the ZIP in the
+run's folder; the repeat is no run of its own. Its line in `run.log`
+compares the repeat with the run: the iterations and, for a state
+estimation, the largest voltage difference. A case, configuration or
+measurement file changed since the run gives other values; the line shows
+it.
+
 ## Tap-changer classes
 
 A winding with a typed phase model in the CGMES regulating-vector

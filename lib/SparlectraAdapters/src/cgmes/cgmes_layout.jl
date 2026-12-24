@@ -27,8 +27,22 @@ function _layoutBusOf(store::CGMESStore, topo::CGMESTopology, net, mrid::String)
   return get(net.busDict, name, 0)
 end
 
-# the item of one diagram object: what its target became in the net
+# the item of one diagram object: what its target became in the net, with
+# the mRID of the target
 function _layoutItem(store, topo, element_by_mrid, ends_of, net, target::String, pts, rot)
+  it = _layoutItemOf(store, topo, element_by_mrid, ends_of, net, target, pts, rot)
+  it === nothing && return nothing
+  # a switch the import merged into a node keeps its delivered position (SSH
+  # open, else EQ normalOpen), so the drawing shows an open one hollow
+  open = false
+  if it.kind === :switch && it.index == 0
+    a = store.objects[target].attrs
+    open = get(a, :open, get(a, :normalOpen, "false")) == "true"
+  end
+  return Sparlectra.LayoutItem(it.kind, it.index, it.legs, it.points, it.rotation, target, open)
+end
+
+function _layoutItemOf(store, topo, element_by_mrid, ends_of, net, target::String, pts, rot)
   el = get(element_by_mrid, target, nothing)
   if el !== nothing
     kind, idx = el

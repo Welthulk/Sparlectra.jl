@@ -105,11 +105,10 @@ end
     _flatstart_profile_config(cfg) -> (SparlectraConfig, overridden::Vector{String})
 
 The one place that decides what a flat start means for a run. With
-`power_flow.flatstart = true` the run really starts flat: every PQ bus at
-1.0 pu and the slack angle (behind phase shifters plus their shifts when
-`power_flow.start_mode.rotate_behind_pst` is set, see `initialVrect`), PV
-and slack buses at their setpoints,
-and the voltages stored in the case file (MATPOWER `VM`/`VA`, SCF start
+`power_flow.flatstart = true` the run really starts flat: every PQ and PV
+bus at the mean setpoint of its island and the slack angle (behind phase
+shifters plus their shifts when `power_flow.start_mode.rotate_behind_pst`
+is set, see `initialVrect`), the slack at its setpoint, and the voltages stored in the case file (MATPOWER `VM`/`VA`, SCF start
 state) are ignored.
 For this run the flat start switches off every machine that would replace
 the flat profile by another one:
@@ -231,7 +230,7 @@ function _import_sparlectra_context(casefile::AbstractString, path::Union{Nothin
     # the RESOLVED run configuration (exactly once PER IMPORTER; for SCF
     # that once lives inside build_net)
     scfcase = _perf_profile_time!(performance_profile, :scf_case_read) do
-      read_scf_json(filename)
+      _cached_document(() -> read_scf_json(filename), (filename,), :scf_case)::SCFCase
     end
     net = _perf_profile_time!(performance_profile, :scf_case_build) do
       build_net(scfcase; config = cfg)

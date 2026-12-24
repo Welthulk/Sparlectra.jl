@@ -93,6 +93,11 @@ Options of the `cgmes_import` configuration block, the ENTSO-E CGMES import
   runs this key wins over `power_flow.flatstart` /
   `power_flow.start_mode.flatstart`; MATPOWER and DTF runs ignore it. The
   SV comparison artifact (`sv_compare.csv`) is written either way.
+- `switch_positions::Vector{String}`: switches to keep as bus links with a
+  given position, each `mRID=open` or `mRID=closed` (a YAML list or one
+  string with `;` between the entries). The import keeps exactly these
+  switches (`retain_switches` of `importCGMES`) and sets them; every other
+  switch is imported as delivered. Empty by default.
 """
 Base.@kwdef struct CGMESImportConfig
   path::String = ""
@@ -126,6 +131,8 @@ Base.@kwdef struct CGMESImportConfig
   # registered with the internal hook `CGMESImporter.register_cgmes_reader!`,
   # :default is the built-in one (:ezxml in a file selects it as well)
   reader::Symbol = :default
+  # switches kept as links with a set position, "mRID=open|closed"
+  switch_positions::Vector{String} = String[]
 end
 
 """
@@ -215,9 +222,11 @@ Base.@kwdef struct PowsyblImportConfig
 end
 
 # CGMES-only start-value selection: :flat = synthetic flat start (the solver
-# earns the solution itself), :sv = start from the delivery's imported
-# SvVoltage state. Wins over power_flow(.start_mode).flatstart on CGMES runs.
-const CGMES_START_VALUES_VALUES = (:auto, :flat, :sv)
+# earns the solution itself), :dc = the flat start magnitudes with the angles
+# of a DC power flow (power_flow.start_mode.dc_seed_unconditional), :sv =
+# start from the delivery's imported SvVoltage state. Wins over
+# power_flow(.start_mode).flatstart on CGMES runs.
+const CGMES_START_VALUES_VALUES = (:auto, :flat, :dc, :sv)
 # placeholder-guard behavior: warn_skip keeps completeness-set filler values
 # out of the solve with a warning; strict aborts the import instead, for
 # deliveries where silently dropping data is not acceptable
@@ -275,6 +284,7 @@ function CGMESImportConfig(raw::AbstractDict)
     # read; an alias (ezxml, the earlier name of the built-in reader) is
     # stored as the name it stands for
     reader = _validate_allowed_symbol("cgmes_import.reader", CGMESImporter.canonical_cgmes_reader_name(_as_symbol_cfg(_raw_get(merged, "reader", :default))), CGMESImporter.cgmes_reader_names()),
+    switch_positions = _validate_switch_positions(_config_id_list(_raw_get(merged, "switch_positions", nothing)), "cgmes_import.switch_positions"),
   )
 end
 

@@ -161,6 +161,10 @@ const GUI_EDITABLE_CONFIG_KEYS = Set([
   # a property of the case (50 Hz Europe, 60 Hz North America), so a case
   # sidecar or an API override can carry it
   "model.nominal_frequency_hz",
+  # switches of a case file, set for one run by the line diagram
+  "model.switch_positions",
+  # tap changers held at a step for one run, set there as well
+  "model.tap_positions",
   "short_circuit.sweep_method",
   # a modelling choice per case like cgmes_import.map_power_electronics,
   # so a case sidecar or a SCF case file can carry it
@@ -321,6 +325,11 @@ function _validate_gui_override_value(key::String, value)
     # 0.0 is off, as in `ShortCircuitConfig`
     _validate_override_type(key, value, Float64)
     isfinite(value) && value >= 0 || throw(ArgumentError("Override $(key) must be 0 (off) or a finite positive number; got $(value)."))
+  elseif key == "model.switch_positions"
+    # a list or one string with ; between the entries
+    _validate_switch_positions(_config_id_list(value), key)
+  elseif key == "model.tap_positions"
+    _validate_tap_positions(_config_id_list(value), key)
   elseif key == "model.nominal_frequency_hz"
     _validate_override_type(key, value, Float64)
     isfinite(value) && value > 0 || throw(ArgumentError("Override $(key) must be finite and positive; got $(value)."))
@@ -923,6 +932,7 @@ const CONFIG_OVERRIDE_REPORT_KEYS = String[
   "cgmes_import.read_dynamics",
   "cgmes_import.equivalent_injection_as_source",
   "cgmes_import.area_source",
+  "cgmes_import.switch_positions",
   "powsybl_import.hvdc_mode",
   "powsybl_import.multi_slack",
   "powsybl_import.remote_regulation",

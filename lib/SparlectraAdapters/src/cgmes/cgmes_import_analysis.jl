@@ -63,8 +63,9 @@ function importFailureAnalysis(store::CGMESStore)::String
     tag = isempty(info.profiles) ? "?" : join(sort(String.(collect(info.profiles))), "+")
     state = info.skipped ? " [skipped: $(info.skip_reason)]" : ""
     id = isempty(info.model_id) ? "(no model id)" : info.model_id
+    length(info.model_ids) > 1 && (id *= " and $(length(info.model_ids) - 1) further header(s)")
     println(io, "  - $(info.name): $(tag) v$(isempty(info.version) ? "?" : info.version), $(info.object_count) objects, model $(id)$(state)")
-    isempty(info.model_id) || push!(supplied_ids, info.model_id)
+    union!(supplied_ids, info.model_ids)
   end
 
   missing_deps = Dict{String,Vector{String}}()  # dependency id => declaring files
@@ -134,7 +135,7 @@ nodes), and the combined `importable` verdict. Shared by the service-mode
 run and the Web UI upload check so both judge a delivery identically.
 """
 function importabilityStats(store::CGMESStore)
-  supplied = Set{String}(f.model_id for f in store.files if !isempty(f.model_id))
+  supplied = Set{String}(id for f in store.files for id in f.model_ids)
   missing_dependencies = sort!(unique(String[dep for f in store.files if !f.skipped for dep in f.dependent_on if !(dep in supplied)]))
   unresolved = unresolvedReferences(store)
   base_voltage_gap = any(u -> u.key == :BaseVoltage, unresolved)

@@ -7,6 +7,11 @@ Case, settings, runs and the result of a run:
 
 ![Sparlectra Web UI: case, settings, run and result](assets/webui_overview.png)
 
+The line diagram of a run: changed switches and tap changers are collected and
+calculated together with Recompute.
+
+![Sparlectra Web UI: line diagram with two tap changers and a switch set, ready to recompute](assets/webui_line_diagram.png)
+
 Every run file opens in the browser: CSV as a sortable table, Markdown rendered.
 
 ![Sparlectra Web UI: CSV table, measurement verdict and Markdown report of a run](assets/webui_artifacts.png)

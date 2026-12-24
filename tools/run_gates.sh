@@ -770,19 +770,28 @@ else
       test_runner="$ws_path/test/runtests.jl"
       test_profile=all
     fi
-    [ "$gate" = "adapters" ] && test_runner="$test_project/test/runtests.jl"
+    adapters_pkg_test='using Pkg; Pkg.test(; julia_args = vcat(["--check-bounds=auto"], ARGS))'
     if [ -n "$test_load_path" ]
     then
       export JULIA_LOAD_PATH="$test_load_path"
     fi
-    { SPARLECTRA_TEST_PROFILE=$test_profile julia --startup-file=no $julia_threads --project="$test_project" "$test_runner"; echo $? > "$lockdir/rc_$gate"; } | tee "$lockdir/part_$gate.log"
+    if [ "$gate" = "adapters" ]
+    then
+      # the test dependencies of the adapters (AnalyticLoadFlow among them)
+      # are [extras] of their project, which only Pkg.test puts into the
+      # environment; check-bounds as in a plain run, so the package images
+      # of the gate are used
+      { SPARLECTRA_TEST_PROFILE=$test_profile julia --startup-file=no --project="$test_project" -e "$adapters_pkg_test" -- $julia_threads 2>&1; echo $? > "$lockdir/rc_$gate"; } | tee "$lockdir/part_$gate.log"
+    else
+      { SPARLECTRA_TEST_PROFILE=$test_profile julia --startup-file=no $julia_threads --project="$test_project" "$test_runner"; echo $? > "$lockdir/rc_$gate"; } | tee "$lockdir/part_$gate.log"
+    fi
     status=$(cat "$lockdir/rc_$gate" 2>/dev/null || echo 1)
     report_skips "$gate" "$lockdir/part_$gate.log"
     # the adapters gate adds their threads profile (the parallel-vs-serial
     # comparisons five times with four threads), like the core set
     if [ "$gate" = "adapters" ]
     then
-      { SPARLECTRA_TEST_PROFILE=threads julia --startup-file=no --threads=4 --project="$test_project" "$test_project/test/runtests.jl"; echo $? > "$lockdir/rc_adapters_threads"; } | tee "$lockdir/part_adapters_threads.log"
+      { SPARLECTRA_TEST_PROFILE=threads julia --startup-file=no --project="$test_project" -e "$adapters_pkg_test" -- --threads=4 2>&1; echo $? > "$lockdir/rc_adapters_threads"; } | tee "$lockdir/part_adapters_threads.log"
       rc_t=$(cat "$lockdir/rc_adapters_threads" 2>/dev/null || echo 1)
       [ "$status" -eq 0 ] && status=$rc_t
       report_skips "adapters_threads" "$lockdir/part_adapters_threads.log"

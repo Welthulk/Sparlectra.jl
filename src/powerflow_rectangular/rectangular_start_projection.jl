@@ -81,29 +81,27 @@ struct _ProjectionDcModel
 end
 
 """
-    _projection_dc_model(net::Net) -> Union{Nothing,_ProjectionDcModel}
-    _projection_dc_model(net::Net, bus_idx::Vector{Int}) -> Union{Nothing,_ProjectionDcModel}
+    _projection_dc_model(net::Net) -> _ProjectionDcModel
+    _projection_dc_model(net::Net, bus_idx::Vector{Int}) -> _ProjectionDcModel
 
 Assemble the projection's DC model from `net` through [`assemble_dc_bbus`](@ref),
-the one DC assembly in the code base. Returns `nothing` when an in-service
-branch has `x_pu == 0` (the DC model has no series susceptance for it and
-`assemble_dc_bbus` refuses the net); the projection then keeps the
-`imag(Ybus)` fallback and reports `dc_model = :ybus_susceptance` in its
-summary. The `bus_idx` variant maps the net-indexed model onto a
-compressed bus ordering (`buildPfModel`'s active-bus vector, position `k`
-holds net node `bus_idx[k]`).
+the one DC assembly in the code base. An in-service branch with
+`x_pu == 0` gets its impedance magnitude, at least `_DC_START_ZERO_X_PU`,
+as in the DC start of `_dc_seed_rectangular_angles!` (`zero_x_pu` of
+`assemble_dc_bbus`). Before, such a branch left the projection without a
+model: the `imag(Ybus)` fallback misses the phase-shifter injections, and
+on a large grid operator model with zero-reactance couplings the DC
+candidate lost against the flat seed. The `bus_idx` variant maps the
+net-indexed model onto a compressed bus ordering (`buildPfModel`'s
+active-bus vector, position `k` holds net node `bus_idx[k]`).
 """
 function _projection_dc_model(net::Net)
-  for br in net.branchVec
-    br.status == 1 && br.x_pu == 0.0 && return nothing
-  end
-  Bbus, Pbusinj, _ = assemble_dc_bbus(net)
+  Bbus, Pbusinj, _ = assemble_dc_bbus(net; zero_x_pu = _DC_START_ZERO_X_PU)
   return _ProjectionDcModel(Bbus, Pbusinj, _dc_imbalance_weights(net))
 end
 
 function _projection_dc_model(net::Net, bus_idx::Vector{Int})
   model = _projection_dc_model(net)
-  model === nothing && return nothing
   return _ProjectionDcModel(model.Bbus[bus_idx, bus_idx], model.Pbusinj[bus_idx], model.weights[bus_idx])
 end
 

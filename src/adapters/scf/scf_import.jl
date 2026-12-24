@@ -443,7 +443,11 @@ function _scf_read_layout(block::AbstractDict, maps)::Union{Nothing,NetLayout}
         push!(legs, b)
       end
       length(legs) == length(_scf_get(it, "legs", Any[])) || continue
-      push!(items, LayoutItem(Symbol(kind), idx, legs, pts, rot))
+      # a branch or switch keeps its id of the file: the name under which
+      # model.switch_positions and model.tap_positions address it; a
+      # three-winding transformer keeps the ids of its legs
+      src = idx == 0 ? "" : kind in ("branch", "switch") ? string(id) : kind == "transformer3w" ? join(_scf_get(it, "legs", Any[]), ",") : ""
+      push!(items, LayoutItem(Symbol(kind), idx, legs, pts, rot, src, false))
     end
     push!(diagrams, NetDiagram(String(_scf_get(d, "name", "")), items))
   end
@@ -504,7 +508,7 @@ end
 
 # f_nom_default: the nominal frequency of a file that does not state f_nom
 # (model.nominal_frequency_hz of the configuration the caller builds with)
-function _scf_net_from_case(case::SCFCase; f_nom_default::Float64 = model_config().nominal_frequency_hz)::Net
+function _scf_net_from_case(case::SCFCase; f_nom_default::Float64 = model_config().nominal_frequency_hz, tap_positions::Vector{String} = String[])::Net
   ids = _scf_case_id_kinds(case)
   data = case.data
   spar = case.sparlectra === nothing ? SCFSparlectra() : case.sparlectra
@@ -1463,6 +1467,8 @@ function _scf_net_from_case(case::SCFCase; f_nom_default::Float64 = model_config
     net.layout = _scf_read_layout(spar.layout, (node = node_index_by_id, branch = branch_index_by_id, link = link_index_by_id, unit = prosumer_index_by_id, shunt = shunt_index_by_id))
   end
 
+  _apply_tap_positions!(net, tap_positions, id -> get(branch_index_by_id, something(tryparse(Int, id), 0), 0))
+
   # --- stage 3: the model plausibility the solver already owns ------------
   ok, msg = validate!(net = net)
   ok || @warn "SCF: the imported network did not validate cleanly" message = msg
@@ -1797,6 +1803,40 @@ function _scf_read_measurement_rows!(net::Net, case::SCFCase, bus_by_id, branch_
   return nothing
 end
 
+# the case with the statuses of model.switch_positions: a copy that shares
+# every row the list does not name. An id the file does not have is refused:
+# a position asked for and not applied would give the result of another
+# topology.
+function _scf_with_switch_positions(case::SCFCase, entries::Vector{String})::SCFCase
+  isempty(entries) && return case
+  key = "model.switch_positions"
+  data = copy_struct(case.data)
+  data.line, data.generic_branch, data.link = copy(data.line), copy(data.generic_branch), copy(data.link)
+  row_of = Dict{String,Tuple{Vector,Int}}(string(r.id) => (rows, k) for rows in (data.line, data.generic_branch, data.link) for (k, r) in enumerate(rows))
+  for e in entries
+    name, open = _parse_switch_position(e, key)
+    m = match(r"^(\d+)(?:\.(from|to))?$", name)
+    m === nothing && throw(ArgumentError("$(key): $(repr(name)) is not a switch of a case file; expected the id of a bus link (12) or of a line or transformer with its end (12.from, 12.to)."))
+    hit = get(row_of, m.captures[1], nothing)
+    hit === nothing && throw(ArgumentError("$(key): the case file has no line, generic_branch or link with id $(m.captures[1])."))
+    rows, k = hit
+    islink = rows === data.link
+    islink == (m.captures[2] === nothing) || throw(ArgumentError(islink ? "$(key): id $(m.captures[1]) is a bus link, which has one position; write $(m.captures[1])=open or $(m.captures[1])=closed." :
+                                                                 "$(key): id $(m.captures[1]) is a line or transformer; name the end, $(m.captures[1]).from or $(m.captures[1]).to."))
+    row = copy_struct(rows[k])
+    st = open ? 0 : 1
+    (islink || m.captures[2] == "from") && (row.from_status = st)
+    (islink || m.captures[2] == "to") && (row.to_status = st)
+    rows[k] = row
+  end
+  out = copy_struct(case)
+  out.data = data
+  return out
+end
+
+# a new struct with the same field values
+copy_struct(x::T) where {T} = T((getfield(x, f) for f in fieldnames(T))...)
+
 """
     build_net(case::SCFCase; config = active_sparlectra_config()) -> Net
 
@@ -1811,9 +1851,14 @@ System frequency: `meta.f_nom` of the file sets `net.nominal_frequency_hz`;
 a file without it takes `model.nominal_frequency_hz` of `config`. When the
 user set that key explicitly and it differs from the file, the file wins
 with one warning that names both values.
+
+`model.switch_positions` of `config` opens or closes bus links and branch
+ends for this network, as if the file stated those statuses;
+`model.tap_positions` holds tap changers at a step. `case` is not changed.
 """
 function build_net(case::SCFCase; config::SparlectraConfig = active_sparlectra_config())::Net
-  net = _scf_net_from_case(case; f_nom_default = config.model.nominal_frequency_hz)
+  case = _scf_with_switch_positions(case, config.model.switch_positions)
+  net = _scf_net_from_case(case; f_nom_default = config.model.nominal_frequency_hz, tap_positions = config.model.tap_positions)
   key_f = config.model.nominal_frequency_hz
   if net._frequency_from_case && "model.nominal_frequency_hz" in config.user_set_keys && net.nominal_frequency_hz != key_f
     @warn "SCF: the case states meta.f_nom = $(net.nominal_frequency_hz) Hz, the configuration sets model.nominal_frequency_hz = $(key_f) Hz; the case value applies."

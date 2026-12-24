@@ -31,7 +31,11 @@ end
     _cgmes_start_values_powerflow(pf_cfg, start_values) -> (PowerFlowConfig, overridden::Vector{String})
 
 Apply `cgmes_import.start_values` to the power-flow configuration of one CGMES
-run. `:flat` forces a synthetic flat start; `:sv` keeps the imported SvVoltage
+run. `:flat` forces a synthetic flat start; `:dc` the DC start of
+`_dc_seed_rectangular_angles!` (`start_mode.dc_seed_unconditional`, flat start
+magnitudes, DC angles, the solve reads them with `flatstart = false`); it
+needs the rectangular solver without `apslf_start` and throws an
+`ArgumentError` otherwise. `:sv` keeps the imported SvVoltage
 state and force-disables every competing start-value machine, the same set the
 fixed-reference self-check forces off in `_self_check_forced_overrides`
 (run_self_check.jl); keep the two lists aligned. Returns the adjusted config
@@ -44,6 +48,12 @@ function _cgmes_start_values_powerflow(pf_cfg::PowerFlowConfig, start_values::Sy
     pf_cfg.start_mode.flatstart || push!(overridden, "power_flow.flatstart=false")
     return _copy_powerflow_with(pf_cfg; start_mode = _copy_start_mode_with(pf_cfg.start_mode; flatstart = true)), overridden
   end
+  if start_values === :dc
+    _cgmes_dc_start_possible(pf_cfg) || throw(ArgumentError("cgmes_import.start_values=dc needs power_flow.solver=rectangular and power_flow.apslf_start.enabled=false (the DC start seeds the rectangular Newton-Raphson solve); got solver=$(pf_cfg.solver), apslf_start.enabled=$(pf_cfg.apslf_start.enabled)."))
+    pf_cfg.start_mode.flatstart && push!(overridden, "power_flow.flatstart=true")
+    pf_cfg.start_mode.dc_seed_unconditional || push!(overridden, "power_flow.start_mode.dc_seed_unconditional=false")
+    return _copy_powerflow_with(pf_cfg; start_mode = _copy_start_mode_with(pf_cfg.start_mode; flatstart = false, dc_seed_unconditional = true)), overridden
+  end
   start_values === :sv || throw(ArgumentError("cgmes_import.start_values must be one of $(CGMES_START_VALUES_VALUES); got $(start_values)."))
   pf_cfg.start_mode.flatstart && push!(overridden, "power_flow.flatstart=true")
   pf_cfg.start_mode.start_projection && push!(overridden, "power_flow.start_mode.start_projection=true")
@@ -54,6 +64,10 @@ function _cgmes_start_values_powerflow(pf_cfg::PowerFlowConfig, start_values::Sy
   start_mode = _copy_start_mode_with(pf_cfg.start_mode; flatstart = false, start_projection = false, dc_seed_unconditional = false, rotate_behind_pst = false)
   return _copy_powerflow_with(pf_cfg; start_mode = start_mode, start_current_iteration = _copy_start_current_iteration_with(pf_cfg.start_current_iteration; enabled = false), apslf_start = ApslfStartConfig(enabled = false, order = pf_cfg.apslf_start.order)), overridden
 end
+
+# the DC start seeds the rectangular Newton-Raphson solve and excludes the
+# APSLF start (the checks of power_flow.start_mode.dc_seed_unconditional)
+_cgmes_dc_start_possible(pf_cfg::PowerFlowConfig)::Bool = pf_cfg.solver === :rectangular && !pf_cfg.apslf_start.enabled
 
 function _uses_projected_matpower_start(start::StartModeConfig)::Bool
   return start.flatstart && (start.voltage_mode in (:all_bus_vm, :profile_blend) || start.angle_mode in (:bus_va_blend, :matpower_va))
@@ -91,6 +105,20 @@ function _import_dtf_context(filename::String, cfg::SparlectraConfig; performanc
     _reject_dtf_dcline_like_content!(filename)
     DTFImporter.build_net(DTFImporter.read_dtf(filename); bus_shunt_model = model_cfg.bus_shunt_model, tap_changer_model = model_cfg.tap_changer_model)
   end
+  apply_config_net_parameters!(net, cfg)
+  return (net = net, config = cfg, projected_start_applied = false, auto_profile_result = nothing, auto_profile_overrides = Dict{String,Any}())
+end
+
+# a UCTE-DEF file: direct build with the model options of the run
+# configuration, as import_case does for the services
+function _import_ucte_context(filename::String, cfg::SparlectraConfig; performance_profile = nothing)
+  phase_callback = performance_profile isa AbstractDict ? get(performance_profile, :phase_callback, phase -> nothing) : phase -> nothing
+  phase_callback("reading_ucte_file")
+  messages = String[]
+  net = _perf_profile_time!(performance_profile, :ucte_import) do
+    import_net(UCTEAdapter(), UCTEImporter.read_ucte(filename), ucte_adapter_options(cfg); messages = messages)
+  end
+  _log_ucte_notices(filename, messages)
   apply_config_net_parameters!(net, cfg)
   return (net = net, config = cfg, projected_start_applied = false, auto_profile_result = nothing, auto_profile_overrides = Dict{String,Any}())
 end
@@ -262,6 +290,14 @@ function _resolve_dtf_casefile(c::String, path::Union{Nothing,String})
   deck = path === nothing ? c : joinpath(path, c)
   isfile(deck) || error("File $(deck) not found")
   return detect_case_format(deck) === :dtf_for001 ? abspath(deck) : nothing
+end
+
+# a UCTE-DEF file (.uct): next to `path` or as given, detected by content
+function _resolve_ucte_casefile(c::String, path::Union{Nothing,String})
+  lowercase(splitext(c)[2]) == ".uct" || return nothing
+  file = path === nothing ? c : joinpath(path, c)
+  isfile(file) || error("File $(file) not found")
+  return detect_case_format(file) === :ucte ? abspath(file) : nothing
 end
 
 # a MATPOWER case (.m, .jl): next to `path`, explicit or cwd-relative, the

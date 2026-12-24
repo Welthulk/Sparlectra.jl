@@ -306,6 +306,7 @@ makedocs(
       "Sparlectra Case Format" => "scf.md",
       "MATPOWER Cases" => "matpower.md",
       "DTF Format" => "dtf_format.md",
+      "UCTE Format" => "ucte_format.md",
       "CGMES Import" => "cgmes_import.md",
       "CGMES Export" => "cgmes_export.md",
       "PowSyBl Import" => "powsybl_import.md",

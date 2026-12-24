@@ -54,13 +54,19 @@ function _kv_legend_rows(items, infos)::Vector{Tuple{String,String}}
   return [(c, s) for (c, s, _) in rows]
 end
 
+# width of the legend panel: about 7 pixels per character of the 12 pixel font
+_kv_legend_width(rows)::Int = max(120, round(Int, 52 + 7 * maximum(length(s) for (_, s) in rows)))
+
+# lower right corner of the buttons and the legend at the upper left of the
+# picture; the three mode buttons reach to about 240 pixels
+_kv_legend_size(rows)::Tuple{Float64,Float64} = isempty(rows) ? (0.0, 0.0) : (max(240.0, 8.0 + _kv_legend_width(rows)), 38.0 + 28 + 16 * length(rows))
+
 # the legend panel at (x, y) of the overlay, in the style of the heatmap
 # legends (heat.jl): title, then per row a short thick bar like a busbar in
 # the colour and the voltages
 function _kv_legend_panel(rows::Vector{Tuple{String,String}}, x::Real, y::Real)::String
   io = IOBuffer()
-  # about 7 pixels per character of the 12 pixel font
-  w = max(120, round(Int, 52 + 7 * maximum(length(s) for (_, s) in rows)))
+  w = _kv_legend_width(rows)
   print(io, "<g class=\"sld-leg-kv\" transform=\"translate(", x, ",", y, ")\">")
   print(io, "<rect x=\"0\" y=\"0\" width=\"", w, "\" height=\"", 28 + 16 * length(rows), "\" rx=\"4\" fill=\"#161b22\" fill-opacity=\"0.9\" stroke=\"#30363d\"/>")
   print(io, "<text x=\"10\" y=\"18\" fill=\"#e6edf3\">Voltage levels</text>")

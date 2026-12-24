@@ -50,6 +50,7 @@ function export_case end
 
 include("matpower/converter.jl")
 include("dtf/converter.jl")
+include("ucte/converter.jl")
 include("cgmes/converter.jl")
 include("pgm/converter.jl")
 include("powsybl/converter.jl")

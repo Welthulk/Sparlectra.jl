@@ -473,6 +473,141 @@
       }
     },
     "format_version": "1.4",
+    "layout": {
+      "diagrams": [
+        {
+          "items": [
+            {
+              "id": 4,
+              "kind": "node",
+              "points": [
+                [284.0, 218.0],
+                [366.0, 218.0]
+              ]
+            },
+            {
+              "id": 1,
+              "kind": "node",
+              "points": [
+                [398.0, 102.0],
+                [462.0, 102.0]
+              ]
+            },
+            {
+              "id": 5,
+              "kind": "node",
+              "points": [
+                [170.0, 218.0],
+                [252.0, 218.0]
+              ]
+            },
+            {
+              "id": 2,
+              "kind": "node",
+              "points": [
+                [170.0, 102.0],
+                [252.0, 102.0]
+              ]
+            },
+            {
+              "id": 3,
+              "kind": "node",
+              "points": [
+                [56.0, 102.0],
+                [138.0, 102.0]
+              ]
+            },
+            {
+              "id": 7,
+              "kind": "branch",
+              "points": [
+                [316.0, 218.0],
+                [316.0, 160.0],
+                [430.0, 160.0],
+                [430.0, 102.0]
+              ]
+            },
+            {
+              "id": 6,
+              "kind": "branch",
+              "points": [
+                [430.0, 102.0],
+                [430.0, 44.0],
+                [228.0, 44.0],
+                [228.0, 102.0]
+              ]
+            },
+            {
+              "id": 8,
+              "kind": "branch",
+              "points": [
+                [316.0, 218.0],
+                [316.0, 276.0],
+                [202.0, 276.0],
+                [202.0, 218.0]
+              ]
+            },
+            {
+              "id": 9,
+              "kind": "branch",
+              "points": [
+                [202.0, 218.0],
+                [202.0, 102.0]
+              ]
+            },
+            {
+              "id": 10,
+              "kind": "branch",
+              "points": [
+                [176.0, 102.0],
+                [176.0, 44.0],
+                [88.0, 44.0],
+                [88.0, 102.0]
+              ]
+            },
+            {
+              "id": 10,
+              "kind": "branch",
+              "points": [
+                [176.0, 66.0]
+              ],
+              "rotation": 180.0
+            },
+            {
+              "id": 11,
+              "kind": "unit",
+              "points": [
+                [360.0, 186.0]
+              ]
+            },
+            {
+              "id": 14,
+              "kind": "unit",
+              "points": [
+                [246.0, 186.0]
+              ]
+            },
+            {
+              "id": 12,
+              "kind": "unit",
+              "points": [
+                [246.0, 130.0]
+              ]
+            },
+            {
+              "id": 13,
+              "kind": "unit",
+              "points": [
+                [132.0, 130.0]
+              ]
+            }
+          ],
+          "name": "sp_case5"
+        }
+      ],
+      "layout_version": 1,
+      "orientation": "y_down"
+    },
     "measurements": {
       "provenance": {
         "noise": true,
@@ -757,7 +892,7 @@
     },
     "meta": {
       "case_name": "sp_case5",
-      "created_by": "Sparlectra 2.0.0",
+      "created_by": "Sparlectra 2.1.0",
       "f_nom": 50.0,
       "intended_calculations": ["power_flow", "state_estimation", "short_circuit", "contingency", "scenarios"],
       "notes": "Self-built Sparlectra demo network; the bus count in the name does not make it the IEEE case of that size, and no data was taken from MATPOWER, DTF or any other source.",

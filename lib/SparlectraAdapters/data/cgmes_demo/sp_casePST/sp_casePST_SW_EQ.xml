@@ -1,0 +1,374 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rdf:RDF xmlns:cim="http://iec.ch/TC57/2013/CIM-schema-cim16#" xmlns:md="http://iec.ch/TC57/61970-552/ModelDescription/1#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  <md:FullModel rdf:about="urn:uuid:60ea59f2-e3d3-512b-b555-efa38308fa19">
+    <md:Model.scenarioTime>2026-01-01T12:00:00Z</md:Model.scenarioTime>
+    <md:Model.description>sp_casePST, line breakers</md:Model.description>
+    <md:Model.profile>http://entsoe.eu/CIM/EquipmentOperation/3/1</md:Model.profile>
+    <md:Model.modelingAuthoritySet>http://sparlectra.local/</md:Model.modelingAuthoritySet>
+  </md:FullModel>
+  <cim:ConnectivityNode rdf:ID="_0cba9d57-b0ac-5378-9949-c8d4a2836caf">
+    <cim:IdentifiedObject.name>6_BB</cim:IdentifiedObject.name>
+    <cim:ConnectivityNode.ConnectivityNodeContainer rdf:resource="#_541828bd-68bf-5c04-a262-1777734dedf5"/>
+  </cim:ConnectivityNode>
+  <cim:ConnectivityNode rdf:ID="_06edb7a0-8009-58b8-999a-60413c65f94c">
+    <cim:IdentifiedObject.name>2_BB</cim:IdentifiedObject.name>
+    <cim:ConnectivityNode.ConnectivityNodeContainer rdf:resource="#_541828bd-68bf-5c04-a262-1777734dedf5"/>
+  </cim:ConnectivityNode>
+  <cim:ConnectivityNode rdf:ID="_0be9e4e6-d720-54b2-bbb1-d1f44c0a5868">
+    <cim:IdentifiedObject.name>4_BB</cim:IdentifiedObject.name>
+    <cim:ConnectivityNode.ConnectivityNodeContainer rdf:resource="#_541828bd-68bf-5c04-a262-1777734dedf5"/>
+  </cim:ConnectivityNode>
+  <cim:ConnectivityNode rdf:ID="_08d18bfb-3acc-584a-ab33-921bdf51178e">
+    <cim:IdentifiedObject.name>8_BB</cim:IdentifiedObject.name>
+    <cim:ConnectivityNode.ConnectivityNodeContainer rdf:resource="#_541828bd-68bf-5c04-a262-1777734dedf5"/>
+  </cim:ConnectivityNode>
+  <cim:ConnectivityNode rdf:ID="_0e1b49b6-c691-5d36-9c22-11def92d1c53">
+    <cim:IdentifiedObject.name>9_BB</cim:IdentifiedObject.name>
+    <cim:ConnectivityNode.ConnectivityNodeContainer rdf:resource="#_541828bd-68bf-5c04-a262-1777734dedf5"/>
+  </cim:ConnectivityNode>
+  <cim:ConnectivityNode rdf:ID="_08715034-20a4-51e2-9e23-fc070d399ca3">
+    <cim:IdentifiedObject.name>5_BB</cim:IdentifiedObject.name>
+    <cim:ConnectivityNode.ConnectivityNodeContainer rdf:resource="#_541828bd-68bf-5c04-a262-1777734dedf5"/>
+  </cim:ConnectivityNode>
+  <cim:ConnectivityNode rdf:ID="_0c612694-80a3-5050-ae54-c65aa032844c">
+    <cim:IdentifiedObject.name>7_BB</cim:IdentifiedObject.name>
+    <cim:ConnectivityNode.ConnectivityNodeContainer rdf:resource="#_541828bd-68bf-5c04-a262-1777734dedf5"/>
+  </cim:ConnectivityNode>
+  <cim:ConnectivityNode rdf:ID="_0f37572b-5abd-5cc1-a07f-ec6d720918ee">
+    <cim:IdentifiedObject.name>3_BB</cim:IdentifiedObject.name>
+    <cim:ConnectivityNode.ConnectivityNodeContainer rdf:resource="#_541828bd-68bf-5c04-a262-1777734dedf5"/>
+  </cim:ConnectivityNode>
+  <cim:Terminal rdf:about="#_03cd55cd-2165-5b72-9f4e-e6510c976181">
+    <cim:Terminal.ConnectivityNode rdf:resource="#_0f37572b-5abd-5cc1-a07f-ec6d720918ee"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:about="#_21470a9a-08c4-5dfb-be51-dbeb477707d3">
+    <cim:Terminal.ConnectivityNode rdf:resource="#_06edb7a0-8009-58b8-999a-60413c65f94c"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:about="#_37a1bc21-796c-524c-8fc6-832d8f9c3b74">
+    <cim:Terminal.ConnectivityNode rdf:resource="#_0c612694-80a3-5050-ae54-c65aa032844c"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:about="#_43a1aa5c-48cf-5787-8065-a5cff6c049c6">
+    <cim:Terminal.ConnectivityNode rdf:resource="#_0f37572b-5abd-5cc1-a07f-ec6d720918ee"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:about="#_7f6d4d21-c5ae-5b8c-811a-5cef4b25b3fe">
+    <cim:Terminal.ConnectivityNode rdf:resource="#_08715034-20a4-51e2-9e23-fc070d399ca3"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:about="#_8288f476-a8ec-51f5-b0ea-b89ffb134272">
+    <cim:Terminal.ConnectivityNode rdf:resource="#_06edb7a0-8009-58b8-999a-60413c65f94c"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:about="#_8888d191-361b-5429-a91c-75ff3b72389b">
+    <cim:Terminal.ConnectivityNode rdf:resource="#_08d18bfb-3acc-584a-ab33-921bdf51178e"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:about="#_bb73b8f5-b8de-5ed3-a3cc-e69b21837fe1">
+    <cim:Terminal.ConnectivityNode rdf:resource="#_0cba9d57-b0ac-5378-9949-c8d4a2836caf"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:about="#_c23e7f58-becb-5108-b847-db1cad005758">
+    <cim:Terminal.ConnectivityNode rdf:resource="#_0be9e4e6-d720-54b2-bbb1-d1f44c0a5868"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:about="#_dbe2dcdd-7d4b-5e7d-9055-f7d6a181e963">
+    <cim:Terminal.ConnectivityNode rdf:resource="#_06edb7a0-8009-58b8-999a-60413c65f94c"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:about="#_f1fcf33b-e161-5666-9cc3-a2a7b3d994bb">
+    <cim:Terminal.ConnectivityNode rdf:resource="#_0e1b49b6-c691-5d36-9c22-11def92d1c53"/>
+  </cim:Terminal>
+  <cim:ConnectivityNode rdf:ID="_1ffc9b8e-2c39-507f-bab8-c187f91588a2">
+    <cim:IdentifiedObject.name>CB_ACL_4_5_1_CN</cim:IdentifiedObject.name>
+    <cim:ConnectivityNode.ConnectivityNodeContainer rdf:resource="#_541828bd-68bf-5c04-a262-1777734dedf5"/>
+  </cim:ConnectivityNode>
+  <cim:Terminal rdf:about="#_2d3e2e7d-68ee-5ea0-b414-edd96906f357">
+    <cim:Terminal.ConnectivityNode rdf:resource="#_1ffc9b8e-2c39-507f-bab8-c187f91588a2"/>
+  </cim:Terminal>
+  <cim:Breaker rdf:ID="_f6e9add3-f7c7-53f1-84bf-d3b48d9822bb">
+    <cim:IdentifiedObject.name>CB_ACL_4_5_1</cim:IdentifiedObject.name>
+    <cim:Equipment.EquipmentContainer rdf:resource="#_541828bd-68bf-5c04-a262-1777734dedf5"/>
+    <cim:Switch.normalOpen>false</cim:Switch.normalOpen>
+    <cim:Switch.retained>false</cim:Switch.retained>
+  </cim:Breaker>
+  <cim:Terminal rdf:ID="_3c52253d-49a7-57af-b5dd-94e906b28732">
+    <cim:IdentifiedObject.name>CB_ACL_4_5_1_T1</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_f6e9add3-f7c7-53f1-84bf-d3b48d9822bb"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_0be9e4e6-d720-54b2-bbb1-d1f44c0a5868"/>
+    <cim:ACDCTerminal.sequenceNumber>1</cim:ACDCTerminal.sequenceNumber>
+  </cim:Terminal>
+  <cim:Terminal rdf:ID="_cf85230c-08d4-50c9-b6be-0aad084f0a8f">
+    <cim:IdentifiedObject.name>CB_ACL_4_5_1_T2</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_f6e9add3-f7c7-53f1-84bf-d3b48d9822bb"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_1ffc9b8e-2c39-507f-bab8-c187f91588a2"/>
+    <cim:ACDCTerminal.sequenceNumber>2</cim:ACDCTerminal.sequenceNumber>
+  </cim:Terminal>
+  <cim:ConnectivityNode rdf:ID="_1eb38f16-3c3e-50bd-9f44-56fb88958e6b">
+    <cim:IdentifiedObject.name>CB_ACL_4_6_2_CN</cim:IdentifiedObject.name>
+    <cim:ConnectivityNode.ConnectivityNodeContainer rdf:resource="#_541828bd-68bf-5c04-a262-1777734dedf5"/>
+  </cim:ConnectivityNode>
+  <cim:Terminal rdf:about="#_47575984-bbee-5527-b8a0-e4cf5d48459e">
+    <cim:Terminal.ConnectivityNode rdf:resource="#_1eb38f16-3c3e-50bd-9f44-56fb88958e6b"/>
+  </cim:Terminal>
+  <cim:Breaker rdf:ID="_93155828-192b-5bbf-8791-8ea1852b53ee">
+    <cim:IdentifiedObject.name>CB_ACL_4_6_2</cim:IdentifiedObject.name>
+    <cim:Equipment.EquipmentContainer rdf:resource="#_541828bd-68bf-5c04-a262-1777734dedf5"/>
+    <cim:Switch.normalOpen>false</cim:Switch.normalOpen>
+    <cim:Switch.retained>false</cim:Switch.retained>
+  </cim:Breaker>
+  <cim:Terminal rdf:ID="_8fdca6d5-b0ee-56a6-ad05-82de42139b9d">
+    <cim:IdentifiedObject.name>CB_ACL_4_6_2_T1</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_93155828-192b-5bbf-8791-8ea1852b53ee"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_0cba9d57-b0ac-5378-9949-c8d4a2836caf"/>
+    <cim:ACDCTerminal.sequenceNumber>1</cim:ACDCTerminal.sequenceNumber>
+  </cim:Terminal>
+  <cim:Terminal rdf:ID="_db18c6b2-9125-5f82-a973-93568c1578c5">
+    <cim:IdentifiedObject.name>CB_ACL_4_6_2_T2</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_93155828-192b-5bbf-8791-8ea1852b53ee"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_1eb38f16-3c3e-50bd-9f44-56fb88958e6b"/>
+    <cim:ACDCTerminal.sequenceNumber>2</cim:ACDCTerminal.sequenceNumber>
+  </cim:Terminal>
+  <cim:ConnectivityNode rdf:ID="_df513daa-3f2e-56cb-897d-b871ecef4e70">
+    <cim:IdentifiedObject.name>CB_ACL_9_8_1_CN</cim:IdentifiedObject.name>
+    <cim:ConnectivityNode.ConnectivityNodeContainer rdf:resource="#_541828bd-68bf-5c04-a262-1777734dedf5"/>
+  </cim:ConnectivityNode>
+  <cim:Terminal rdf:about="#_6bd20aff-f1fa-5f17-a4a1-12295c1ad34f">
+    <cim:Terminal.ConnectivityNode rdf:resource="#_df513daa-3f2e-56cb-897d-b871ecef4e70"/>
+  </cim:Terminal>
+  <cim:Breaker rdf:ID="_ae1d620e-81cc-5388-88f4-5de17c467ef7">
+    <cim:IdentifiedObject.name>CB_ACL_9_8_1</cim:IdentifiedObject.name>
+    <cim:Equipment.EquipmentContainer rdf:resource="#_541828bd-68bf-5c04-a262-1777734dedf5"/>
+    <cim:Switch.normalOpen>false</cim:Switch.normalOpen>
+    <cim:Switch.retained>false</cim:Switch.retained>
+  </cim:Breaker>
+  <cim:Terminal rdf:ID="_d4173b5e-24c6-5994-9a55-86a41bf97bd8">
+    <cim:IdentifiedObject.name>CB_ACL_9_8_1_T1</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_ae1d620e-81cc-5388-88f4-5de17c467ef7"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_0e1b49b6-c691-5d36-9c22-11def92d1c53"/>
+    <cim:ACDCTerminal.sequenceNumber>1</cim:ACDCTerminal.sequenceNumber>
+  </cim:Terminal>
+  <cim:Terminal rdf:ID="_d0f0d72a-ccb9-558a-907c-8f15b2083d28">
+    <cim:IdentifiedObject.name>CB_ACL_9_8_1_T2</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_ae1d620e-81cc-5388-88f4-5de17c467ef7"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_df513daa-3f2e-56cb-897d-b871ecef4e70"/>
+    <cim:ACDCTerminal.sequenceNumber>2</cim:ACDCTerminal.sequenceNumber>
+  </cim:Terminal>
+  <cim:ConnectivityNode rdf:ID="_ba0b4252-4bc2-5d6a-a10a-ebc5eba7c5c6">
+    <cim:IdentifiedObject.name>CB_ACL_9_8_2_CN</cim:IdentifiedObject.name>
+    <cim:ConnectivityNode.ConnectivityNodeContainer rdf:resource="#_541828bd-68bf-5c04-a262-1777734dedf5"/>
+  </cim:ConnectivityNode>
+  <cim:Terminal rdf:about="#_707db68c-e63d-54ca-96e2-6c0dd8041dcb">
+    <cim:Terminal.ConnectivityNode rdf:resource="#_ba0b4252-4bc2-5d6a-a10a-ebc5eba7c5c6"/>
+  </cim:Terminal>
+  <cim:Breaker rdf:ID="_cfd12ce4-a4a5-55bb-8324-607a3f9ae940">
+    <cim:IdentifiedObject.name>CB_ACL_9_8_2</cim:IdentifiedObject.name>
+    <cim:Equipment.EquipmentContainer rdf:resource="#_541828bd-68bf-5c04-a262-1777734dedf5"/>
+    <cim:Switch.normalOpen>false</cim:Switch.normalOpen>
+    <cim:Switch.retained>false</cim:Switch.retained>
+  </cim:Breaker>
+  <cim:Terminal rdf:ID="_82d212c6-d326-53fc-9a84-dee3d88bcb23">
+    <cim:IdentifiedObject.name>CB_ACL_9_8_2_T1</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_cfd12ce4-a4a5-55bb-8324-607a3f9ae940"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_08d18bfb-3acc-584a-ab33-921bdf51178e"/>
+    <cim:ACDCTerminal.sequenceNumber>1</cim:ACDCTerminal.sequenceNumber>
+  </cim:Terminal>
+  <cim:Terminal rdf:ID="_2f73e80c-4ea7-5de9-8ab8-b450a3b96b15">
+    <cim:IdentifiedObject.name>CB_ACL_9_8_2_T2</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_cfd12ce4-a4a5-55bb-8324-607a3f9ae940"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_ba0b4252-4bc2-5d6a-a10a-ebc5eba7c5c6"/>
+    <cim:ACDCTerminal.sequenceNumber>2</cim:ACDCTerminal.sequenceNumber>
+  </cim:Terminal>
+  <cim:ConnectivityNode rdf:ID="_e165b424-0b78-525a-b0f1-ca9d60fd76cf">
+    <cim:IdentifiedObject.name>CB_ACL_2_7_1_CN</cim:IdentifiedObject.name>
+    <cim:ConnectivityNode.ConnectivityNodeContainer rdf:resource="#_541828bd-68bf-5c04-a262-1777734dedf5"/>
+  </cim:ConnectivityNode>
+  <cim:Terminal rdf:about="#_89a9dd4a-6ca5-58d6-a628-f3764849e254">
+    <cim:Terminal.ConnectivityNode rdf:resource="#_e165b424-0b78-525a-b0f1-ca9d60fd76cf"/>
+  </cim:Terminal>
+  <cim:Breaker rdf:ID="_c31db9f0-2357-5d25-8e68-0512d6ba4e27">
+    <cim:IdentifiedObject.name>CB_ACL_2_7_1</cim:IdentifiedObject.name>
+    <cim:Equipment.EquipmentContainer rdf:resource="#_541828bd-68bf-5c04-a262-1777734dedf5"/>
+    <cim:Switch.normalOpen>false</cim:Switch.normalOpen>
+    <cim:Switch.retained>false</cim:Switch.retained>
+  </cim:Breaker>
+  <cim:Terminal rdf:ID="_79c2bbb9-f74e-50b3-a533-03ef65fed201">
+    <cim:IdentifiedObject.name>CB_ACL_2_7_1_T1</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_c31db9f0-2357-5d25-8e68-0512d6ba4e27"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_06edb7a0-8009-58b8-999a-60413c65f94c"/>
+    <cim:ACDCTerminal.sequenceNumber>1</cim:ACDCTerminal.sequenceNumber>
+  </cim:Terminal>
+  <cim:Terminal rdf:ID="_7498d11d-2ca6-57f2-a48a-c9bf70646585">
+    <cim:IdentifiedObject.name>CB_ACL_2_7_1_T2</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_c31db9f0-2357-5d25-8e68-0512d6ba4e27"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_e165b424-0b78-525a-b0f1-ca9d60fd76cf"/>
+    <cim:ACDCTerminal.sequenceNumber>2</cim:ACDCTerminal.sequenceNumber>
+  </cim:Terminal>
+  <cim:ConnectivityNode rdf:ID="_92946047-7e44-56e1-aa8b-e3d615f0eb7f">
+    <cim:IdentifiedObject.name>CB_ACL_4_5_2_CN</cim:IdentifiedObject.name>
+    <cim:ConnectivityNode.ConnectivityNodeContainer rdf:resource="#_541828bd-68bf-5c04-a262-1777734dedf5"/>
+  </cim:ConnectivityNode>
+  <cim:Terminal rdf:about="#_96e0ac9f-df93-57b8-a413-0031750ab7b4">
+    <cim:Terminal.ConnectivityNode rdf:resource="#_92946047-7e44-56e1-aa8b-e3d615f0eb7f"/>
+  </cim:Terminal>
+  <cim:Breaker rdf:ID="_05a96879-6bc5-5b82-9aec-760b1d8982cb">
+    <cim:IdentifiedObject.name>CB_ACL_4_5_2</cim:IdentifiedObject.name>
+    <cim:Equipment.EquipmentContainer rdf:resource="#_541828bd-68bf-5c04-a262-1777734dedf5"/>
+    <cim:Switch.normalOpen>false</cim:Switch.normalOpen>
+    <cim:Switch.retained>false</cim:Switch.retained>
+  </cim:Breaker>
+  <cim:Terminal rdf:ID="_ca0eef9f-4007-5910-a783-d5c544f5c841">
+    <cim:IdentifiedObject.name>CB_ACL_4_5_2_T1</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_05a96879-6bc5-5b82-9aec-760b1d8982cb"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_08715034-20a4-51e2-9e23-fc070d399ca3"/>
+    <cim:ACDCTerminal.sequenceNumber>1</cim:ACDCTerminal.sequenceNumber>
+  </cim:Terminal>
+  <cim:Terminal rdf:ID="_5b67e348-4bcb-5cf7-a458-4fe70ff06f76">
+    <cim:IdentifiedObject.name>CB_ACL_4_5_2_T2</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_05a96879-6bc5-5b82-9aec-760b1d8982cb"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_92946047-7e44-56e1-aa8b-e3d615f0eb7f"/>
+    <cim:ACDCTerminal.sequenceNumber>2</cim:ACDCTerminal.sequenceNumber>
+  </cim:Terminal>
+  <cim:ConnectivityNode rdf:ID="_1db6ea52-619b-508a-ae6b-ab73fe94d884">
+    <cim:IdentifiedObject.name>CB_ACL_5_7_2_CN</cim:IdentifiedObject.name>
+    <cim:ConnectivityNode.ConnectivityNodeContainer rdf:resource="#_541828bd-68bf-5c04-a262-1777734dedf5"/>
+  </cim:ConnectivityNode>
+  <cim:Terminal rdf:about="#_a578821d-527c-5045-a65a-336fc89bcd37">
+    <cim:Terminal.ConnectivityNode rdf:resource="#_1db6ea52-619b-508a-ae6b-ab73fe94d884"/>
+  </cim:Terminal>
+  <cim:Breaker rdf:ID="_14e4f029-be9a-5633-b77e-6b7e9f8b7458">
+    <cim:IdentifiedObject.name>CB_ACL_5_7_2</cim:IdentifiedObject.name>
+    <cim:Equipment.EquipmentContainer rdf:resource="#_541828bd-68bf-5c04-a262-1777734dedf5"/>
+    <cim:Switch.normalOpen>false</cim:Switch.normalOpen>
+    <cim:Switch.retained>false</cim:Switch.retained>
+  </cim:Breaker>
+  <cim:Terminal rdf:ID="_8a4a077e-f050-5f6d-8687-07e03d370e07">
+    <cim:IdentifiedObject.name>CB_ACL_5_7_2_T1</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_14e4f029-be9a-5633-b77e-6b7e9f8b7458"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_0c612694-80a3-5050-ae54-c65aa032844c"/>
+    <cim:ACDCTerminal.sequenceNumber>1</cim:ACDCTerminal.sequenceNumber>
+  </cim:Terminal>
+  <cim:Terminal rdf:ID="_d577018c-47d6-5f21-bbb5-80c3624b2896">
+    <cim:IdentifiedObject.name>CB_ACL_5_7_2_T2</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_14e4f029-be9a-5633-b77e-6b7e9f8b7458"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_1db6ea52-619b-508a-ae6b-ab73fe94d884"/>
+    <cim:ACDCTerminal.sequenceNumber>2</cim:ACDCTerminal.sequenceNumber>
+  </cim:Terminal>
+  <cim:ConnectivityNode rdf:ID="_821ebc3d-c164-5f3c-b4a2-d1f167688b26">
+    <cim:IdentifiedObject.name>CB_ACL_2_7_2_CN</cim:IdentifiedObject.name>
+    <cim:ConnectivityNode.ConnectivityNodeContainer rdf:resource="#_541828bd-68bf-5c04-a262-1777734dedf5"/>
+  </cim:ConnectivityNode>
+  <cim:Terminal rdf:about="#_b139a9c1-662d-562f-abaf-1dffbaca1143">
+    <cim:Terminal.ConnectivityNode rdf:resource="#_821ebc3d-c164-5f3c-b4a2-d1f167688b26"/>
+  </cim:Terminal>
+  <cim:Breaker rdf:ID="_2cc8c599-2dd0-5eb7-91b1-7b11767fa967">
+    <cim:IdentifiedObject.name>CB_ACL_2_7_2</cim:IdentifiedObject.name>
+    <cim:Equipment.EquipmentContainer rdf:resource="#_541828bd-68bf-5c04-a262-1777734dedf5"/>
+    <cim:Switch.normalOpen>false</cim:Switch.normalOpen>
+    <cim:Switch.retained>false</cim:Switch.retained>
+  </cim:Breaker>
+  <cim:Terminal rdf:ID="_9a9ceba8-1115-52ee-a408-57577827cb41">
+    <cim:IdentifiedObject.name>CB_ACL_2_7_2_T1</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_2cc8c599-2dd0-5eb7-91b1-7b11767fa967"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_0c612694-80a3-5050-ae54-c65aa032844c"/>
+    <cim:ACDCTerminal.sequenceNumber>1</cim:ACDCTerminal.sequenceNumber>
+  </cim:Terminal>
+  <cim:Terminal rdf:ID="_e737113f-45a0-523a-ae1f-028a818e57e5">
+    <cim:IdentifiedObject.name>CB_ACL_2_7_2_T2</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_2cc8c599-2dd0-5eb7-91b1-7b11767fa967"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_821ebc3d-c164-5f3c-b4a2-d1f167688b26"/>
+    <cim:ACDCTerminal.sequenceNumber>2</cim:ACDCTerminal.sequenceNumber>
+  </cim:Terminal>
+  <cim:ConnectivityNode rdf:ID="_640cd349-2514-5ae7-bad2-d409f52896ab">
+    <cim:IdentifiedObject.name>CB_ACL_5_7_1_CN</cim:IdentifiedObject.name>
+    <cim:ConnectivityNode.ConnectivityNodeContainer rdf:resource="#_541828bd-68bf-5c04-a262-1777734dedf5"/>
+  </cim:ConnectivityNode>
+  <cim:Terminal rdf:about="#_b4b9cbb1-f40b-5504-91a0-3f8894fe4703">
+    <cim:Terminal.ConnectivityNode rdf:resource="#_640cd349-2514-5ae7-bad2-d409f52896ab"/>
+  </cim:Terminal>
+  <cim:Breaker rdf:ID="_80adf409-4109-59aa-88e4-c93767b24985">
+    <cim:IdentifiedObject.name>CB_ACL_5_7_1</cim:IdentifiedObject.name>
+    <cim:Equipment.EquipmentContainer rdf:resource="#_541828bd-68bf-5c04-a262-1777734dedf5"/>
+    <cim:Switch.normalOpen>false</cim:Switch.normalOpen>
+    <cim:Switch.retained>false</cim:Switch.retained>
+  </cim:Breaker>
+  <cim:Terminal rdf:ID="_976d050b-8f8f-5e51-bf90-e74a5eab5e07">
+    <cim:IdentifiedObject.name>CB_ACL_5_7_1_T1</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_80adf409-4109-59aa-88e4-c93767b24985"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_08715034-20a4-51e2-9e23-fc070d399ca3"/>
+    <cim:ACDCTerminal.sequenceNumber>1</cim:ACDCTerminal.sequenceNumber>
+  </cim:Terminal>
+  <cim:Terminal rdf:ID="_af1a5763-7602-52bb-910d-fcdd9def8283">
+    <cim:IdentifiedObject.name>CB_ACL_5_7_1_T2</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_80adf409-4109-59aa-88e4-c93767b24985"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_640cd349-2514-5ae7-bad2-d409f52896ab"/>
+    <cim:ACDCTerminal.sequenceNumber>2</cim:ACDCTerminal.sequenceNumber>
+  </cim:Terminal>
+  <cim:ConnectivityNode rdf:ID="_f2c1eca3-2c2c-53ea-a7f3-8d2cc46cd5a0">
+    <cim:IdentifiedObject.name>CB_ACL_3_4_2_CN</cim:IdentifiedObject.name>
+    <cim:ConnectivityNode.ConnectivityNodeContainer rdf:resource="#_541828bd-68bf-5c04-a262-1777734dedf5"/>
+  </cim:ConnectivityNode>
+  <cim:Terminal rdf:about="#_bc38136d-fcfb-5ebe-a2bd-8a0911f60299">
+    <cim:Terminal.ConnectivityNode rdf:resource="#_f2c1eca3-2c2c-53ea-a7f3-8d2cc46cd5a0"/>
+  </cim:Terminal>
+  <cim:Breaker rdf:ID="_92c11001-8299-55ae-9020-aa39c6c1dadf">
+    <cim:IdentifiedObject.name>CB_ACL_3_4_2</cim:IdentifiedObject.name>
+    <cim:Equipment.EquipmentContainer rdf:resource="#_541828bd-68bf-5c04-a262-1777734dedf5"/>
+    <cim:Switch.normalOpen>false</cim:Switch.normalOpen>
+    <cim:Switch.retained>false</cim:Switch.retained>
+  </cim:Breaker>
+  <cim:Terminal rdf:ID="_e9a07662-0c46-54b3-a64f-0cab4f7fe9e6">
+    <cim:IdentifiedObject.name>CB_ACL_3_4_2_T1</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_92c11001-8299-55ae-9020-aa39c6c1dadf"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_0be9e4e6-d720-54b2-bbb1-d1f44c0a5868"/>
+    <cim:ACDCTerminal.sequenceNumber>1</cim:ACDCTerminal.sequenceNumber>
+  </cim:Terminal>
+  <cim:Terminal rdf:ID="_3df53e03-9d24-5db3-b0d4-f3518eae1301">
+    <cim:IdentifiedObject.name>CB_ACL_3_4_2_T2</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_92c11001-8299-55ae-9020-aa39c6c1dadf"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_f2c1eca3-2c2c-53ea-a7f3-8d2cc46cd5a0"/>
+    <cim:ACDCTerminal.sequenceNumber>2</cim:ACDCTerminal.sequenceNumber>
+  </cim:Terminal>
+  <cim:ConnectivityNode rdf:ID="_6eb519a9-fafa-501c-a0f7-10c06d152d15">
+    <cim:IdentifiedObject.name>CB_ACL_4_6_1_CN</cim:IdentifiedObject.name>
+    <cim:ConnectivityNode.ConnectivityNodeContainer rdf:resource="#_541828bd-68bf-5c04-a262-1777734dedf5"/>
+  </cim:ConnectivityNode>
+  <cim:Terminal rdf:about="#_e4c6cc97-ed40-50a0-a12b-8f690d2300f5">
+    <cim:Terminal.ConnectivityNode rdf:resource="#_6eb519a9-fafa-501c-a0f7-10c06d152d15"/>
+  </cim:Terminal>
+  <cim:Breaker rdf:ID="_a30c6bde-3865-5185-8a15-af16494309ab">
+    <cim:IdentifiedObject.name>CB_ACL_4_6_1</cim:IdentifiedObject.name>
+    <cim:Equipment.EquipmentContainer rdf:resource="#_541828bd-68bf-5c04-a262-1777734dedf5"/>
+    <cim:Switch.normalOpen>false</cim:Switch.normalOpen>
+    <cim:Switch.retained>false</cim:Switch.retained>
+  </cim:Breaker>
+  <cim:Terminal rdf:ID="_864ed509-690f-5cf3-9b90-777675ed4ddf">
+    <cim:IdentifiedObject.name>CB_ACL_4_6_1_T1</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_a30c6bde-3865-5185-8a15-af16494309ab"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_0be9e4e6-d720-54b2-bbb1-d1f44c0a5868"/>
+    <cim:ACDCTerminal.sequenceNumber>1</cim:ACDCTerminal.sequenceNumber>
+  </cim:Terminal>
+  <cim:Terminal rdf:ID="_9a50d980-104c-590f-940c-376eb7646e53">
+    <cim:IdentifiedObject.name>CB_ACL_4_6_1_T2</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_a30c6bde-3865-5185-8a15-af16494309ab"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_6eb519a9-fafa-501c-a0f7-10c06d152d15"/>
+    <cim:ACDCTerminal.sequenceNumber>2</cim:ACDCTerminal.sequenceNumber>
+  </cim:Terminal>
+  <cim:ConnectivityNode rdf:ID="_5441add3-ced7-5e21-8e31-1ca1f846da9b">
+    <cim:IdentifiedObject.name>CB_ACL_3_4_1_CN</cim:IdentifiedObject.name>
+    <cim:ConnectivityNode.ConnectivityNodeContainer rdf:resource="#_541828bd-68bf-5c04-a262-1777734dedf5"/>
+  </cim:ConnectivityNode>
+  <cim:Terminal rdf:about="#_fc317168-99dc-517b-83a8-9017182ae6e2">
+    <cim:Terminal.ConnectivityNode rdf:resource="#_5441add3-ced7-5e21-8e31-1ca1f846da9b"/>
+  </cim:Terminal>
+  <cim:Breaker rdf:ID="_ddd83ae9-22b9-595b-adda-6ea5414c5f69">
+    <cim:IdentifiedObject.name>CB_ACL_3_4_1</cim:IdentifiedObject.name>
+    <cim:Equipment.EquipmentContainer rdf:resource="#_541828bd-68bf-5c04-a262-1777734dedf5"/>
+    <cim:Switch.normalOpen>false</cim:Switch.normalOpen>
+    <cim:Switch.retained>false</cim:Switch.retained>
+  </cim:Breaker>
+  <cim:Terminal rdf:ID="_30bf8a86-ad83-5ae9-ba43-a407deaaa2e4">
+    <cim:IdentifiedObject.name>CB_ACL_3_4_1_T1</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_ddd83ae9-22b9-595b-adda-6ea5414c5f69"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_0f37572b-5abd-5cc1-a07f-ec6d720918ee"/>
+    <cim:ACDCTerminal.sequenceNumber>1</cim:ACDCTerminal.sequenceNumber>
+  </cim:Terminal>
+  <cim:Terminal rdf:ID="_eccd40d8-2591-5002-b2e0-16198a3c567f">
+    <cim:IdentifiedObject.name>CB_ACL_3_4_1_T2</cim:IdentifiedObject.name>
+    <cim:Terminal.ConductingEquipment rdf:resource="#_ddd83ae9-22b9-595b-adda-6ea5414c5f69"/>
+    <cim:Terminal.ConnectivityNode rdf:resource="#_5441add3-ced7-5e21-8e31-1ca1f846da9b"/>
+    <cim:ACDCTerminal.sequenceNumber>2</cim:ACDCTerminal.sequenceNumber>
+  </cim:Terminal>
+</rdf:RDF>

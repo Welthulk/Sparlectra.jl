@@ -165,7 +165,9 @@ function run_scf_tests()
     net = _scf_test_net()
     root = Sparlectra.net_to_scf(net; intended_calculations = String["power_flow", "state_estimation"])
     sp = root["sparlectra"]
-    @test sp["format_version"] == Sparlectra.SCF_FORMAT_VERSION
+    # a net without a layout is written as 1.3, the last revision that
+    # Sparlectra 1.4.1 and older read
+    @test net.layout === nothing && sp["format_version"] == Sparlectra.SCF_FORMAT_VERSION_NO_LAYOUT == "1.3"
     @test sp["meta"]["s_base"] ≈ net.baseMVA * 1.0e6
     @test sp["meta"]["f_nom"] == 50.0
     @test "state_estimation" in sp["meta"]["intended_calculations"]
@@ -565,7 +567,7 @@ function run_scf_tests()
     # external grid a sym_gen, prosumption_type "Load" and "Generator") reads
     # without a warning, builds the same net and power flow as the shipped
     # revision 1.4 file of the case (external grid a source) and is written
-    # back unchanged under revision 1.4
+    # back unchanged, without a layout again as 1.3
     rev13F = joinpath(@__DIR__, "fixtures", "scf", "sp_case5_rev13.scf.json")
     @test occursin("\"format_version\": \"1.3\"", read(rev13F, String))
     rev13 = @test_logs min_level = Logging.Warn importSCF(rev13F)
@@ -576,7 +578,7 @@ function run_scf_tests()
     @test all(isapprox(a._vm_pu, b._vm_pu; atol = 1e-10) && isapprox(a._va_deg, b._va_deg; atol = 1e-8) for (a, b) in zip(rev13.nodeVec, shipped5.nodeVec))
     back13 = read(exportSCF(importSCF(rev13F); file = joinpath(dv, "rev13_back.scf.json")), String)
     created = Sparlectra.scf_json_parse(back13)["sparlectra"]["meta"]["created_by"]
-    @test back13 == replace(read(rev13F, String), "\"format_version\": \"1.3\"" => "\"format_version\": \"$(Sparlectra.SCF_FORMAT_VERSION)\"", "\"created_by\": \"Sparlectra 1.4.1\"" => "\"created_by\": \"$(created)\"")
+    @test back13 == replace(read(rev13F, String), "\"created_by\": \"Sparlectra 1.4.1\"" => "\"created_by\": \"$(created)\"")
     # a non-finite number never reaches the file as null: it is either
     # encoded or refused by name
     @test Sparlectra.scf_infinity_sentinel(Inf) == "inf"
@@ -998,6 +1000,126 @@ function run_scf_tests()
     bad_cf = deepcopy(root)
     bad_cf["sparlectra"]["short_circuit"]["c_factor"] = 3.0
     @test_throws ArgumentError Sparlectra.scf_to_net(bad_cf)
+  end)() end
+
+  @testset "tap positions of a case file (model.tap_positions)" begin (function ()
+    file(name) = abspath(joinpath(dirname(@__DIR__), "data", "scf", name))
+    fpst, f60 = file("sp_casePST.scf.json"), file("sp_case60.scf.json")
+    config(f, positions) = Sparlectra.resolve_config(Sparlectra.DEFAULT_SPARLECTRA_CONFIG_PATH, f, Dict{String,Any}("model.tap_positions" => positions)).config
+    imported(f, positions) = redirect_stdout(() -> Sparlectra.import_case(f, config(f, positions)), devnull)
+    function solved(f, positions)
+      i = imported(f, positions)
+      redirect_stdout(() -> run_sparlectra(net = i.net, config = i.config), devnull)
+      return i.net
+    end
+    state(net) = [(n._vm_pu, n._va_deg) for n in net.nodeVec]
+
+    # the phase shifter of sp_casePST: additional voltage of 0.01 per step at
+    # 90 degrees behind a fixed -5.729578 degrees, so step n gives
+    # t = cis(-5.729578 deg) / (1 + 0.01 n j)
+    for n in (-10, 0, 3)
+      br = solved(fpst, ["17.phase=$(n)"]).branchVec[8]
+      @test br.phase_shift_deg ≈ -5.729578 - atand(0.01 * n) atol = 1e-10
+      @test br.tap_ratio ≈ 1 / hypot(1, 0.01 * n) atol = 1e-12
+    end
+    # the same result as a file that states the step
+    mktempdir() do dir
+      case = read_scf_json(fpst)
+      row = only(r for r in case.sparlectra.components.tap_changer if r.branch == 17)
+      only(row.controllers).pos = 3
+      stated = joinpath(dir, "sp_casePST.scf.json")
+      write_scf_json(case, stated)
+      held, read_back = state(solved(fpst, ["17.phase=3"])), state(solved(stated, String[]))
+      @test all(isapprox(a[k], b[k]; atol = 1e-10) for (a, b) in zip(held, read_back) for k in 1:2)
+    end
+
+    # sp_case60: 131 regulates its active power, 132 voltage and power. The
+    # changer set by hand stays, the other one keeps its controller.
+    br(net, id) = net.branchVec[id - 59]
+    net = solved(f60, ["131.phase=4", "132.ratio=2"])
+    @test br(net, 131).phase_shift_deg == 4.0
+    @test br(net, 132).tap_ratio ≈ 1 / (1 + 2 * 0.0125)
+    @test [(c.enabled, c.mode, c.control_phase) for c in Sparlectra.tap_controllers(net)] == [(false, :branch_active_power, false), (true, :branch_active_power, true)]
+    @test br(solved(f60, String[]), 131).phase_shift_deg != 4.0
+
+    # what a page needs to offer the steps
+    pst = only(tap_changer_positions(imported(fpst, String[]).net, 8; id = "17"))
+    @test (pst.name, pst.role, pst.low, pst.high, pst.step) == ("17.phase", :phase, -10, 10, 0.0)
+    @test last(pst.effect)[2] ≈ -5.729578 - atand(0.1)
+    @test isempty(tap_changer_positions(imported(fpst, String[]).net, 1; id = "10"))
+
+    # a name or step the case does not have is refused, never dropped
+    for bad in ("17.ratio=1", "17=1", "999999.phase=1", "17.phase=11")
+      @test_throws ArgumentError imported(fpst, [bad])
+    end
+    for bad in (["17.phase=1.5"], ["17.phase"], ["17.phase=1", "17.phase=2"])
+      @test_throws Sparlectra.ConfigResolveError config(fpst, bad)
+    end
+  end)() end
+
+  @testset "switch positions of a case file (model.switch_positions)" begin (function ()
+    file(name) = abspath(joinpath(dirname(@__DIR__), "data", "scf", name))
+    f14, f188 = file("sp_case14.scf.json"), file("sp_case188.scf.json")
+    config(f, positions) = Sparlectra.resolve_config(Sparlectra.DEFAULT_SPARLECTRA_CONFIG_PATH, f, Dict{String,Any}("model.switch_positions" => positions)).config
+    function solved(f, positions)
+      return redirect_stdout(devnull) do
+        imported = Sparlectra.import_case(f, config(f, positions))
+        run_sparlectra(net = imported.net, config = imported.config)
+        imported.net
+      end
+    end
+    state(net) = [(n._vm_pu, n._va_deg, n._pƩGen, n._qƩGen, n._nodeType) for n in net.nodeVec]
+
+    # a position from the configuration gives the result of a file that
+    # states it, for a branch end and for a bus link
+    case = read_scf_json(f14)
+    branch = first(case.data.line)
+    branch.to_status = 0
+    mktempdir() do dir
+      # the config file next to a case names it, so the copy keeps the name
+      copy14 = joinpath(dir, "sp_case14.scf.json")
+      write_scf_json(case, copy14)
+      cp(file("sp_case14.config.yaml"), joinpath(dir, "sp_case14.config.yaml"))
+      @test isequal(state(solved(f14, ["$(branch.id).to=open"])), state(solved(copy14, String[])))
+    end
+    @test !isequal(state(solved(f14, ["$(branch.id).to=open"])), state(solved(f14, String[])))
+    link = first(read_scf_json(f188).data.link)
+    flip = link.from_status == 1 && link.to_status == 1 ? "open" : "closed"
+    moved = redirect_stdout(() -> Sparlectra.import_case(f188, config(f188, ["$(link.id)=$(flip)"])).net, devnull)
+    plain = redirect_stdout(() -> Sparlectra.import_case(f188, config(f188, String[])).net, devnull)
+    @test count(k -> moved.linkVec[k].status != plain.linkVec[k].status, eachindex(plain.linkVec)) == 1
+
+    # an entry that names no switch is refused, never dropped
+    for bad in ("$(branch.id)=open", "$(branch.id).middle=open", "999999.from=open")
+      @test_throws ArgumentError solved(f14, [bad])
+    end
+    @test_throws Sparlectra.ConfigResolveError config(f14, ["$(branch.id).from"])
+
+    # the drawing gets one switch per branch end, in the position of the run
+    net = redirect_stdout(() -> Sparlectra.import_case(f14, config(f14, ["$(branch.id).to=open"])).net, devnull)
+    drawn = [it for it in only(layout_with_branch_switches(net).diagrams).items if it.kind === :switch]
+    @test length(drawn) == 2 * length(net.branchVec) && allunique(it.mrid for it in drawn)
+    @test [it.mrid for it in drawn if it.open === true] == ["$(branch.id).to"]
+    @test !any(it -> it.kind === :switch, only(net.layout.diagrams).items)
+
+    # kept documents and taken-over islands: every run of a sequence of
+    # switching actions equals the run that reads and solves everything
+    documents, islands = Sparlectra.DocumentCache(), Sparlectra.IslandMemory()
+    kept(positions) = Sparlectra.with_document_cache(() -> Sparlectra.with_island_memory(() -> solved(f188, positions), islands), documents)
+    ids = [r.id for r in read_scf_json(f188).data.line][1:12:end]
+    reused = 0
+    for positions in vcat([String[]], [["$(id).from=open"] for id in ids], [String[]])
+      @test isequal(state(kept(positions)), state(solved(f188, positions)))
+      reused += islands.reused
+    end
+    @test documents.hits > 0 && reused > 0
+    # a changed file is read again
+    mktempdir() do dir
+      f = joinpath(dir, "changed.scf.json")
+      cache = Sparlectra.DocumentCache()
+      count_buses(source) = (cp(source, f; force = true); length(Sparlectra.with_document_cache(() -> redirect_stdout(() -> Sparlectra.import_case(f, config(f, String[])).net, devnull), cache).nodeVec))
+      @test count_buses(f14) == 14 && count_buses(f188) == 188
+    end
   end)() end
 
   return nothing

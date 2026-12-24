@@ -113,6 +113,12 @@ end
 # (observed on a 6209-bus CGMES delivery: all 158 single-bus islands reported
 # the main island's 80 iterations, mismatch history, and 435 PV/PQ switching
 # events in ac_island_solver_summary.csv).
+# An island with a voltage source (a reference or a PV bus). An island
+# without one, typically a single bus with no unit and no branch, is
+# isolated before the solve and never solved: a CGMES delivery has such
+# buses by the hundred (RealGrid: 198 next to its one main island).
+_island_has_source(row) = row.n_ref > 0 || row.n_pv > 0
+
 function _combined_status_for_island(status, island_id::Integer, n_islands::Integer, statuses_present::Bool)
   status === nothing && return nothing
   tagged = _status_property(status, :island_id, nothing)
@@ -204,6 +210,13 @@ function _write_ac_island_diagnostics!(net::Net, cfg::PowerFlowConfig, performan
   pre = _collect_ac_island_diagnostics(net, cfg)
   statuses = performance_profile isa AbstractDict ? get(performance_profile, :ac_island_solver_statuses, nothing) : nothing
   statuses_present = statuses isa AbstractDict && !isempty(statuses)
+  # A solve without per-island records solved the islands with a source;
+  # with one such island the combined status is that island's. Counting the
+  # isolated buses as well left the solved main island of RealGrid
+  # "not_attempted", its wrong-branch verdict "not_checked".
+  # A net of one island keeps the combined status whatever its bus types.
+  solved_by_combined(row) = length(pre) == 1 || _island_has_source(row)
+  n_solved_by_combined = count(solved_by_combined, pre)
   artifacts = String[]
   summary_path = joinpath(output_dir, "ac_island_solver_summary.csv")
   # the run's CSV format (issue #386), one writer for every result CSV
@@ -217,7 +230,7 @@ function _write_ac_island_diagnostics!(net::Net, cfg::PowerFlowConfig, performan
       # main island's full solve statistics). The combined status is used only
       # when _combined_status_for_island can prove it belongs to this row.
       row_status = _status_for_island(performance_profile, row.island_id, nothing)
-      row_status === nothing && (row_status = _combined_status_for_island(status, row.island_id, length(pre), statuses_present))
+      row_status === nothing && solved_by_combined(row) && (row_status = _combined_status_for_island(status, row.island_id, n_solved_by_combined, statuses_present))
       attempted = row_status !== nothing
       final_mismatch = Float64(_status_property(row_status, :final_mismatch, NaN))
       initial_mismatch = _status_property(row_status, :initial_mismatch, "unavailable")

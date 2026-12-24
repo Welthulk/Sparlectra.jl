@@ -1230,6 +1230,8 @@ Base.@kwdef struct ModelConfig
   preallocate_network::Symbol = :auto
   preallocate_min_buses::Int = 500
   nominal_frequency_hz::Float64 = 50.0
+  switch_positions::Vector{String} = String[]
+  tap_positions::Vector{String} = String[]
 end
 
 
@@ -2880,6 +2882,8 @@ function ModelConfig(raw::AbstractDict)
     preallocate_network = _validate_allowed_symbol("model.preallocate_network", _as_symbol_cfg(_raw_get(merged, "preallocate_network", :auto)), [:off, :on, :auto]),
     preallocate_min_buses = _as_int_cfg(_raw_get(merged, "preallocate_min_buses", 500)),
     nominal_frequency_hz = _validate_positive("model.nominal_frequency_hz", _as_float_cfg(_raw_get(merged, "nominal_frequency_hz", 50.0))),
+    switch_positions = _validate_switch_positions(_config_id_list(_raw_get(merged, "switch_positions", nothing)), "model.switch_positions"),
+    tap_positions = _validate_tap_positions(_config_id_list(_raw_get(merged, "tap_positions", nothing)), "model.tap_positions"),
   )
 end
 

@@ -65,6 +65,20 @@ state-estimation objective and degrees of freedom, short-circuit currents
 at two buses) live in `test/fixtures/demo_cases/` and
 `data/scf/README.md`.
 
+## [Line diagrams and switches](@id demo_line_diagrams)
+
+Every `sp_case*.scf.json` and every CGMES delivery of a demo case carries a
+line diagram. It shows a switch at each line end; in a case file also at
+each transformer end. In the Web UI switches are set by click and Recompute
+calculates the case with them
+([Switching on the diagram](@ref webui_line_diagram_switching)); in a
+configuration `model.switch_positions` does the same
+([Switch positions](@ref scf_switch_positions)). The drawings are generated:
+the arrangement of the buses has no geographic meaning. The SVC of
+`sp_case60` is not drawn, because the case file keeps it as a controller
+without a shunt of its own. The MATPOWER, DTF and UCTE demo files have no
+diagram; these formats have no place for one.
+
 ## [sp_case6tap: tap control and tap estimation](@id sp_case6tap_tap_control)
 
 `sp_case6tap` is a small net for tap control and tap estimation, written
@@ -142,6 +156,15 @@ writes it card by card. It runs like every other case
 of the foreign-formats workshop; decks of other origin are external data
 and do not ship. See [DTF legacy input format](dtf_format.md).
 
+## UCTE demo network
+
+`data/ucte_demo/sp_ucte8.uct` is a hand-written network of eight nodes in
+the UCTE format: 380, 220 and 110 kV, a slack and two regulating units,
+a line out of service, a bus coupler, an X-node, a transformer with phase
+regulation and one with angle regulation. It runs like every other case
+(`run_sparlectra(casefile = "data/ucte_demo/sp_ucte8.uct")`). See
+[UCTE format](ucte_format.md).
+
 ## [CGMES deliveries of the demo cases](@id cgmes_demo_cases)
 
 `data/cgmes_demo/<case>/` holds CGMES 2.4.15 deliveries (EQ, TP, SSH, SV)
@@ -156,6 +179,17 @@ limit keeps its voltage control and states the limit as its SSH `q`. They
 appear in the Web UI case selector as `<case>_cgmes.zip`. The exporter
 writes bus-branch deliveries only: no node-breaker topology, boundary sets
 or DifferenceModel.
+
+**Line breakers.** Every delivery carries a line diagram (DL) and a
+closed breaker at every line end in a substation, in the files
+`<case>_SW_EQ.xml`, `_SW_TP.xml`, `_SW_SSH.xml` and `_SW_DL.xml`. The import
+merges a closed breaker into its node, so buses, branches and results are
+those of the case. On the line diagram of a Web UI run each breaker can be
+opened and the case computed again
+([Switching on the diagram](@ref webui_line_diagram_switching)). With one
+end open the line stays connected at the other end and carries only its
+charging. Opening a line that alone feeds a part of the net leaves that part
+without infeed.
 
 `data/cgmes_demo/sp_case6_igm/` is written by hand by the same tool
 (no export): a CGM of two operator models and a boundary set, for the bus

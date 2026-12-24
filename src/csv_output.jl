@@ -140,48 +140,80 @@ end
 # decimal or has to strip. The thousands separator is for decimal numbers.
 _format_csv_number(value::Integer, format)::String = string(value)
 
+# The common case of the Excel formats: %g text without exponent. %g leaves
+# no trailing zeros, so only the integer digits are grouped and the decimal
+# sign is swapped; one buffer instead of the substrings of the general path
+# below (excel_de took 400 ns per value against 230 ns of technical).
+function _localize_plain_csv_number(text::String, format)::String
+  units = codeunits(text)
+  n = length(units)
+  dot = something(findfirst(==(UInt8('.')), units), n + 1)
+  first_digit = units[1] == UInt8('-') ? 2 : 1
+  separator = codeunits(String(format.thousands_separator))
+  # the decimal signs of the formats are ASCII ('.' and ',')
+  decimal = UInt8(format.decimal_separator)
+  digit_count = dot - first_digit
+  group_count = isempty(separator) ? 0 : div(digit_count - 1, 3)
+  out = Base.StringVector(n + group_count * length(separator))
+  j = 0
+  first_digit == 2 && (out[j+=1] = UInt8('-'))
+  for k = first_digit:(dot-1)
+    position = k - first_digit
+    # a separator before every block of three counted from the dot
+    if group_count > 0 && position > 0 && mod(digit_count - position, 3) == 0
+      for b in separator
+        out[j+=1] = b
+      end
+    end
+    out[j+=1] = units[k]
+  end
+  if dot <= n
+    out[j+=1] = decimal
+    for k = (dot+1):n
+      out[j+=1] = units[k]
+    end
+  end
+  return String(out)
+end
+
 function _format_csv_number(value::AbstractFloat, format)::String
   isnan(value) && return "NaN"
   isinf(value) && return signbit(value) ? "-Inf" : "Inf"
   technical = @sprintf("%.15g", value)
-  if format.name != "technical"
-    exponent_marker = findfirst(character -> character in ('e', 'E'), technical)
-    if exponent_marker !== nothing
-      mantissa = technical[begin:prevind(technical, exponent_marker)]
-      exponent = parse(Int, technical[nextind(technical, exponent_marker):end])
-      sign = startswith(mantissa, "-") ? "-" : ""
-      unsigned = isempty(sign) ? mantissa : mantissa[2:end]
-      dot_index = findfirst(==('.'), unsigned)
-      fractional_digits = dot_index === nothing ? 0 : ncodeunits(unsigned) - dot_index
-      digits = replace(unsigned, "." => "")
-      decimal_position = ncodeunits(digits) - fractional_digits + exponent
-      if decimal_position <= 0
-        technical = sign * "0." * repeat("0", -decimal_position) * digits
-      elseif decimal_position >= ncodeunits(digits)
-        technical = sign * digits * repeat("0", decimal_position - ncodeunits(digits))
-      else
-        technical = sign * digits[1:decimal_position] * "." * digits[(decimal_position+1):end]
-      end
-    end
-    dot_index = findfirst(==('.'), technical)
-    if dot_index !== nothing
-      last_nonzero = lastindex(technical)
-      while last_nonzero > dot_index && technical[last_nonzero] == '0'
-        last_nonzero = prevind(technical, last_nonzero)
-      end
-      technical = last_nonzero == dot_index ? technical[begin:prevind(technical, dot_index)] : technical[begin:last_nonzero]
-      isempty(technical) && (technical = "0")
-      technical == "-0" && (technical = "0")
-    end
+  format.name == "technical" && return technical
+  exponent_marker = findfirst(byte -> byte == UInt8('e') || byte == UInt8('E'), codeunits(technical))
+  exponent_marker === nothing && return _localize_plain_csv_number(technical, format)
+  # the Excel formats write no exponent: the digits are moved around the dot
+  mantissa = technical[begin:prevind(technical, exponent_marker)]
+  exponent = parse(Int, technical[nextind(technical, exponent_marker):end])
+  sign = startswith(mantissa, "-") ? "-" : ""
+  unsigned = isempty(sign) ? mantissa : mantissa[2:end]
+  dot_index = findfirst(==('.'), unsigned)
+  fractional_digits = dot_index === nothing ? 0 : ncodeunits(unsigned) - dot_index
+  digits = replace(unsigned, "." => "")
+  decimal_position = ncodeunits(digits) - fractional_digits + exponent
+  if decimal_position <= 0
+    technical = sign * "0." * repeat("0", -decimal_position) * digits
+  elseif decimal_position >= ncodeunits(digits)
+    technical = sign * digits * repeat("0", decimal_position - ncodeunits(digits))
+  else
+    technical = sign * digits[1:decimal_position] * "." * digits[(decimal_position+1):end]
   end
-  exponent_marker = format.name == "technical" ? findfirst(character -> character in ('e', 'E'), technical) : nothing
-  mantissa = exponent_marker === nothing ? technical : technical[begin:prevind(technical, exponent_marker)]
-  exponent = exponent_marker === nothing ? "" : technical[exponent_marker:end]
-  dot_index = findfirst(==('.'), mantissa)
-  integer_text = dot_index === nothing ? mantissa : mantissa[begin:prevind(mantissa, dot_index)]
+  dot_index = findfirst(==('.'), technical)
+  if dot_index !== nothing
+    last_nonzero = lastindex(technical)
+    while last_nonzero > dot_index && technical[last_nonzero] == '0'
+      last_nonzero = prevind(technical, last_nonzero)
+    end
+    technical = last_nonzero == dot_index ? technical[begin:prevind(technical, dot_index)] : technical[begin:last_nonzero]
+    isempty(technical) && (technical = "0")
+    technical == "-0" && (technical = "0")
+  end
+  dot_index = findfirst(==('.'), technical)
+  integer_text = dot_index === nothing ? technical : technical[begin:prevind(technical, dot_index)]
   integer_part = _group_csv_integer(integer_text, format.thousands_separator)
-  fractional_part = dot_index === nothing ? "" : string(format.decimal_separator, mantissa[nextind(mantissa, dot_index):end])
-  return integer_part * fractional_part * exponent
+  fractional_part = dot_index === nothing ? "" : string(format.decimal_separator, technical[nextind(technical, dot_index):end])
+  return integer_part * fractional_part
 end
 
 struct CsvFormatRuntime

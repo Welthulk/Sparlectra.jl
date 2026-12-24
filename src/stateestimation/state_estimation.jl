@@ -6931,6 +6931,9 @@ end
       # on stops here instead of finishing its 20 iterations (the Jacobian
       # assembly below is the long pole, so this is the useful place)
       sparlectra_check_abort()
+      # the memory guard of the GC pause (runse! pauses the GC): one check
+      # per iteration, like the Newton iterations of the power flow
+      _gc_pause_guard!()
       # the first assembly of each solve runs the pattern detector over all
       # rows; when the pattern held there, the later ones take the
       # row-restricted path (see the FD notes). A solve whose first
@@ -9015,8 +9018,12 @@ observable island and the field `observableIslands` (see
 [`SEResult`](@ref)); [`print_observable_islands`](@ref) prints one line per
 island. An observable set that is not weakly observable at its estimate
 runs as under `abort`.
+
+The garbage collector is off from the start of the estimate to its end, also
+after an error (`runtime.gc_pause`, see [`with_gc_paused`](@ref)); the
+memory guard of the pause checks once per iteration.
 """
-function runse!(net::Net, measurements::Vector{Measurement})
+@_gc_paused_run function runse!(net::Net, measurements::Vector{Measurement})
   cfg = state_estimation_config()
   onUnobs = cfg.observability.on_unobservable
   _tap_warn_unknown_exclusions(net, cfg.tap_estimation, "runse!")

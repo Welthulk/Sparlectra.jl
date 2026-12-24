@@ -19,12 +19,15 @@
 #          rectangular solver and the Q limits, export EQ+TP+SSH+SV
 #          with writeCGMESFiles under a FIXED header stamp. The output is
 #          byte-reproducible (deterministic uuid5 ids, pinned `created`), so
-#          rerunning the script on an unchanged case leaves git clean. No
+#          rerunning the script on an unchanged case leaves git clean. The
+#          breakers of the lines are written beside the profiles, see
+#          write_line_breakers. No
 #          zip is written; the tests pack one at run time when they need it.
 #
-# usage: julia --project=. tools/gen_cgmes_fixtures.jl [sp_case14 ...]
+# usage: julia --project=lib/SparlectraAdapters tools/gen_cgmes_fixtures.jl [sp_case14 ...]
 
 using Sparlectra
+using SparlectraAdapters
 using Dates
 using Printf
 
@@ -35,7 +38,8 @@ using Printf
 const CGMES_FIXTURE_STAMP = DateTime(2026, 1, 1, 12, 0, 0)
 
 const _DATA_DIR = normpath(joinpath(@__DIR__, "..", "data"))
-const _FIXTURE_ROOT = normpath(joinpath(@__DIR__, "..", "data", "cgmes_demo"))
+const _ADAPTERS_DATA_DIR = normpath(joinpath(@__DIR__, "..", "lib", "SparlectraAdapters", "data"))
+const _FIXTURE_ROOT = joinpath(_ADAPTERS_DATA_DIR, "cgmes_demo")
 
 # The MATPOWER import options of the workshops and of load_fixture_net in
 # the test suite (test/test_runner_helpers.jl); the fixture must be the same
@@ -59,7 +63,7 @@ end
 # phase-shifting transformer and a bus link.
 const CGMES_FIXTURE_CASES = [
   "sp_case14" => () -> importSCF(joinpath(_DATA_DIR, "scf", "sp_case14.scf.json")),
-  "sp_case118" => () -> _load_matpower(joinpath(_DATA_DIR, "mpower", "sp_case118.m")),
+  "sp_case118" => () -> _load_matpower(joinpath(_ADAPTERS_DATA_DIR, "mpower", "sp_case118.m")),
   "sp_casePST" => () -> importSCF(joinpath(_DATA_DIR, "scf", "sp_casePST.scf.json")),
 ]
 
@@ -132,7 +136,7 @@ function _unique_fixture_names!(net::Net)
     base = string(first(split(element_name, '_')), "_", key[1], "_", key[2])
     return pair_count[key] == 1 ? base : string(base, "_", k)
   end
-  line_branch = Sparlectra.CGMESImporter._cgmesLineBranchIdx(net, busname)
+  line_branch = SparlectraAdapters.CGMESImporter._cgmesLineBranchIdx(net, busname)
   trafo_branches = [br for br in net.branchVec if Sparlectra._branch_build_kind(br) === :transformer]
   length(trafo_branches) == length(net.trafos) || error(string(net.name, ": ", length(net.trafos), " transformers against ", length(trafo_branches), " transformer branches"))
   for (i, line) in enumerate(net.linesAC)
@@ -166,7 +170,7 @@ end
 # auxiliary objects of an element (_T1, _GU, _RC, _RTC) with its name, so a
 # repeated name means two elements share one.
 function _assert_unique_names(file::AbstractString)
-  names = [m.captures[1] for m in eachmatch(r"<cim:IdentifiedObject.name>([^<]*)</cim:IdentifiedObject.name>", read(file, String))]
+  names = [m.captures[1] for m in eachmatch(r"<cim:IdentifiedObject.name>([^<]*)</cim:IdentifiedObject.name>", read(file, String)) if m.captures[1] != "PATL"]
   dup = sort!(unique(n for n in names if count(==(n), names) > 1))
   isempty(dup) || error(string(basename(file), ": names used more than once: ", join(first(dup, 10), ", ")))
   return length(names)
@@ -485,6 +489,163 @@ function build_igm_fixture(case::AbstractString)
   return total
 end
 
+# --- line breakers -----------------------------------------------------------
+#
+# A delivery with a diagram layout gets a closed breaker at every line end in
+# a substation, in files of their own (<case>_SW_EQ, _SW_TP, _SW_SSH and
+# _SW_DL), so the four exported profiles stay what the exporter writes. The
+# bus of a line end becomes one topological node with a connectivity node for
+# the busbar and one per line end, the breaker between the two. The import
+# merges a closed breaker into its node, so buses, branches and results are
+# those of the case; cgmes_import.switch_positions (a click on the switch in
+# the line diagram of a run) splits the node and opens the line end. An
+# X node of the boundary set gets no breaker.
+const _SW_PROFILES = [
+  "EQ" => "http://entsoe.eu/CIM/EquipmentOperation/3/1",
+  "TP" => "http://entsoe.eu/CIM/Topology/4/1",
+  "SSH" => "http://entsoe.eu/CIM/SteadyStateHypothesis/1/1",
+  "DL" => "http://entsoe.eu/CIM/DiagramLayout/3/1",
+]
+# distance of the breaker from the busbar in diagram units; neighbouring
+# line ends on one bar are at least 8.6 units apart
+const _SW_DISTANCE = 16.0
+
+_sw_id(parts...) = string("_", Base.UUID(SparlectraAdapters.CGMESImporter.UUIDs.uuid5(SparlectraAdapters.CGMESImporter.CGMES_UUID_NAMESPACE, join(parts, "|"))))
+
+# connectivity nodes: when the import splits a node, the part with the
+# smallest connectivity node keeps the bus name. The first digit makes that
+# the busbar (0) and never a line end (1 instead of 0)
+_sw_bar_node(case, tn) = (id = _sw_id(case, "bar", tn); string("_0", id[3:end]))
+_sw_end_node(case, t) = (id = _sw_id(case, "end", t); id[2] == '0' ? string("_1", id[3:end]) : id)
+
+# the point `d` along a route from its first point, at most the middle of
+# the first segment
+function _sw_point(route::Vector{Tuple{Float64,Float64}}, d::Float64)
+  (x1, y1), (x2, y2) = route[1], route[2]
+  len = hypot(x2 - x1, y2 - y1)
+  t = min(d / len, 0.5)
+  return (round(x1 + t * (x2 - x1); digits = 2), round(y1 + t * (y2 - y1); digits = 2))
+end
+
+# distance of a point from the busbar drawn through `bar`
+function _sw_bar_distance(p, bar)
+  length(bar) == 1 && return hypot(p[1] - bar[1][1], p[2] - bar[1][2])
+  (x1, y1), (x2, y2) = first(bar), last(bar)
+  l2 = (x2 - x1)^2 + (y2 - y1)^2
+  t = l2 == 0.0 ? 0.0 : clamp(((p[1] - x1) * (x2 - x1) + (p[2] - y1) * (y2 - y1)) / l2, 0.0, 1.0)
+  return hypot(p[1] - x1 - t * (x2 - x1), p[2] - y1 - t * (y2 - y1))
+end
+
+function write_line_breakers(case::AbstractString)::Int
+  dir = joinpath(_FIXTURE_ROOT, case)
+  isfile(joinpath(dir, "$(case)_DL.xml")) || return 0
+  I = SparlectraAdapters.CGMESImporter
+  base = [f for f in sort(readdir(dir; join = true)) if endswith(f, ".xml") && !occursin("_SW_", basename(f))]
+  store = I.loadCGMES(base)
+  dl = I.loadCGMES([joinpath(dir, "$(case)_DL.xml")]; profile_filter = Set([:DL]))
+  # routes and busbars of the drawing by the element they show
+  points = Dict{String,Vector{Tuple{Int,Float64,Float64}}}()
+  for p in I.objectsOf(dl, :DiagramObjectPoint)
+    push!(get!(() -> Tuple{Int,Float64,Float64}[], points, p.refs[:DiagramObject]), (parse(Int, p.attrs[:sequenceNumber]), parse(Float64, p.attrs[:xPosition]), parse(Float64, p.attrs[:yPosition])))
+  end
+  drawn = Dict{String,Vector{Tuple{Float64,Float64}}}()
+  for o in I.objectsOf(dl, :DiagramObject)
+    pts = [(x, y) for (_, x, y) in sort(points[o.mrid])]
+    length(pts) > length(get(drawn, o.refs[:IdentifiedObject], [])) && (drawn[o.refs[:IdentifiedObject]] = pts)
+  end
+  diagram = only(I.objectsOf(dl, :Diagram)).mrid
+  terminals = sort(collect(I.objectsOf(store, :Terminal)); by = t -> t.mrid)
+  io = Dict(tag => IOBuffer() for (tag, _) in _SW_PROFILES)
+  for (tag, uri) in _SW_PROFILES
+    println(io[tag], """<?xml version="1.0" encoding="UTF-8"?>""")
+    println(io[tag], "<rdf:RDF ", _IGM_NS, ">")
+    println(io[tag], "  <md:FullModel rdf:about=\"urn:uuid:", chop(_sw_id(case, "model", tag); head = 1, tail = 0), "\">")
+    println(io[tag], "    <md:Model.scenarioTime>2026-01-01T12:00:00Z</md:Model.scenarioTime>")
+    println(io[tag], "    <md:Model.description>", case, ", line breakers</md:Model.description>")
+    println(io[tag], "    <md:Model.profile>", uri, "</md:Model.profile>")
+    println(io[tag], "    <md:Model.modelingAuthoritySet>http://sparlectra.local/</md:Model.modelingAuthoritySet>")
+    println(io[tag], "  </md:FullModel>")
+  end
+  ref(tag, name, id) = println(io[tag], "    <cim:", name, " rdf:resource=\"#", id, "\"/>")
+  val(tag, name, v) = println(io[tag], "    <cim:", name, ">", v, "</cim:", name, ">")
+  open_(tag, cls, id; about = false) = println(io[tag], "  <cim:", cls, about ? " rdf:about=\"#" : " rdf:ID=\"", id, "\">")
+  close_(tag, cls) = println(io[tag], "  </cim:", cls, ">")
+  node_of(t) = t.refs[:TopologicalNode]
+  function connectivity_node(id, name, tn)
+    open_("EQ", "ConnectivityNode", id)
+    val("EQ", "IdentifiedObject.name", name)
+    ref("EQ", "ConnectivityNode.ConnectivityNodeContainer", store.objects[tn].refs[:ConnectivityNodeContainer])
+    close_("EQ", "ConnectivityNode")
+    open_("TP", "ConnectivityNode", id; about = true)
+    ref("TP", "ConnectivityNode.TopologicalNode", tn)
+    close_("TP", "ConnectivityNode")
+  end
+  is_line_end(t) = store.objects[t.refs[:ConductingEquipment]].class === :ACLineSegment && !(node_of(t) in store.boundary)
+  ends = filter(is_line_end, terminals)
+  nodes = sort(unique(node_of(t) for t in ends))
+  for tn in nodes
+    connectivity_node(_sw_bar_node(case, tn), string(store.objects[tn].attrs[:name], "_BB"), tn)
+  end
+  attached(t, cn) = (open_("EQ", "Terminal", t.mrid; about = true); ref("EQ", "Terminal.ConnectivityNode", cn); close_("EQ", "Terminal"))
+  for t in terminals
+    (node_of(t) in nodes && !is_line_end(t)) && attached(t, _sw_bar_node(case, node_of(t)))
+  end
+  for t in ends
+    tn, line = node_of(t), store.objects[t.refs[:ConductingEquipment]]
+    name = string("CB_", line.attrs[:name], "_", t.attrs[:sequenceNumber])
+    cn, cb = _sw_end_node(case, t.mrid), _sw_id(case, "breaker", t.mrid)
+    connectivity_node(cn, string(name, "_CN"), tn)
+    attached(t, cn)
+    open_("EQ", "Breaker", cb)
+    val("EQ", "IdentifiedObject.name", name)
+    ref("EQ", "Equipment.EquipmentContainer", store.objects[tn].refs[:ConnectivityNodeContainer])
+    val("EQ", "Switch.normalOpen", false)
+    val("EQ", "Switch.retained", false)
+    close_("EQ", "Breaker")
+    open_("SSH", "Breaker", cb; about = true)
+    val("SSH", "Switch.open", false)
+    close_("SSH", "Breaker")
+    for (k, node) in ((1, _sw_bar_node(case, tn)), (2, cn))
+      id = _sw_id(case, "breaker terminal", t.mrid, k)
+      open_("EQ", "Terminal", id)
+      val("EQ", "IdentifiedObject.name", string(name, "_T", k))
+      ref("EQ", "Terminal.ConductingEquipment", cb)
+      ref("EQ", "Terminal.ConnectivityNode", node)
+      val("EQ", "ACDCTerminal.sequenceNumber", k)
+      close_("EQ", "Terminal")
+      open_("TP", "Terminal", id; about = true)
+      ref("TP", "Terminal.TopologicalNode", tn)
+      close_("TP", "Terminal")
+      open_("SSH", "Terminal", id; about = true)
+      val("SSH", "ACDCTerminal.connected", true)
+      close_("SSH", "Terminal")
+    end
+    # the end of the route that touches the busbar of this terminal; both
+    # ends can lie near one bar, the bar of the other end decides then
+    route, bar = drawn[line.mrid], drawn[tn]
+    _sw_bar_distance(first(route), bar) <= _sw_bar_distance(last(route), bar) || (route = reverse(route))
+    _sw_bar_distance(first(route), bar) < 1.0 || error(string(case, ": the route of ", line.attrs[:name], " does not reach the busbar ", store.objects[tn].attrs[:name]))
+    (x, y) = _sw_point(route, _SW_DISTANCE)
+    obj = _sw_id(case, "diagram object", t.mrid)
+    open_("DL", "DiagramObject", obj)
+    ref("DL", "DiagramObject.Diagram", diagram)
+    ref("DL", "DiagramObject.IdentifiedObject", cb)
+    close_("DL", "DiagramObject")
+    open_("DL", "DiagramObjectPoint", _sw_id(case, "diagram point", t.mrid))
+    ref("DL", "DiagramObjectPoint.DiagramObject", obj)
+    val("DL", "DiagramObjectPoint.sequenceNumber", 1)
+    val("DL", "DiagramObjectPoint.xPosition", x)
+    val("DL", "DiagramObjectPoint.yPosition", y)
+    close_("DL", "DiagramObjectPoint")
+  end
+  for (tag, _) in _SW_PROFILES
+    println(io[tag], "</rdf:RDF>")
+    write(joinpath(dir, "$(case)_SW_$(tag).xml"), take!(io[tag]))
+  end
+  println(case, ": ", length(ends), " line breakers in ", length(nodes), " substations")
+  return length(ends)
+end
+
 const CGMES_HANDWRITTEN_CASES = ["sp_case6_igm" => build_igm_fixture]
 
 function main(args)
@@ -497,6 +658,7 @@ function main(args)
   for (case, builder) in CGMES_HANDWRITTEN_CASES
     case in selected && builder(case)
   end
+  foreach(write_line_breakers, filter(in(known), selected))
   unknown = setdiff(selected, known)
   isempty(unknown) || error(string("unknown fixture case(s): ", join(unknown, ", ")))
   return nothing

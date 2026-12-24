@@ -289,6 +289,18 @@ mutable struct Net
   end
 end
 
+# deepcopy of a net: the identifier map (cgmes_ids, strings per element of a
+# CGMES import) goes over as a Dict of its own that holds the same String
+# objects, not string by string. Strings are immutable, so the copy is as
+# independent as before. Why: on a CGMES model of 22000 buses the map holds
+# 213000 pairs and took more than half of a copy (0.65 s, without it 0.3 s),
+# and a run copies the net several times (link merge, island cut, reports).
+function Base.deepcopy_internal(net::Net, stackdict::IdDict)
+  haskey(stackdict, net) && return stackdict[net]::Net
+  haskey(stackdict, net.cgmes_ids) || (stackdict[net.cgmes_ids] = copy(net.cgmes_ids))
+  return invoke(Base.deepcopy_internal, Tuple{Any,IdDict}, net, stackdict)
+end
+
 # a frequency that is not a positive finite number would turn every line
 # capacitance into a wrong susceptance without any other sign (0 gives b = 0)
 function _check_nominal_frequency(f, context::AbstractString)
@@ -3065,34 +3077,44 @@ function _start_without_angles(V0::AbstractVector{ComplexF64}, slack_idx::Int, v
   return all(no_angle, eachindex(V0))
 end
 
-# Start magnitude of the PQ buses in the flat start and the DC start, per
-# bus: the mean voltage setpoint of the regulated buses of its AC island,
+# Start magnitude of the PQ and PV buses in the flat start and the DC start,
+# per bus: the mean voltage setpoint of the regulated buses of its AC island,
 # with the setpoints the solver holds them at
-# (_bus_voltage_setpoints_from_prosumers). Islands are the connected
-# components over in-service branches and closed links
-# (electricalIslandComponents). A PQ bus in an island without a regulated
-# bus, and an isolated bus, start at 1.0 pu. Why: on case_ACTIVSg70k the
-# setpoints average 1.039 pu and every PQ bus at 1.0 pu made Newton diverge
-# even from the stored angles; at the mean setpoint the DC start converges.
+# (_bus_voltage_setpoints_from_prosumers). `islands` are the bus groups that
+# share a mean, by default the connected components over in-service branches
+# and closed links (electricalIslandComponents), which is the partition of a
+# net the solver has link-merged. On a net that is not link-merged the
+# caller passes the islands of the power flow (_power_flow_islands): the
+# branch-only marking types a bus Isolated that hangs on the network through
+# closed switches alone, the default splits the network at such a bus, and
+# the part behind it would start at another magnitude than the buses its
+# switches short it to. A PQ bus in an island without a regulated bus, and a
+# bus of no island, start at 1.0 pu. Why: on case_ACTIVSg70k the setpoints
+# average 1.039 pu and every PQ bus at 1.0 pu made Newton diverge even from
+# the stored angles; at the mean setpoint the DC start converges.
 #
 # A regulated bus is one the import types slack or PV: a slack unit or a
 # voltage-regulating generator on it (refreshBusTypesFromProsumers!), or a
 # bus typed Slack or PV now. The units count, not the current type alone: a
 # PV bus that a Q limit moved to PQ stays in the mean, so a rescue rerun
 # from a flat start starts its PQ buses where the first solve did.
-function _pq_start_magnitudes(net::Net)::Vector{Float64}
+function _pq_start_magnitudes(net::Net; islands::Vector{Vector{Int}} = electricalIslandComponents(net))::Vector{Float64}
   nodes = net.nodeVec
   n = length(nodes)
   vm = ones(Float64, n)
+  member = falses(n)
+  for island in islands, k in island
+    member[k] = true
+  end
   regulated = BitVector(getNodeType(node) in (Slack, PV) for node in nodes)
   for ps in net.prosumpsVec
     b = getPosumerBusIndex(ps)
-    (1 <= b <= n && getNodeType(nodes[b]) != Isolated) || continue
+    (1 <= b <= n && member[b]) || continue
     (isSlack(ps) || (isGenerator(ps) && isRegulating(ps))) && (regulated[b] = true)
   end
   any(regulated) || return vm
   Vset = _bus_voltage_setpoints_from_prosumers(net)
-  for island in electricalIslandComponents(net)
+  for island in islands
     total = 0.0
     count = 0
     for k in island
@@ -3117,11 +3139,15 @@ end
 Build the initial complex voltage vector V0 from the network bus data
 (Vm, Va), and detect the slack bus index.
 
-With `flatstart = true` every PQ bus starts at the mean voltage setpoint of
-the slack and PV buses of its AC island (connected over in-service branches
-and closed links), 1.0 pu in an island without such a bus. PV buses start
-at their stored magnitude, and the slack keeps its magnitude and angle.
-Every other bus starts at the slack angle. With `rotate_behind_pst = true`
+With `flatstart = true` every PQ and PV bus starts at the mean voltage
+setpoint of the slack and PV buses of its AC island (connected over
+in-service branches and closed links), 1.0 pu in an island without such a
+bus; the slack keeps its magnitude and angle. Every other bus starts at the
+slack angle. A PV bus starts at the island mean, not at its setpoint: a
+stiff branch between a PV bus and a PQ bus at different start magnitudes
+carries a large reactive mismatch into the first iteration, and on a large
+model with such couplings Newton diverged from the mixed start and
+converged from the uniform one. With `rotate_behind_pst = true`
 (`power_flow.start_mode.rotate_behind_pst`, default `false`) a bus that the reference reaches
 only across phase-shifting transformers gets the slack angle plus the sum
 of the shifts on a path with the fewest shifters
@@ -3171,10 +3197,9 @@ function initialVrect(net::Net; flatstart::Bool = net.flatstart, rotate_behind_p
         # angle together with its voltage magnitude.
         V0[k] = ComplexF64(vm * cos(va_slack), vm * sin(va_slack))
       else
-        # Flat start resets non-reference angles to the profile, but keeps
-        # voltage magnitude setpoints for PV buses. PQ buses start at the
-        # mean setpoint of their island (_pq_start_magnitudes).
-        mag = getNodeType(node) == PV ? vm : pq_vm[k]
+        # PQ and PV buses at the mean setpoint of their island
+        # (_pq_start_magnitudes); Newton moves a PV bus to its setpoint
+        mag = pq_vm[k]
         va = theta === nothing ? va_slack : va_slack + theta[k]
         V0[k] = va == 0.0 ? ComplexF64(mag, 0.0) : ComplexF64(mag * cos(va), mag * sin(va))
       end

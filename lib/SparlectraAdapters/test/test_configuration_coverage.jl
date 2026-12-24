@@ -618,10 +618,10 @@ function test_configuration_value_domain_validation()
     @test cgmes_copied.cgmes.base_mva == 50.0
     @test all(getfield(cgmes_copied, f) == getfield(cgmes_cfg, f) for f in fieldnames(Sparlectra.SparlectraConfig))
 
-    # cgmes_import.start_values: default flat, sv accepted, invalid rejected
-    # with the key name in the message.
+    # cgmes_import.start_values: default auto, flat, dc and sv accepted,
+    # invalid rejected with the key name in the message.
     # auto is the shipped default: deliveries with an SvVoltage state are
-    # solved from it, others fall back to the flat start (resolved per run).
+    # solved from it, others take the flat start (resolved per run).
     @test SparlectraAdapters.CGMESImportConfig().start_values === :auto
     flat_forced = test_scratch_path(".yaml")
     write(flat_forced, "cgmes_import:\n  start_values: flat\n")
@@ -629,6 +629,15 @@ function test_configuration_value_domain_validation()
     sv_ok = test_scratch_path(".yaml")
     write(sv_ok, "cgmes_import:\n  start_values: sv\n")
     @test Sparlectra.load_sparlectra_config(sv_ok; reload = true).cgmes.start_values === :sv
+    dc_ok = test_scratch_path(".yaml")
+    write(dc_ok, "cgmes_import:\n  start_values: dc\n")
+    @test Sparlectra.load_sparlectra_config(dc_ok; reload = true).cgmes.start_values === :dc
+    # dc: the DC seed ahead of a solve from stored values, overriding a flat
+    # start; refused where the seed cannot run (APSLF solver)
+    dc_pf, dc_over = SparlectraAdapters._cgmes_start_values_powerflow(Sparlectra.PowerFlowConfig(start_mode = Sparlectra.StartModeConfig(flatstart = true)), :dc)
+    @test (dc_pf.start_mode.flatstart, dc_pf.start_mode.dc_seed_unconditional) == (false, true)
+    @test dc_over == ["power_flow.flatstart=true", "power_flow.start_mode.dc_seed_unconditional=false"]
+    @test_throws ArgumentError SparlectraAdapters._cgmes_start_values_powerflow(Sparlectra.PowerFlowConfig(solver = :apslf), :dc)
     sv_bad = test_scratch_path(".yaml")
     write(sv_bad, "cgmes_import:\n  start_values: warm\n")
     err = try

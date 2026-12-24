@@ -81,7 +81,8 @@ The network data a renderer needs to draw `item`, with the fields
   equivalent injection), `:generator` (generator or slack) or `:load`;
   `:none` otherwise;
 - `open::Bool`: `true` for a `:switch` with an element whose status is not
-  closed; `false` otherwise.
+  closed, and for a `:switch` without element delivered open
+  (`item.open`); `false` otherwise.
 """
 function layout_item_info(net::Net, item::LayoutItem)
   k = item.kind
@@ -90,7 +91,7 @@ function layout_item_info(net::Net, item::LayoutItem)
   vn = NaN
   sides = Float64[]
   unit = :none
-  open = false
+  open = k === :switch && i == 0 && item.open
   kv(b) = Float64(net.nodeVec[Int(b)].comp.cVN)
   if i != 0
     if k === :node || k === :transformer3w

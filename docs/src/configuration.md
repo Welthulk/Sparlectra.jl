@@ -133,6 +133,37 @@ writes the corrected `Branch.r_pu`/`Branch.x_pu` with a roundtrip marker,
 so a reimport does not correct twice; see
 [Tap-impedance correction and reimport](matpower.md#Tap-impedance-correction-and-reimport).
 
+### Switch positions of a case file
+
+`model.switch_positions` (default `[]`) opens or closes switches of a
+Sparlectra Case Format file for the run, for example
+`["12.from=open", "31=open"]`; see
+[Switch positions](@ref scf_switch_positions). For a CGMES delivery the key
+is `cgmes_import.switch_positions`.
+
+### [Tap positions](@id tap_positions)
+
+`model.tap_positions` (default `[]`) holds tap changers at a step for the
+run, in a Sparlectra Case Format file and in a CGMES delivery:
+
+```yaml
+model:
+  tap_positions: ["12.ratio=3", "17.phase=-2"]
+```
+
+`12.ratio` and `17.phase` are the ratio and the phase tap changer of the
+transformers with the ids 12 and 17 of the case file. A CGMES delivery names
+the changer by its mRID. The steps count as in the case data; ratio, angle
+and, where the case has them per step, the impedances follow. A controller
+of that changer is switched off for the run, a controller of both changers of
+a transformer keeps the other one. A changer the case does not have or a step
+outside its range stops the import with a message. A transformer that only
+has a ratio and no tap changer data has no steps.
+[`tap_changer_positions`](@ref) lists the changers with their ranges and the
+ratio and angle at every step. The line diagram of the Web UI writes the list
+when a step is set there
+([Setting taps on the diagram](@ref webui_line_diagram_taps)).
+
 ### [System frequency](@id system_frequency)
 
 The system frequency is a property of the network: every `Net` carries it

@@ -237,7 +237,7 @@ function ScenarioEngine(net::Net; vm_min_pu::Float64 = 0.9, vm_max_pu::Float64 =
   base_refs = Set{Int}(Int(ps.comp.cFrom_bus) for ps in template.prosumpsVec if isSlack(ps))
   # islands always promote a generating unit (the solver does the same);
   # detected on the link-merged copy, as in every evaluation below
-  for row in detect_ac_islands(first(_merged_pf_net(template)); promote_generators = true).rows
+  for row in detect_ac_islands(first(_merged_pf_net(template; readonly = true)); promote_generators = true).rows
     row.chosen_ref_bus > 0 && push!(base_refs, Int(row.chosen_ref_bus))
   end
   # read without marking: marking would retype the template the workers copy
@@ -1044,7 +1044,7 @@ function _evaluate_outaged_net!(engine::ScenarioEngine, work::Net, lbl::_CaseLab
   # the solver builds (_merged_pf_net; the net itself when it has no closed
   # link): on the raw net a bus that keeps only its link to a fed bus would
   # count as an island of its own.
-  island_report = detect_ac_islands(first(_merged_pf_net(work)); promote_generators = true)
+  island_report = detect_ac_islands(first(_merged_pf_net(work; readonly = true)); promote_generators = true)
   island_count = length(island_report.rows)
   # rows for reference-less islands, kept so an islanding failure is
   # reported specifically (load-only vs. stranded generation). The solver
@@ -1092,7 +1092,7 @@ function _evaluate_outaged_net!(engine::ScenarioEngine, work::Net, lbl::_CaseLab
         # the working copy by now, and an island without one is given its
         # bus by the same detection the solve used
         taken = Set{Int}(Int(ps.comp.cFrom_bus) for ps in work.prosumpsVec if isSlack(ps))
-        for row in detect_ac_islands(first(_merged_pf_net(work)); promote_generators = true).rows
+        for row in detect_ac_islands(first(_merged_pf_net(work; readonly = true)); promote_generators = true).rows
           (row.n_ref == 0 && row.chosen_ref_bus > 0) && push!(taken, Int(row.chosen_ref_bus))
         end
         setdiff!(taken, engine.base_reference_buses, cut_off, isolated_before)

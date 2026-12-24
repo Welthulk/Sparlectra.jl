@@ -1,6 +1,6 @@
 name = "SparlectraAdapters"
 uuid = "b6fe3830-ca0f-4842-8acd-5020f4557b26"
-version = "2.0.0"
+version = "2.1.0"
 authors = ["Udo Schmitz"]
 description = "Format adapters of Sparlectra: MATPOWER, DTF, PowSyBl, CGMES and PGM import, conversion to SCF and export"
 
@@ -22,6 +22,9 @@ TOML = "fa267f1f-6049-4f14-aa54-33bafae1ed76"
 UUIDs = "cf7118a7-6976-5b1a-9a39-7adc72f591a4"
 ZipArchives = "49080126-0e18-4c2a-b176-c102e4b3760c"
 
+[sources]
+Sparlectra = {path = "../.."}
+
 [compat]
 AnalyticLoadFlow = "0.11"
 BenchmarkTools = "1.6"
@@ -38,7 +41,7 @@ Printf = "1"
 Random = "1"
 SHA = "0.7, 1"
 Scratch = "1"
-Sparlectra = "~2.0"
+Sparlectra = "~2.1"
 SparseArrays = "1"
 TOML = "1.0.3"
 UUIDs = "1"

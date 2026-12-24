@@ -74,9 +74,9 @@ power_flow:
   apslf_start:
     enabled: false
     order: 40
-  # Flat start (true = every bus at the slack angle, PV and slack at their
-  # setpoints, PQ buses at the mean setpoint of the slack and PV buses of
-  # their island, 1.0 pu without one; voltages stored in the case file are ignored;
+  # Flat start (true = every bus at the slack angle, the slack at its
+  # setpoint, PV and PQ buses at the mean setpoint of the slack and PV buses
+  # of their island, 1.0 pu without one; voltages stored in the case file are ignored;
   # start_mode.rotate_behind_pst turns buses behind phase shifters). While it
   # is on, the run switches start_mode.start_projection,
   # start_mode.dc_seed_unconditional, the two start modes and
@@ -281,8 +281,9 @@ power_flow:
     # Unconditionally run a DC power flow first and seed the rectangular
     # Newton-Raphson solve from it: DC angles with the losses shared by the
     # generators in proportion to Pg (solver: dc keeps them at the slack),
-    # Slack/PV buses at their setpoints, PQ buses at the mean setpoint of
-    # their island. Bypasses the angle_mode/try_dc_start/measure_candidates candidate
+    # the slack at its setpoint, PV and PQ buses at the mean setpoint of
+    # their island; a branch without series reactance gets its impedance
+    # magnitude, at least 1e-4 pu. Bypasses the angle_mode/try_dc_start/measure_candidates candidate
     # selection above entirely -- no quality gate, matching rundcpf!'s
     # seed_ac_start=true behavior. Mutually exclusive with
     # power_flow.apslf_start.enabled and power_flow.solver in (apslf, dc).
@@ -781,6 +782,12 @@ cgmes_import:
   # the substation), or none. A boundary node takes the smallest area among
   # its neighbours; the areas are numbered by name.
   area_source: model_authority
+  # Switches kept as bus links with a set position, each "mRID=open" or
+  # "mRID=closed" (a list, or one string with ; between the entries). The
+  # import keeps exactly these switches and sets them; every other switch is
+  # imported as delivered. The line diagram of the Web UI writes this list
+  # when a switch is operated there.
+  switch_positions: []
   # reader that builds the CGMES store from the delivery. default: the built-in reader;
   # another name only when an alternative CGMES reader is registered.
   reader: default
@@ -804,17 +811,22 @@ cgmes_import:
   equivalent_branch_min_z_pu: 1.0e-6
   # Newton-Raphson start state for CGMES runs.
   # - auto (default): use the delivery's own SvVoltage state when it carries
-  #   one, else the synthetic flat start. Real deliveries are built around
-  #   their operating point; starting elsewhere makes them diverge for no
-  #   good reason (measured on a 6209-bus delivery: flat 80 iterations
-  #   without convergence, SV 4 iterations).
+  #   one, else the synthetic flat start.
+  #   Real deliveries are built around their operating point; starting
+  #   elsewhere makes them diverge for no good reason (measured on a
+  #   6209-bus delivery: flat 80 iterations without convergence, SV 4
+  #   iterations).
   # - sv: always start from the imported SvVoltage state.
+  # - dc: the flat start magnitudes with the angles of a DC power flow
+  #   (power_flow.start_mode.dc_seed_unconditional); the angles carry the
+  #   phase-shifter injections that a flat start puts entirely across the
+  #   shifter impedance. Needs solver rectangular without apslf_start.
   # - flat: always use the synthetic flat start (the solver earns the
   #   solution itself, for method studies).
   # sv/auto-with-SV force-disable the competing start-value machines for the
   # run. On CGMES runs this wins over power_flow.flatstart; MATPOWER/DTF runs
   # ignore it. The SV comparison (sv_compare.csv) runs either way.
-  # Allowed values: auto, flat, sv
+  # Allowed values: auto, flat, dc, sv
   start_values: auto
   # Behavior of the placeholder guards (implausible shunt admittances, tap
   # corrections outside 0.5..2.0): warn_skip keeps the filler value out of
@@ -915,6 +927,21 @@ model:
   # wins. Used where a capacitance becomes a susceptance (addACLinePerKm!,
   # SCF/PGM line c1). Positive.
   nominal_frequency_hz: 50.0
+  # Switches of a Sparlectra Case Format file set for the run, each
+  # "<switch>=open" or "<switch>=closed" (a list, or one string with ;
+  # between the entries). <switch> is the id of a bus link in the file, or
+  # the id of a line or transformer with the end, "12.from" or "12.to". Every
+  # other switch keeps the status of the file. The line diagram of the Web UI
+  # writes this list when a switch is operated there. For a CGMES delivery
+  # see cgmes_import.switch_positions.
+  switch_positions: []
+  # Tap changers of a Sparlectra Case Format file or a CGMES delivery held at
+  # a step for the run, each "<tap changer>=<step>" (a list, or one string
+  # with ; between the entries). <tap changer> is the mRID of the changer, or
+  # the id of the transformer in the case file with ".ratio" or ".phase". A
+  # controller of that changer is switched off for the run. The line diagram
+  # of the Web UI writes this list when a step is set there.
+  tap_positions: []
 
 matpower_export:
   # Whether writeMatpowerCasefile writes the solved AC power-flow state back
@@ -973,8 +1000,10 @@ runtime:
     # auto = Sys.CPU_THREADS, fewer when the free memory holds fewer workers;
     # an integer string caps the worker processes.
     max_processes: auto
-  # The garbage collector is off while a power flow runs and on again when
-  # the last run of the process ends. Above max_resident_gb (auto = the
+  # The garbage collector is off while a run runs (a power flow,
+  # run_sparlectra, a state estimation, a service run or Web UI job of
+  # SparlectraApp from the import to the result) and on again when the last
+  # run of the process ends. Above max_resident_gb (auto = the
   # process size plus half of the free memory, at most half of the physical
   # memory; 0 = no guard) the guard collects once.
   gc_pause:
