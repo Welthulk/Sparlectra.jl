@@ -100,11 +100,12 @@ function _kv_legend_hud(overlay::AbstractString, items, infos)::String
 end
 
 # Lines without flow: svg.jl draws a line out of service with class sld-off
-# (dotted, zoom.jl). This script adds the lines whose run values on the Web
-# UI page (`B`, the value boxes) carry no flow, P and Q zero at both ends at
-# the printed precision (a de-energized line, an island without supply), and
-# names all of them in one more row of the voltage level legend, so they are
-# found quickly. On the SVG alone it names the lines out of service.
+# (dotted, zoom.jl). This script gives the lines in service whose run values on
+# the Web UI page (`B`, the value boxes) carry no flow, P and Q zero at both
+# ends at the printed precision (a stub to a bus without load, an island
+# without supply), the class sld-noflow: solid and pale, so that a closed line
+# does not look like an open one. It names both kinds in a row each of the
+# voltage level legend. On the SVG alone it names the lines out of service.
 const _SLD_NOFLOW_SCRIPT = """
 <script><![CDATA[
 (function () {
@@ -140,11 +141,16 @@ const _SLD_NOFLOW_SCRIPT = """
         // a line is a polyline of kind branch (a transformer is a group)
         var els = svg.querySelectorAll('polyline[data-index="' + key.slice(7) + '"]');
         for (var j = 0; j < els.length; j++) {
-          if (els[j].getAttribute('data-kind') === 'branch') { els[j].classList.add('sld-off'); }
+          if (els[j].getAttribute('data-kind') === 'branch' && !els[j].classList.contains('sld-off')) { els[j].classList.add('sld-noflow'); }
         }
       }
     }
-    var off = svg.querySelectorAll('polyline.sld-off');
+    legendRow(svg, 'sld-off', 'out of service: ');
+    legendRow(svg, 'sld-noflow', 'no flow: ');
+  }
+  // one more legend row that names the lines of a class, none without lines
+  function legendRow(svg, cls, prefix) {
+    var off = svg.querySelectorAll('polyline.' + cls);
     var leg = svg.querySelector('.sld-leg-kv');
     if (!off.length || !leg) { return; }
     var names = [], seen = {};
@@ -153,14 +159,15 @@ const _SLD_NOFLOW_SCRIPT = """
       var nm = t ? t.textContent.replace(/ \\(out of service\\)\$/, '') : '';
       if (nm && !seen[nm]) { seen[nm] = true; names.push(nm); }
     }
-    var text = 'no flow: ' + names.slice(0, 3).join(', ') + (names.length > 3 ? ' +' + (names.length - 3) + ' more' : '');
+    var text = prefix + names.slice(0, 3).join(', ') + (names.length > 3 ? ' +' + (names.length - 3) + ' more' : '');
     var rect = leg.querySelector('rect');
-    var rows = leg.querySelectorAll('rect').length - 1;
+    // the frame is a rect too, a row added here has a line instead
+    var rows = leg.querySelectorAll('rect').length - 1 + leg.querySelectorAll('line').length;
     var y = 18 + 16 * (rows + 1);
     var line = document.createElementNS(NS, 'line');
     line.setAttribute('x1', '10'); line.setAttribute('x2', '32');
     line.setAttribute('y1', String(y - 4)); line.setAttribute('y2', String(y - 4));
-    line.setAttribute('class', 'sld-leg-off');
+    line.setAttribute('class', cls === 'sld-off' ? 'sld-leg-off' : 'sld-leg-noflow');
     var label = document.createElementNS(NS, 'text');
     label.setAttribute('x', '40'); label.setAttribute('y', String(y));
     label.setAttribute('fill', '#e6edf3');

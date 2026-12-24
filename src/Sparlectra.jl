@@ -388,6 +388,7 @@ export
   register_layout_renderer!,                # Register the renderer of net.layout (a renderer package calls it).
   layout_renderer,                         # The registered renderer, nothing without one.
   tap_changer_positions,                    # Tap changers of a transformer: names, ranges, effect per step.
+  unit_setpoints,                           # P, Q and voltage setpoint of a load or infeed that a run takes as given.
   layout_with_branch_switches,             # The layout with a switch at each branch end of a case file.
   layout_item_info,                         # Network data of one drawn object for a renderer.
   getNetLinks,
@@ -842,6 +843,7 @@ include("stateestimation/measurement_convert.jl")
 include("numerics/takahashi.jl")
 include("stateestimation/tap_changer_data.jl")
 include("tap_positions.jl")
+include("unit_setpoints.jl")
 include("stateestimation/tap_estimation.jl")
 include("stateestimation/state_estimation.jl")
 include("stateestimation/measurement_placement.jl")

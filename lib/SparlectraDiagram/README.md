@@ -76,9 +76,10 @@ per colour with the nominal voltages of the drawn elements (for example
 `380 kV`, `110 / 138 kV`), a grey row `no voltage` only when such elements
 are drawn. It keeps its place while zooming and hides in the heatmap modes.
 
-A line out of service is drawn dotted, so it is found quickly. In the Web UI
-page of a run a line whose P and Q are all zero is drawn dotted as well, and
-a legend row `no flow` names these lines.
+A line out of service is drawn dotted, so it is found quickly; the legend row
+`out of service` names these lines. In the Web UI page of a run a line in
+service whose P and Q are all zero is drawn solid and pale, named in the
+legend row `no flow`.
 
 The example `examples/line_diagram.jl` builds a small network with a
 hand-written layout (`examples/small_net.jl`), draws it, writes it to an SCF

@@ -133,8 +133,8 @@ Voltages that are all exactly 1.0 pu (the flat start of a net never solved)
 count as no values; a net without values draws no buttons. A legend at the
 upper left lists the voltage levels of the drawn elements; it shows in the
 plain diagram and hides in the heatmap modes. A line out of service is drawn
-dotted; in an HTML page with run values a line whose printed P and Q are all
-zero is drawn dotted too, and a legend row names these lines.
+dotted; in an HTML page with run values a line in service whose printed P and
+Q are all zero is drawn solid and pale. A legend row each names these lines.
 
 This is the renderer SparlectraDiagram registers with
 `Sparlectra.register_layout_renderer!` when it is loaded.
@@ -244,7 +244,7 @@ function netDiagramSVG(net::Sparlectra.Net; diagram::Integer = 1, width::Real = 
       push!(labels, string("<g transform=\"translate(", _sld_num(x0), ",", _sld_num(y0), ")\"><text class=\"sld-lbl sld-sym\" y=\"-6\" fill=\"#e6edf3\" font-size=\"11\" font-family=\"sans-serif\" pointer-events=\"none\" style=\"display:none\">", _sld_esc(info.name), "</text></g>\n"))
     elseif it.kind === :branch && length(pts) >= 2
       # a line out of service is drawn dotted (sld-off, zoom.jl); the script
-      # of legend.jl adds lines without flow in the run and names them all
+      # of legend.jl marks lines without flow in the run and names both kinds
       if it.index != 0 && net.branchVec[it.index].status != 1
         print(io, poly(2), _sld_with_class(attrs, "sld-off"), "><title>", _sld_esc(info.name), " (out of service)</title></polyline>\n")
       else

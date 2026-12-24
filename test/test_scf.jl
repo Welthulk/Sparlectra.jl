@@ -1057,6 +1057,56 @@ function run_scf_tests()
     end
   end)() end
 
+  @testset "loads and infeeds of a case file (model.unit_setpoints)" begin (function ()
+    f14 = abspath(joinpath(dirname(@__DIR__), "data", "scf", "sp_case14.scf.json"))
+    config(entries) = Sparlectra.resolve_config(Sparlectra.DEFAULT_SPARLECTRA_CONFIG_PATH, f14, Dict{String,Any}("model.unit_setpoints" => entries)).config
+    imported(entries; f = f14) = redirect_stdout(() -> Sparlectra.import_case(f, config(entries)), devnull)
+    function solved(entries; f = f14)
+      i = imported(entries; f)
+      _, erg = redirect_stdout(() -> runpf!(i.net, 30, 1e-10), devnull)
+      @test erg == 0
+      return i.net
+    end
+    state(net) = [(n._vm_pu, n._va_deg) for n in net.nodeVec]
+    close(a, b) = all(isapprox(x[k], y[k]; atol = 1e-9) for (x, y) in zip(state(a), state(b)) for k in 1:2)
+
+    # load 36 at bus 10, machine 41 regulating bus 4, slack 32 at bus 1
+    entries = ["36.p=9.5", "36.q=-1", "41.p=22", "41.vm=1.015", "32.vm=1.03"]
+    net = solved(entries)
+    @test (net.nodeVec[4]._vm_pu, net.nodeVec[1]._vm_pu) == (1.015, 1.03)
+    @test (net.nodeVec[10]._pƩLoad, net.nodeVec[10]._qƩLoad) == (9.5, -1.0)
+    # the same result as a file that states the values
+    mktempdir() do dir
+      case = read_scf_json(f14)
+      row(rows, id) = only(r for r in rows if r.id == id)
+      row(case.data.sym_load, 36).p_specified = 9.5e6
+      row(case.data.sym_load, 36).q_specified = -1.0e6
+      row(case.data.sym_gen, 41).p_specified = 22.0e6
+      only(r for r in case.data.voltage_regulator if r.regulated_object == 41).u_ref = 1.015
+      row(case.data.source, 32).u_ref = 1.03
+      stated = joinpath(dir, "sp_case14.scf.json")
+      write_scf_json(case, stated)
+      @test close(net, solved(String[]; f = stated))
+    end
+    @test !close(net, solved(String[]))
+
+    # what a page offers: the slack its voltage, a regulating machine P and
+    # the voltage, a load P and Q
+    base = imported(String[]).net
+    unit(id) = only(it.index for it in base.layout.diagrams[1].items if it.kind === :unit && it.mrid == id)
+    @test values(unit_setpoints(base, unit("32"))) == (nothing, nothing, 1.02)
+    @test values(unit_setpoints(base, unit("41"))) == (30.0, nothing, 1.01)
+    @test values(unit_setpoints(base, unit("36"))) == (6.0, 2.0, nothing)
+
+    # a unit or value the run would not read is refused, never dropped
+    for bad in ("999.p=1", "32.p=5", "41.q=3", "36.vm=1.0")
+      @test_throws ArgumentError imported([bad])
+    end
+    for bad in (["36.p"], ["36.p=x"], ["36.p=NaN"], ["41.vm=110"], ["36.p=1", "36.p=2"])
+      @test_throws Sparlectra.ConfigResolveError config(bad)
+    end
+  end)() end
+
   @testset "switch positions of a case file (model.switch_positions)" begin (function ()
     file(name) = abspath(joinpath(dirname(@__DIR__), "data", "scf", name))
     f14, f188 = file("sp_case14.scf.json"), file("sp_case188.scf.json")

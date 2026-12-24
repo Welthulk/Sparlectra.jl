@@ -29,6 +29,7 @@ Pages = [
   "src/shunt.jl",
   "src/tap_changer_kinds.jl",
   "src/transformer.jl",
+  "src/unit_setpoints.jl",
 ]
 Public = true
 Private = false
@@ -63,6 +64,7 @@ Pages = [
   "src/shunt.jl",
   "src/tap_changer_kinds.jl",
   "src/transformer.jl",
+  "src/unit_setpoints.jl",
 ]
 Public = false
 Private = true

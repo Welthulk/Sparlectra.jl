@@ -87,6 +87,7 @@ function import_net(::CGMESAdapter, path::AbstractString, opts::CGMESAdapterOpti
   result = importCGMES(path = String(path), require_boundary = opts.require_boundary, infer_base_voltages = opts.infer_base_voltages, hvdc_mode = opts.hvdc_mode, map_energy_source = opts.map_energy_source, map_power_electronics = opts.map_power_electronics, shunt_control = opts.shunt_control, read_dynamics = opts.read_dynamics, equivalent_injection_as_source = opts.equivalent_injection_as_source, area_source = opts.area_source, reader = opts.reader, retain_switches = String[first(_parse_switch_position(e)) for e in opts.switch_positions], bus_shunt_model = config.model.bus_shunt_model, name = isempty(opts.name) ? basename(String(path)) : opts.name)
   net = _apply_switch_positions!(result, opts.switch_positions).net
   _apply_cgmes_tap_positions!(result, config.model.tap_positions)
+  _apply_cgmes_unit_setpoints!(result, config.model.unit_setpoints)
   apply_config_net_parameters!(net, config)
   return net
 end

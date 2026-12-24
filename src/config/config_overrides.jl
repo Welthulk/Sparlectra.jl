@@ -165,6 +165,8 @@ const GUI_EDITABLE_CONFIG_KEYS = Set([
   "model.switch_positions",
   # tap changers held at a step for one run, set there as well
   "model.tap_positions",
+  # powers and voltage setpoints of units for one run, set there as well
+  "model.unit_setpoints",
   "short_circuit.sweep_method",
   # a modelling choice per case like cgmes_import.map_power_electronics,
   # so a case sidecar or a SCF case file can carry it
@@ -330,6 +332,8 @@ function _validate_gui_override_value(key::String, value)
     _validate_switch_positions(_config_id_list(value), key)
   elseif key == "model.tap_positions"
     _validate_tap_positions(_config_id_list(value), key)
+  elseif key == "model.unit_setpoints"
+    _validate_unit_setpoints(_config_id_list(value), key)
   elseif key == "model.nominal_frequency_hz"
     _validate_override_type(key, value, Float64)
     isfinite(value) && value > 0 || throw(ArgumentError("Override $(key) must be finite and positive; got $(value)."))

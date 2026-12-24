@@ -942,6 +942,14 @@ model:
   # controller of that changer is switched off for the run. The line diagram
   # of the Web UI writes this list when a step is set there.
   tap_positions: []
+  # Powers and voltage setpoints of loads and infeeds of a Sparlectra Case
+  # Format file or a CGMES delivery set for the run (a list, or one string
+  # with ; between the entries): "<unit>.p=12.5" in MW, "<unit>.q=3" in Mvar
+  # and "<unit>.vm=1.02" in pu. <unit> is the id in the case file or the mRID.
+  # Only a value the run takes as given can be set: not P and Q of the slack,
+  # not Q of a unit that holds its voltage. The line diagram of the Web UI
+  # writes this list when a value is set there.
+  unit_setpoints: []
 
 matpower_export:
   # Whether writeMatpowerCasefile writes the solved AC power-flow state back

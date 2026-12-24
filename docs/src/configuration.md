@@ -164,6 +164,32 @@ ratio and angle at every step. The line diagram of the Web UI writes the list
 when a step is set there
 ([Setting taps on the diagram](@ref webui_line_diagram_taps)).
 
+### [Loads and infeeds](@id unit_setpoints)
+
+`model.unit_setpoints` (default `[]`) sets powers and voltage setpoints of
+loads and infeeds for the run, in a Sparlectra Case Format file and in a
+CGMES delivery. The case file stays as it is:
+
+```yaml
+model:
+  unit_setpoints: ["36.p=9.5", "36.q=2", "41.vm=1.015"]
+```
+
+`36` and `41` are the ids of the units in the case file, a CGMES delivery
+names a unit by its mRID. `p` is in MW and `q` in Mvar, for a load positive
+as consumption and for an infeed as generation; `vm` is the voltage setpoint
+in pu, between 0.5 and 1.5. It holds for every unit that regulates the same
+bus.
+
+Only a value the run takes as given can be set. P and Q of the slack unit, Q
+of a unit that holds its bus voltage, a power that follows a voltage
+characteristic and the values an outer controller moves are results of the
+run. An entry for one of them, for a unit the case does not have, and two
+different voltages at one bus stop the import with a message.
+[`unit_setpoints`](@ref) returns the values of a unit that can be set. The
+line diagram of the Web UI writes the list when a value is set there
+([Setting loads and infeeds on the diagram](@ref webui_line_diagram_units)).
+
 ### [System frequency](@id system_frequency)
 
 The system frequency is a property of the network: every `Net` carries it
