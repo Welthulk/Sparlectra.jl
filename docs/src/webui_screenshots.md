@@ -10,7 +10,7 @@ Case, settings, runs and the result of a run:
 The line diagram of a run: changed switches and tap changers are collected and
 calculated together with Recompute.
 
-![Sparlectra Web UI: line diagram with two tap changers and a switch set, ready to recompute](assets/webui_line_diagram.png)
+![Sparlectra Web UI: line diagram with the power of a load and the voltage of a generator set, ready to recompute](assets/webui_line_diagram.png)
 
 Every run file opens in the browser: CSV as a sortable table, Markdown rendered.
 

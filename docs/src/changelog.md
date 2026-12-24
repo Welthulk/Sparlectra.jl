@@ -1,3 +1,11 @@
+# Version 2.1.1 - 2026-12-24
+
+Loads, infeeds and generator voltages on the line diagram.
+
+- **Added:** P and Q of loads and infeeds and the voltage setpoint of generators can be set for a run with `model.unit_setpoints`. On the line diagram of a Web UI run the box of a unit sets them, and **Recompute** calculates them together with switches and taps. See [Loads and infeeds](@ref unit_setpoints).
+- **Changed:** The shipped CGMES demo deliveries carry the current limits of their lines, so a run shows the loading.
+- **Changed:** With SparlectraDiagram 0.1.2 a line in service without flow is drawn solid and pale, no longer dotted.
+
 # SparlectraDiagram 0.1.2 - 2026-12-24
 
 - **Changed:** A line in service that carries no flow in a run is drawn solid and pale. Dotted is left for a line out of service; the legend names both kinds in a row each.

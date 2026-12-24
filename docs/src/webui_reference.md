@@ -317,14 +317,14 @@ link. An SCF case shows a switch at both ends of every line and transformer,
 and its bus links. The box of a switch names its position and carries a
 button, **Open** or **Close**; an open switch is drawn hollow.
 
-Changes to switches and [tap changers](@ref webui_line_diagram_taps) are
-collected: the head of the page lists them, the drawing shows them in orange,
+Changes to switches, [tap changers](@ref webui_line_diagram_taps) and
+[loads and infeeds](@ref webui_line_diagram_units) are collected: the head of the page lists them, the drawing shows them in orange,
 and a click on an entry takes it back, **Discard all** all of them.
 **Recompute** repeats the run once with its settings, the positions it ran
 with and all changes of the list (`cgmes_import.switch_positions`,
 [Retained switches](@ref cgmes_retained_switches), or
-`model.switch_positions`, [Switch positions](@ref scf_switch_positions), and
-`model.tap_positions`), and opens the result of the new run. It is refused
+`model.switch_positions`, [Switch positions](@ref scf_switch_positions),
+`model.tap_positions` and `model.unit_setpoints`), and opens the result of the new run. It is refused
 while another run is active; the list stays. The field **Switch positions** on
 the Case page holds the switches for every run of the case
 (`mRID=open; mRID=closed` for CGMES, `12.from=open; 31=closed` for SCF).
@@ -344,6 +344,19 @@ phase of one transformer, are set in one run. A transformer
 without tap changer data says so and has no field. The field
 **Tap positions** on the Case page holds the same list for every run of the
 case.
+
+#### [Setting loads and infeeds on the diagram](@id webui_line_diagram_units)
+
+On the diagram of a finished power flow run the box of a load or an infeed
+has a field for every value the run takes as given: P and Q of a load, P of a
+generator and either its Q or, where it holds the voltage, its voltage
+setpoint in pu. At the slack only the voltage can be set, because its power is
+a result of the run. A value set there joins the list of changes, and
+**Recompute** runs with it (`model.unit_setpoints`,
+[Loads and infeeds](@ref unit_setpoints)). A value the run was started with
+has **Back to the case** beside it. The case file is not changed. The field
+**Loads and infeeds** on the Case page holds the list for every run of the
+case (`36.p=9.5; 41.vm=1.015`, for CGMES with the mRID).
 
 The Web UI keeps the case computed last in memory, if it has a line diagram:
 the documents it read and the solved AC islands. A switching action then

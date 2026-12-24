@@ -443,10 +443,11 @@ function _scf_read_layout(block::AbstractDict, maps)::Union{Nothing,NetLayout}
         push!(legs, b)
       end
       length(legs) == length(_scf_get(it, "legs", Any[])) || continue
-      # a branch or switch keeps its id of the file: the name under which
-      # model.switch_positions and model.tap_positions address it; a
+      # a branch, switch or unit keeps its id of the file: the name under
+      # which model.switch_positions, model.tap_positions and
+      # model.unit_setpoints address it; a
       # three-winding transformer keeps the ids of its legs
-      src = idx == 0 ? "" : kind in ("branch", "switch") ? string(id) : kind == "transformer3w" ? join(_scf_get(it, "legs", Any[]), ",") : ""
+      src = idx == 0 ? "" : kind in ("branch", "switch", "unit") ? string(id) : kind == "transformer3w" ? join(_scf_get(it, "legs", Any[]), ",") : ""
       push!(items, LayoutItem(Symbol(kind), idx, legs, pts, rot, src, false))
     end
     push!(diagrams, NetDiagram(String(_scf_get(d, "name", "")), items))
@@ -508,7 +509,7 @@ end
 
 # f_nom_default: the nominal frequency of a file that does not state f_nom
 # (model.nominal_frequency_hz of the configuration the caller builds with)
-function _scf_net_from_case(case::SCFCase; f_nom_default::Float64 = model_config().nominal_frequency_hz, tap_positions::Vector{String} = String[])::Net
+function _scf_net_from_case(case::SCFCase; f_nom_default::Float64 = model_config().nominal_frequency_hz, tap_positions::Vector{String} = String[], unit_setpoints::Vector{String} = String[])::Net
   ids = _scf_case_id_kinds(case)
   data = case.data
   spar = case.sparlectra === nothing ? SCFSparlectra() : case.sparlectra
@@ -1468,6 +1469,7 @@ function _scf_net_from_case(case::SCFCase; f_nom_default::Float64 = model_config
   end
 
   _apply_tap_positions!(net, tap_positions, id -> get(branch_index_by_id, something(tryparse(Int, id), 0), 0))
+  _apply_unit_setpoints!(net, unit_setpoints, id -> get(prosumer_index_by_id, something(tryparse(Int, id), 0), 0))
 
   # --- stage 3: the model plausibility the solver already owns ------------
   ok, msg = validate!(net = net)
@@ -1854,11 +1856,13 @@ with one warning that names both values.
 
 `model.switch_positions` of `config` opens or closes bus links and branch
 ends for this network, as if the file stated those statuses;
-`model.tap_positions` holds tap changers at a step. `case` is not changed.
+`model.tap_positions` holds tap changers at a step and
+`model.unit_setpoints` sets powers and voltage setpoints. `case` is not
+changed.
 """
 function build_net(case::SCFCase; config::SparlectraConfig = active_sparlectra_config())::Net
   case = _scf_with_switch_positions(case, config.model.switch_positions)
-  net = _scf_net_from_case(case; f_nom_default = config.model.nominal_frequency_hz, tap_positions = config.model.tap_positions)
+  net = _scf_net_from_case(case; f_nom_default = config.model.nominal_frequency_hz, tap_positions = config.model.tap_positions, unit_setpoints = config.model.unit_setpoints)
   key_f = config.model.nominal_frequency_hz
   if net._frequency_from_case && "model.nominal_frequency_hz" in config.user_set_keys && net.nominal_frequency_hz != key_f
     @warn "SCF: the case states meta.f_nom = $(net.nominal_frequency_hz) Hz, the configuration sets model.nominal_frequency_hz = $(key_f) Hz; the case value applies."

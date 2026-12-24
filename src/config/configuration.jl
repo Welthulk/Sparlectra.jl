@@ -1232,6 +1232,7 @@ Base.@kwdef struct ModelConfig
   nominal_frequency_hz::Float64 = 50.0
   switch_positions::Vector{String} = String[]
   tap_positions::Vector{String} = String[]
+  unit_setpoints::Vector{String} = String[]
 end
 
 
@@ -2884,6 +2885,7 @@ function ModelConfig(raw::AbstractDict)
     nominal_frequency_hz = _validate_positive("model.nominal_frequency_hz", _as_float_cfg(_raw_get(merged, "nominal_frequency_hz", 50.0))),
     switch_positions = _validate_switch_positions(_config_id_list(_raw_get(merged, "switch_positions", nothing)), "model.switch_positions"),
     tap_positions = _validate_tap_positions(_config_id_list(_raw_get(merged, "tap_positions", nothing)), "model.tap_positions"),
+    unit_setpoints = _validate_unit_setpoints(_config_id_list(_raw_get(merged, "unit_setpoints", nothing)), "model.unit_setpoints"),
   )
 end
 
