@@ -196,8 +196,16 @@ function main(args::Vector{String})
     if firstRegistration
       entry = ChangelogEntry(projectVersion, string(Dates.today()), "First registered version of $(package): $(project["description"]).")
     else
-      isnothing(idx) && error("docs/src/changelog.md has no entry for $(package) $(projectVersion).")
-      entry = entries[idx]
+      # a package with a version count of its own (SparlectraBatch 0.1.1) has
+      # no entry under its version: it takes the notes of the newest release,
+      # the one it comes with
+      if isnothing(idx)
+        isempty(entries) && error("docs/src/changelog.md has no entry to take the notes of $(package) $(projectVersion) from.")
+        release = first(entries)
+        entry = ChangelogEntry(projectVersion, release.date, "Released with Sparlectra $(release.version).\n\n" * release.body)
+      else
+        entry = entries[idx]
+      end
     end
   end
   isnothing(previous) && !firstRegistration && (previous = highestTaggedVersion(tags, prefix))
