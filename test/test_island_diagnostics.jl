@@ -188,4 +188,96 @@ function run_island_diagnostics_tests()
     @test occursin("load disconnected", something(load_out.error, "")) && load_out.shed_load_mw > 0.0
   end)() end
 
+  @testset "the run's wrong-branch verdict is the worst island's" begin (function ()
+    # Island 1: B1 (machine 6 MW) -- B2 (load 5 MW), angles below 1 degree.
+    # Island 2: A1 (reference) -- A2 -- A3, 120 MW on each load bus through
+    # 0.1 pu lines, angles well above 3 degrees. With a bus angle bound of 3
+    # degrees only island 2 warns; the run took the fields of an arbitrary
+    # island and read ok (case_SyntheticUSA: ok at run level, warn on its
+    # 70000-bus island).
+    net = Net(name = "wrong_branch_two_islands", baseMVA = 100.0)
+    for b in ("B1", "B2", "A1", "A2", "A3")
+      addBus!(net = net, busName = b, vn_kV = 110.0)
+    end
+    addPIModelACLine!(net = net, fromBus = "B1", toBus = "B2", r_pu = 0.01, x_pu = 0.05, b_pu = 0.0, status = 1)
+    addPIModelACLine!(net = net, fromBus = "A1", toBus = "A2", r_pu = 0.01, x_pu = 0.1, b_pu = 0.0, status = 1)
+    addPIModelACLine!(net = net, fromBus = "A2", toBus = "A3", r_pu = 0.01, x_pu = 0.1, b_pu = 0.0, status = 1)
+    addProsumer!(net = net, busName = "B1", type = "SYNCHRONOUSMACHINE", p = 6.0, vm_pu = 1.0, va_deg = 0.0)
+    addProsumer!(net = net, busName = "B2", type = "ENERGYCONSUMER", p = 5.0, q = 1.0)
+    addProsumer!(net = net, busName = "A1", type = "EXTERNALNETWORKINJECTION", vm_pu = 1.05, va_deg = 0.0, referencePri = "A1")
+    addProsumer!(net = net, busName = "A2", type = "ENERGYCONSUMER", p = 120.0, q = 20.0)
+    addProsumer!(net = net, busName = "A3", type = "ENERGYCONSUMER", p = 120.0, q = 20.0)
+    prof = Dict{Symbol,Any}()
+    _, erg = redirect_stdout(devnull) do
+      runpf!(net, 30, 1e-8, 0; islands_enabled = true, wrong_branch_detection = :warn, wrong_branch_max_bus_angle_deg = 3.0, performance_profile = prof)
+    end
+    @test erg == 0
+    per_island = Dict(Int(id) => st.wrong_branch_status for (id, st) in prof[:ac_island_solver_statuses])
+    @test sort(collect(values(per_island))) == [:ok, :warn]
+    # the warning island is the one with the A buses (three buses)
+    st = Sparlectra.rectangular_pf_status(net)
+    @test st.wrong_branch_status === :warn
+    @test st.wrong_branch_reason === :bus_angle_exceeded
+    @test st.wrong_branch_max_bus_angle_deg > 3.0
+  end)() end
+
+  @testset "an island cut from the base equals the cut from the net, a net copy owns its identifier map" begin (function ()
+    # Two islands by hand: A1 (reference) -- A2 (load 50 MW), and
+    # B1 (regulating machine 20 MW at 1.03 pu) -- B2 (load 20 MW, shunt).
+    net = Net(name = "two_islands_by_hand", baseMVA = 100.0)
+    for b in ("A1", "A2", "B1", "B2")
+      addBus!(net = net, busName = b, vn_kV = 110.0)
+    end
+    addPIModelACLine!(net = net, fromBus = "A1", toBus = "A2", r_pu = 0.01, x_pu = 0.08, b_pu = 0.02, status = 1)
+    addPIModelACLine!(net = net, fromBus = "B1", toBus = "B2", r_pu = 0.02, x_pu = 0.10, b_pu = 0.0, status = 1)
+    addProsumer!(net = net, busName = "A1", type = "EXTERNALNETWORKINJECTION", vm_pu = 1.02, va_deg = 0.0, referencePri = "A1")
+    addProsumer!(net = net, busName = "A2", type = "ENERGYCONSUMER", p = 50.0, q = 10.0)
+    addProsumer!(net = net, busName = "B1", type = "SYNCHRONOUSMACHINE", p = 20.0, vm_pu = 1.03, va_deg = 0.0)
+    addProsumer!(net = net, busName = "B2", type = "ENERGYCONSUMER", p = 20.0, q = 5.0)
+    addShunt!(net = net, busName = "B2", pShunt = 0.0, qShunt = 2.0)
+    ok, msg = validate!(net = net)
+    @test ok
+    net.cgmes_ids["TN|A1"] = "_a1"
+    net.cgmes_ids["TN|B2"] = "_b2"
+    a1, a2, b1, b2 = (net.busDict[k] for k in ("A1", "A2", "B1", "B2"))
+
+    # the copy has the pairs of the original in a Dict of its own
+    twin = deepcopy(net)
+    @test twin.cgmes_ids == Dict("TN|A1" => "_a1", "TN|B2" => "_b2")
+    @test twin.cgmes_ids !== net.cgmes_ids
+    twin.cgmes_ids["TN|A2"] = "_a2"
+    @test !haskey(net.cgmes_ids, "TN|A2")
+    # two references to one map stay one map in a copy
+    both = deepcopy((net, net.cgmes_ids))
+    @test both[1].cgmes_ids === both[2]
+
+    report = Sparlectra.detect_ac_islands(net; promote_generators = true)
+    @test [row.buses for row in report.rows] == [[a1, a2], [b1, b2]]
+    bytes(x) = (io = IOBuffer(); Sparlectra.Serialization.serialize(io, x); take!(io))
+    base = Sparlectra._island_net_base(net)
+    @test isempty(base.nodeVec) && isempty(base.branchVec) && isempty(base.prosumpsVec)
+    @test base.cgmes_ids == net.cgmes_ids
+    for (row, names) in zip(report.rows, (["A1", "A2"], ["B1", "B2"]))
+      full = Sparlectra._prepare_island_net(net, row)
+      cut = Sparlectra._prepare_island_net(net, row; base = base)
+      @test [Sparlectra.getCompName(n.comp) for n in cut.nodeVec] == names
+      @test length(cut.branchVec) == 1 && length(cut.prosumpsVec) == 2
+      @test cut.cgmes_ids == net.cgmes_ids
+      @test bytes(cut) == bytes(full)
+    end
+    @test length(Sparlectra._prepare_island_net(net, report.rows[2]; base = base).shuntVec) == 1
+
+    # the base stays valid after the results of an island went back into the
+    # net: the second island cut from the base taken before the solve is
+    # the cut from the solved net
+    solved = deepcopy(net)
+    solved_base = Sparlectra._island_net_base(solved)
+    it, st = redirect_stdout(() -> runpf!(solved, 30, 1e-10, 0; method = :rectangular, islands_enabled = true), devnull)
+    @test st == 0
+    @test solved.nodeVec[a2]._vm_pu != net.nodeVec[a2]._vm_pu
+    row2 = Sparlectra.detect_ac_islands(deepcopy(solved); promote_generators = true).rows[2]
+    @test row2.buses == [b1, b2]
+    @test bytes(Sparlectra._prepare_island_net(solved, row2; base = solved_base).nodeVec) == bytes(Sparlectra._prepare_island_net(solved, row2).nodeVec)
+  end)() end
+
 end

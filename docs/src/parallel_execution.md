@@ -113,13 +113,20 @@ workers load it too, so power mode factorizes with the same solver there.
 
 ## [GC pause](@id parallel_execution_gc_pause)
 
-The garbage collector is off while a power flow runs (`runpf!`, and every
-solve of a batch) and on again when the last run of the process has ended,
-also after an error. Runs that overlap (threads, Web UI jobs) count
-against one process-wide counter. A run allocates several times the size of
-its network without collecting; the memory guard checks the resident size
-and the uncollected heap once per Newton iteration and per batch item and
-collects once when the larger of both passes
+The garbage collector is off while a run runs and on again when the last
+run of the process has ended, also after an error. A run is a power flow
+(`runpf!`, and every solve of a batch), `run_sparlectra` from the import to
+the result, a state estimation (`runse!`), and every run of the
+SparlectraApp service (`run_sparlectra_api`, the Web UI jobs: power flow,
+state estimation, N-1, QSTS) from the import to the written result. Runs
+that overlap (nested calls, threads, Web UI jobs) count against one
+process-wide counter. On a CGMES model of 22000 buses the warm service run
+took 7.9 to 8.2 s instead of 10.5 to 11.3 s, with 0.3 s of collection
+instead of 2.9 to 3.6 s, and the process grew to 8.9 GB instead of 3.4 GB. A run
+allocates several times the size of its network without collecting; the
+memory guard checks the resident size and the uncollected heap once per
+Newton iteration, per state estimation iteration, per CGMES document read
+and per batch item and collects once when the larger of both passes
 `runtime.gc_pause.max_resident_gb` (`auto`: the process size plus half of
 the memory that is free when the run starts, at most half of the physical
 memory; every worker process of the pool gets its share). The heap counts

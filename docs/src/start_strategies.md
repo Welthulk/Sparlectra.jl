@@ -2,10 +2,10 @@
 
 Symbols and units follow the [Notation](notation.md) page.
 
-A flat start sets every angle to the slack angle, PV and slack buses to
-their setpoint magnitudes and PQ buses to the mean setpoint of the slack and
-PV buses of their AC island (1 pu in an island without one,
-[Start magnitude of PQ buses](@ref pf_pq_start_magnitude)). The file's VM
+A flat start sets every angle to the slack angle, the slack to its
+setpoint magnitude and PV and PQ buses to the mean setpoint of the slack
+and PV buses of their AC island (1 pu in an island without one,
+[Start magnitude of PQ and PV buses](@ref pf_pq_start_magnitude)). The file's VM
 and VA columns are what the case
 author stored: a solved state on some files, a rough profile on others.
 Whether plain Newton converges from a flat start depends on the distance
@@ -53,8 +53,8 @@ machines on top and are reported as such.
 
 Only the auxiliary buses (the star points of three-winding transformers)
 leave the flat profile: they start at the current-free value of their
-lowest-impedance winding, while PQ buses keep the mean setpoint of their
-island, PV and slack buses their setpoints, and every angle at the slack
+lowest-impedance winding, while PQ and PV buses keep the mean setpoint of
+their island, the slack its setpoint, and every angle at the slack
 angle. A stiff winding off nominal otherwise
 dominates the start: on the CGMES MiniGrid (base power 100 MVA) the two
 star points of the three-winding transformers T3 and T4 start at 1 pu,

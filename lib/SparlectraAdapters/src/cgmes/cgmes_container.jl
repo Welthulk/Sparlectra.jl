@@ -93,6 +93,8 @@ collectCGMESFiles(paths::AbstractVector)::Vector{CGMESFile} = reduce(vcat, (coll
 # Bytes read from the start of each XML file to find its model header. The
 # md:FullModel block is the first element of a CGMES file and a few KB long;
 # 256 KiB leaves room for long profile lists and comments in front of it.
+# A Jena export writes the header among the objects, often last; a file
+# with no header in its first bytes is therefore read whole.
 const _CGMES_HEAD_BYTES = 262_144
 
 """
@@ -119,9 +121,10 @@ function _cgmes_head_model(bytes::AbstractVector{UInt8})
   stop = findlast(==(UInt8('>')), bytes)
   stop === nothing && return nothing
   head = String(bytes[1:stop])
-  m = match(r"<(?:[\w\-]+:)?(FullModel|Dataset)\b[^>]*?\brdf:about\s*=\s*\"([^\"]+)\"", head)
+  # the prefix may contain dots (`j.2:` of a Jena export)
+  m = match(r"<(?:[\w.\-]+:)?(FullModel|Dataset)\b[^>]*?\brdf:about\s*=\s*\"([^\"]+)\"", head)
   m === nothing && return nothing
-  close_tag = findnext(Regex("</(?:[\\w\\-]+:)?" * m.captures[1] * "\\s*>"), head, m.offset)
+  close_tag = findnext(Regex("</(?:[\\w.\\-]+:)?" * m.captures[1] * "\\s*>"), head, m.offset)
   block = close_tag === nothing ? head[m.offset:end] : head[m.offset:last(close_tag)]
   profiles = Set{Symbol}(profileTagFromURI(u.captures[1]) for u in eachmatch(r"Model\.profile\s*>\s*([^<]*?)\s*<", block))
   for k in eachmatch(r"keyword\s*>\s*([^<]*?)\s*<", block)
@@ -131,6 +134,14 @@ function _cgmes_head_model(bytes::AbstractVector{UInt8})
   return (id = String(m.captures[2]), profiles = profiles)
 end
 
+# the same from the head of a file, else from the whole file: `read_all`
+# gives the content when the head ends at the byte limit without a header
+function _cgmes_head_model(head::AbstractVector{UInt8}, read_all::Function)
+  h = _cgmes_head_model(head)
+  (h === nothing && length(head) >= _CGMES_HEAD_BYTES) || return h
+  return _cgmes_head_model(read_all())
+end
+
 function _cgmes_head_models_zip!(out::Vector, bytes::Vector{UInt8}, source::String, depth::Int)
   depth > _MAX_ZIP_NESTING && error("CGMES container: ZIP nesting deeper than $(_MAX_ZIP_NESTING) in $(source)")
   reader = ZipArchives.ZipReader(bytes)
@@ -138,7 +149,7 @@ function _cgmes_head_models_zip!(out::Vector, bytes::Vector{UInt8}, source::Stri
     lname = lowercase(entry)
     if endswith(lname, ".xml")
       head = ZipArchives.zip_openentry(io -> read(io, _CGMES_HEAD_BYTES), reader, entry)
-      h = _cgmes_head_model(head)
+      h = _cgmes_head_model(head, () -> ZipArchives.zip_readentry(reader, entry))
       h === nothing || push!(out, h)
     elseif endswith(lname, ".zip")
       _cgmes_head_models_zip!(out, ZipArchives.zip_readentry(reader, entry), source * "!" * entry, depth + 1)
@@ -155,7 +166,8 @@ nested ZIPs, or one XML file): the `rdf:about` of each md:FullModel (or
 dcat:Dataset) header that declares the equipment profile, in the form of
 [`cgmesModelKey`](@ref), sorted and unique. Boundary EQ files do not count.
 Only the first bytes of each file are read and no object is parsed, so the
-call is cheap enough for a page that lists measurement tables per case.
+call is cheap enough for a page that lists measurement tables per case. A
+file without a header in its first bytes (Jena export) is read whole.
 
 Empty when no file declares the EQ profile. A missing path or an unsupported
 file type raises the same error as [`collectCGMESFiles`](@ref); a damaged ZIP
@@ -169,7 +181,7 @@ function cgmesEquipmentModelIds(path::AbstractString)::Vector{String}
         p = joinpath(root, f)
         lf = lowercase(f)
         if endswith(lf, ".xml")
-          h = _cgmes_head_model(open(io -> read(io, _CGMES_HEAD_BYTES), p))
+          h = _cgmes_head_model(open(io -> read(io, _CGMES_HEAD_BYTES), p), () -> read(p))
           h === nothing || push!(heads, h)
         elseif endswith(lf, ".zip")
           _cgmes_head_models_zip!(heads, read(p), p, 1)
@@ -181,7 +193,7 @@ function cgmesEquipmentModelIds(path::AbstractString)::Vector{String}
     if endswith(lf, ".zip")
       _cgmes_head_models_zip!(heads, read(path), String(path), 1)
     elseif endswith(lf, ".xml")
-      h = _cgmes_head_model(open(io -> read(io, _CGMES_HEAD_BYTES), path))
+      h = _cgmes_head_model(open(io -> read(io, _CGMES_HEAD_BYTES), path), () -> read(path))
       h === nothing || push!(heads, h)
     else
       error("CGMES container: unsupported file type: $path (expected folder, .zip or .xml)")

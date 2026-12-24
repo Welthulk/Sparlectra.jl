@@ -22,9 +22,11 @@
 Run the configuration-driven Sparlectra framework workflow. Pass exactly one of
 `net` or `casefile`. File-based runs import a MATPOWER case using
 `config.matpower`; in-memory runs solve the supplied network directly. Solver,
-control-loop, and output behavior are taken from one `SparlectraConfig`.
+control-loop, and output behavior are taken from one `SparlectraConfig`. The
+garbage collector is off from the start of the run to its end, also after an
+error (`runtime.gc_pause`, see [`with_gc_paused`](@ref)).
 """
-function run_sparlectra(; net::Union{Nothing,Net} = nothing, casefile::Union{Nothing,String} = nothing, path::Union{Nothing,String} = nothing, config::Union{Nothing,SparlectraConfig} = nothing, performance_profile = nothing)::SparlectraRunResult
+@_gc_paused_run function run_sparlectra(; net::Union{Nothing,Net} = nothing, casefile::Union{Nothing,String} = nothing, path::Union{Nothing,String} = nothing, config::Union{Nothing,SparlectraConfig} = nothing, performance_profile = nothing)::SparlectraRunResult
   return _run_sparlectra(; net = net, casefile = casefile, path = path, config = config, performance_profile = performance_profile)
 end
 

@@ -61,6 +61,25 @@ function run_demo_case_tests()
       end)() end
     end
 
+    # every shipped sp_ case has a line diagram that can be switched: each bus
+    # and branch drawn, a switch at both ends of every branch, none on another
+    # switch or under the symbol of a unit or shunt
+    @testset "line diagrams of the shipped cases" begin (function ()
+      dist(a, b) = hypot(a[1] - b[1], a[2] - b[2])
+      for file in filter(f -> startswith(f, "sp_") && endswith(f, ".scf.json"), readdir(_DEMO_CASE_DIR))
+        net = Sparlectra.importSCF(joinpath(_DEMO_CASE_DIR, file))
+        L = Sparlectra.layout_with_branch_switches(net)
+        items = L === nothing ? Sparlectra.LayoutItem[] : only(L.diagrams).items
+        drawn(kind) = length(unique(i.index for i in items if i.kind === kind && i.index != 0))
+        @test (file, drawn(:node), drawn(:branch)) == (file, length(net.nodeVec), length(net.branchVec))
+        ends = [i.points[1] for i in items if i.kind === :switch && i.index == 0]
+        @test (file, length(ends)) == (file, 2 * length(net.branchVec))
+        symbols = [i.points[1] for i in items if i.kind in (:unit, :shunt)]
+        covered = count(k -> any(q -> dist(ends[k], q) < 11.0, symbols) || any(j -> dist(ends[k], ends[j]) < 8.0, (k+1):length(ends)), eachindex(ends))
+        @test (file, covered) == (file, 0)
+      end
+    end)() end
+
     # the format fixture sp_casePST: its busbar coupler joins Bus_9_230 to
     # the rest, the same regular Jacobian as above
     @testset "sp_casePST power flow without linear-solver fallback" begin (function ()

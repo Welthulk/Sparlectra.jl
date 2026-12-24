@@ -17,6 +17,8 @@
 const _SLD_LABEL_ZOOM = 3.0
 # largest zoom factor
 const _SLD_MAX_ZOOM = 80.0
+# smallest zoom factor: a tenth of the width drawn at first
+const _SLD_MIN_ZOOM = 0.1
 
 # The style sheet of the map zoom. --sld-s is 1/zoom, set by the zoom script
 # on the svg element; without the script (an SVG file in an image viewer) it
@@ -64,9 +66,12 @@ const _SLD_ZOOM_SCRIPT = """
   function apply() {
     svg.setAttribute('viewBox', vb.x + ' ' + vb.y + ' ' + vb.w + ' ' + vb.h);
     // symbols, widths and texts scale by 1/zoom (_SLD_MAP_STYLE); set only
-    // on a change of the zoom, it restyles every element, a pan does not
-    if (vb.w / W !== scale) {
-      scale = vb.w / W;
+    // on a change of the zoom, it restyles every element, a pan does not.
+    // Below the first size they shrink with the drawing, or they would
+    // cover each other
+    var s = Math.min(1, vb.w / W);
+    if (s !== scale) {
+      scale = s;
       svg.style.setProperty('--sld-s', String(scale));
     }
     if (hud) { hud.setAttribute('transform', 'translate(' + vb.x + ',' + vb.y + ') scale(' + vb.w / W + ')'); }
@@ -83,29 +88,48 @@ const _SLD_ZOOM_SCRIPT = """
     if (!window.requestAnimationFrame) { apply(); return; }
     frame = window.requestAnimationFrame(function () { frame = 0; apply(); });
   }
+  // enlarged, the view stays inside the drawing; made smaller, the drawing
+  // stays inside the view
   function clamp() {
-    vb.x = Math.min(Math.max(vb.x, 0), W - vb.w);
-    vb.y = Math.min(Math.max(vb.y, 0), H - vb.h);
+    vb.x = Math.min(Math.max(vb.x, Math.min(0, W - vb.w)), Math.max(0, W - vb.w));
+    vb.y = Math.min(Math.max(vb.y, Math.min(0, H - vb.h)), Math.max(0, H - vb.h));
   }
-  function at(ev) {
+  // the part of the svg that the window shows, as fractions of its box
+  function visible() {
     var r = svg.getBoundingClientRect();
-    return {x: vb.x + (ev.clientX - r.left) / r.width * vb.w, y: vb.y + (ev.clientY - r.top) / r.height * vb.h};
+    function part(a, len, size) {
+      var lo = Math.min(1, Math.max(0, -a / len)), hi = Math.min(1, Math.max(0, (size - a) / len));
+      return hi > lo ? {mid: (lo + hi) / 2, len: hi - lo} : {mid: 0.5, len: 1};
+    }
+    return {x: part(r.left, r.width || 1, window.innerWidth), y: part(r.top, r.height || 1, window.innerHeight)};
   }
-  function zoom(f, p) {
-    var nw = Math.min(W, Math.max(W / $(_SLD_MAX_ZOOM), vb.w / f));
-    var k = nw / vb.w;
-    if (!p) { p = {x: vb.x + vb.w / 2, y: vb.y + vb.h / 2}; }
-    vb.x = p.x - (p.x - vb.x) * k;
-    vb.y = p.y - (p.y - vb.y) * k;
+  // zoom around the middle of the window; a drawing that fits into the
+  // window stands in its middle
+  function zoom(f) {
+    var nw = Math.min(W / $(_SLD_MIN_ZOOM), Math.max(W / $(_SLD_MAX_ZOOM), vb.w / f));
+    var v = visible(), px = vb.x + v.x.mid * vb.w, py = vb.y + v.y.mid * vb.h;
     vb.w = nw;
     vb.h = nw * H / W;
+    if (W <= vb.w * v.x.len) { px = W / 2; }
+    if (H <= vb.h * v.y.len) { py = H / 2; }
+    vb.x = px - v.x.mid * vb.w;
+    vb.y = py - v.y.mid * vb.h;
     clamp();
     later();
   }
-  function reset() { vb = {x: 0, y: 0, w: W, h: H}; apply(); }
+  // the whole diagram in the visible part of the window: made smaller when
+  // the picture is higher than the window
+  function reset() {
+    var r = svg.getBoundingClientRect(), z = 1;
+    var free = window.innerHeight - Math.max(0, r.top + window.pageYOffset);
+    if (r.height > 0 && free > 0) { z = Math.max($(_SLD_MIN_ZOOM), Math.min(1, free / r.height)); }
+    window.scrollTo(0, 0);
+    vb = {x: (W - W / z) / 2, y: 0, w: W / z, h: H / z};
+    apply();
+  }
   // zoom factor z with the point p of the svg in the middle
   function center(z, p) {
-    vb.w = Math.min(W, Math.max(W / $(_SLD_MAX_ZOOM), W / z));
+    vb.w = Math.min(W / $(_SLD_MIN_ZOOM), Math.max(W / $(_SLD_MAX_ZOOM), W / z));
     vb.h = vb.w * H / W;
     vb.x = p.x - vb.w / 2;
     vb.y = p.y - vb.h / 2;
@@ -114,7 +138,7 @@ const _SLD_ZOOM_SCRIPT = """
   }
   svg.addEventListener('wheel', function (ev) {
     ev.preventDefault();
-    zoom(ev.deltaY < 0 ? 1.25 : 0.8, at(ev));
+    zoom(ev.deltaY < 0 ? 1.25 : 0.8);
   }, {passive: false});
   var drag = null, moved = false;
   svg.addEventListener('mousedown', function (ev) {

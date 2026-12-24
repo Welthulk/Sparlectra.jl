@@ -164,14 +164,14 @@ function run_solver_interface_tests()
 
       Vflat, slack_idx = Sparlectra.initialVrect(net; flatstart = true)
       @test slack_idx == 3
-      # every non-slack bus starts at the slack angle (2 degrees); the PQ bus
-      # at the mean of the setpoints the solver holds the regulated buses at
-      # (STATION1 1.027273, VERBUND 1.018182), not at the node voltages
-      # written above
+      # every non-slack bus starts at the slack angle (2 degrees); the PQ and
+      # the PV bus at the mean of the setpoints the solver holds the regulated
+      # buses at (STATION1 1.027273, VERBUND 1.018182), not at the node
+      # voltages written above; the slack keeps its own
       pq_start = (1.027273 + 1.018182) / 2
       @test isapprox(abs(Vflat[1]), pq_start; atol = 1e-12)
       @test isapprox(angle(Vflat[1]), deg2rad(2.0); atol = 1e-12)
-      @test abs(Vflat[2]) == 1.04
+      @test isapprox(abs(Vflat[2]), pq_start; atol = 1e-12)
       @test isapprox(angle(Vflat[2]), deg2rad(2.0); atol = 1e-12)
       @test abs(Vflat[3]) == 1.06
       @test isapprox(rad2deg(angle(Vflat[3])), 2.0; atol = 1e-12)
@@ -180,7 +180,7 @@ function run_solver_interface_tests()
       @test model.busIdx_net == [1, 2, 3]
       @test isapprox(abs(model.V0[1]), pq_start; atol = 1e-12)
       @test angle(model.V0[1]) == 0.0
-      @test abs(model.V0[2]) == 1.04
+      @test isapprox(abs(model.V0[2]), pq_start; atol = 1e-12)
       @test angle(model.V0[2]) == 0.0
       @test abs(model.V0[3]) == 1.06
       @test isapprox(rad2deg(angle(model.V0[3])), 2.0; atol = 1e-12)
@@ -211,8 +211,9 @@ function run_solver_interface_tests()
       @test iso_net.isoNodes == [2]
       @test iso_model.busIdx_net == [1, 3, 4]
       @test iso_model.busType == [:PQ, :PV, :Slack]
-      # the PQ bus B1 at the mean setpoint (1.06 + 1.04) / 2 of its island
-      @test isapprox(abs.(iso_model.V0), [1.05, 1.04, 1.06]; atol = 1e-12)
+      # the PQ bus B1 and the PV bus B3 at the mean setpoint
+      # (1.06 + 1.04) / 2 of their island, the solve holds B3 at 1.04 (Vset)
+      @test isapprox(abs.(iso_model.V0), [1.05, 1.05, 1.06]; atol = 1e-12)
       @test all(isapprox.(rad2deg.(angle.(iso_model.V0)), [0.0, 0.0, 5.0]; atol = 1e-12))
       @test iso_model.Vset == [1.0, 1.04, 1.06]
     end)() end

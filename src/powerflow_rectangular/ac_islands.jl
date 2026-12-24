@@ -184,7 +184,7 @@ end
 # importer (island slacks, machine controls, the EnergySource notice), the
 # SV comparison and QSTS (frozen buses, start values, angle alignment).
 function _power_flow_islands(net::Net)
-  wnet, reps, merged = _merged_pf_net(net)
+  wnet, reps, merged = _merged_pf_net(net; readonly = true)
   # without a closed link wnet is the net itself: its types are those of
   # the caller, and the call must not alter them
   merged && refreshBusTypesFromProsumers!(wnet)

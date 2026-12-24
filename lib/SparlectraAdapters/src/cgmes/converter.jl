@@ -57,6 +57,8 @@ Base.@kwdef struct CGMESAdapterOptions
   area_source::Symbol = :model_authority
   # XML reader of the store (cgmes_import.reader)
   reader::Symbol = :default
+  # switches kept as links with a set position (cgmes_import.switch_positions)
+  switch_positions::Vector{String} = String[]
   run_kind::Symbol = :powerflow
   name::String = ""
   f_nom::Float64 = model_config().nominal_frequency_hz
@@ -82,7 +84,9 @@ layer (_import_cgmes carries the seventeen cgmes_import values), which
 stays the path the services use.
 """
 function import_net(::CGMESAdapter, path::AbstractString, opts::CGMESAdapterOptions; config::SparlectraConfig = active_sparlectra_config())::Net
-  net = createNetFromCGMES(path = String(path), require_boundary = opts.require_boundary, infer_base_voltages = opts.infer_base_voltages, hvdc_mode = opts.hvdc_mode, map_energy_source = opts.map_energy_source, map_power_electronics = opts.map_power_electronics, shunt_control = opts.shunt_control, read_dynamics = opts.read_dynamics, equivalent_injection_as_source = opts.equivalent_injection_as_source, area_source = opts.area_source, reader = opts.reader, bus_shunt_model = config.model.bus_shunt_model, name = isempty(opts.name) ? basename(String(path)) : opts.name)
+  result = importCGMES(path = String(path), require_boundary = opts.require_boundary, infer_base_voltages = opts.infer_base_voltages, hvdc_mode = opts.hvdc_mode, map_energy_source = opts.map_energy_source, map_power_electronics = opts.map_power_electronics, shunt_control = opts.shunt_control, read_dynamics = opts.read_dynamics, equivalent_injection_as_source = opts.equivalent_injection_as_source, area_source = opts.area_source, reader = opts.reader, retain_switches = String[first(_parse_switch_position(e)) for e in opts.switch_positions], bus_shunt_model = config.model.bus_shunt_model, name = isempty(opts.name) ? basename(String(path)) : opts.name)
+  net = _apply_switch_positions!(result, opts.switch_positions).net
+  _apply_cgmes_tap_positions!(result, config.model.tap_positions)
   apply_config_net_parameters!(net, config)
   return net
 end
@@ -106,6 +110,7 @@ function cgmes_adapter_options(cfg::SparlectraConfig; run_kind::Symbol = :powerf
     equivalent_injection_as_source = cg.equivalent_injection_as_source,
     area_source = cg.area_source,
     reader = cg.reader,
+    switch_positions = cg.switch_positions,
     run_kind = run_kind,
     name = String(name),
     f_nom = cfg.model.nominal_frequency_hz,

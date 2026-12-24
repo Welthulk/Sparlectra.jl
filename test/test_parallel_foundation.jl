@@ -21,6 +21,13 @@
 using Sparlectra
 using Test
 
+# an abort token that records how many runs pause the GC whenever a solver
+# loop reads it (testset "GC pause over run_sparlectra and runse!")
+struct _GcPauseProbe
+  seen::Vector{Int}
+end
+Base.getindex(p::_GcPauseProbe) = (push!(p.seen, gc_pause_status().active_runs); false)
+
 function run_parallel_foundation_tests()
   @testset "Parallel foundation (Phase 1)" begin (function ()
     @testset "performance-profile child and merge" begin (function ()
@@ -141,6 +148,52 @@ function run_parallel_foundation_tests()
       else
         println("      GC pause on several threads: SKIPPED (one Julia thread)")
       end
+    end)() end
+
+    @testset "GC pause over run_sparlectra and runse!" begin (function ()
+      # the solver loops read the armed abort token once per iteration
+      # (token[]); this token records how many runs pause the GC at that
+      # moment. runpf! alone counts 1, runpf! inside run_sparlectra 2.
+      @test Sparlectra._gc_pause_settings()[1]
+      probe = _GcPauseProbe(Int[])
+      net = createTest3BusNet()
+      local meas
+      Sparlectra.sparlectra_arm_abort_token!(probe)
+      try
+        redirect_stdout(() -> runpf!(net, 20, 1e-10, 0), devnull)
+        @test !isempty(probe.seen) && all(==(1), probe.seen)
+        empty!(probe.seen)
+        res = redirect_stdout(() -> run_sparlectra(net = createTest3BusNet()), devnull)
+        @test res.final_converged
+        @test !isempty(probe.seen) && all(==(2), probe.seen)
+        # runse! on the solved net: every iteration of the estimator runs
+        # inside the pause of runse!
+        empty!(probe.seen)
+        meas = generateMeasurementsFromPF(net)
+        se = runse!(net, meas)
+        @test se.converged
+        @test !isempty(probe.seen) && all(==(1), probe.seen)
+      finally
+        Sparlectra.sparlectra_disarm_abort_token!()
+      end
+      # on again after the runs, also after a run that failed
+      @test gc_pause_status().active_runs == 0 && !gc_pause_status().paused
+      @test_throws ArgumentError run_sparlectra()
+      @test gc_pause_status().active_runs == 0 && !gc_pause_status().paused
+      n0 = Base.gc_num().pause
+      GC.gc()
+      @test Base.gc_num().pause > n0
+      # the guard of the estimator iterations: with a limit of one byte every
+      # check collects once
+      Sparlectra._GC_PAUSE_OVERRIDE[] = (true, 1)
+      try
+        before = gc_pause_status().guard_collections
+        runse!(net, meas)
+        @test gc_pause_status().guard_collections > before
+      finally
+        Sparlectra._GC_PAUSE_OVERRIDE[] = nothing
+      end
+      @test gc_pause_status().active_runs == 0 && !gc_pause_status().paused
     end)() end
 
     run_parallel_island_tests()

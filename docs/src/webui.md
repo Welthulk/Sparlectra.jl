@@ -149,6 +149,7 @@ mode, address and tunnel command.
 | MATPOWER (`.m`) | **Import case files**, or a name typed into **Case file** | Yes: a standard name such as `case14.m` is fetched once from the MATPOWER project | The first download needs an internet connection |
 | CGMES | **Import case files**: the delivery ZIP, or the profile files (EQ, SSH, TP, SV) selected together | Yes: `cgmes:<alias>` fetches the ENTSO-E test configurations once (about 22 MB); aliases under [CGMES test configurations](@ref webui_cgmes_test_configurations) | Every uploaded delivery is checked for completeness |
 | PowSyBl IIDM (`.xiidm`) | **Import case files** | No | Unpack a compressed file first; see [PowSyBl IIDM files](@ref webui_powsybl) |
+| UCTE (`.uct`) | **Import case files** | No | Power flow, Diagnose, state estimation, N-1 and the exports; see [UCTE format](ucte_format.md) |
 | Sparlectra Case Format, power-grid-model (`.json`) | **Import case files**, or **Export as SCF case file** from any selected case | No | Scenario files and the scenario editor need this format |
 | DTF (`.DAT`) | **Import case files** | No | Experimental, for diagnostics and validation |
 | Shipped demo cases | Already in the selector | Not needed | Work offline |

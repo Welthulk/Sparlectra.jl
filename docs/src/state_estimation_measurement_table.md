@@ -88,7 +88,7 @@ which kind of key depends on the case.
   mRID comes first: a name key exists only where there is no mRID, and
   it never replaces an mRID key.
 
-**Any other case** (MATPOWER, SCF, DTF, PowSyBl, a net built in code;
+**Any other case** (MATPOWER, SCF, DTF, PowSyBl, UCTE, a net built in code;
 `nameMeasurementKeys`):
 
 - `node_mrid`: the bus name.

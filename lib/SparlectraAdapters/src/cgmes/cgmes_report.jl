@@ -504,3 +504,76 @@ function Base.show(io::IO, ::MIME"text/plain", s::CGMESSummary)
   end
   println(io)
 end
+
+# A word of an importer message that names an element or carries a value:
+# no lower-case letter in it (bus, unit and switch names of a delivery are
+# written in capitals, digits and separators, also with blanks inside), or a
+# digit in it (values such as 1.0e-6). The kind of a message is its text with
+# every run of such words replaced by one placeholder, so "closed Switch A1 K
+# 2, bus link A1 = A2" and "closed Switch B4, bus link B1 = B2" are one kind.
+function _cgmesMessageWordIsName(w::AbstractString)::Bool
+  isempty(w) && return true
+  any(isdigit, w) && return true
+  return !any(islowercase, w)
+end
+
+function _cgmesMessageKind(m::AbstractString)::Tuple{String,String}
+  words = split(m, ' ')
+  first_name = ""
+  key = IOBuffer()
+  run = String[]
+  # the level prefix ("notice:", "skip:", "warning:") is part of the kind
+  flush!() = begin
+    if !isempty(run)
+      print(key, " *")
+      name = strip(join(run, ' '), [',', ';', ':', '(', ')', '"', ' '])
+      (isempty(first_name) && any(isletter, name)) && (first_name = String(name))
+      empty!(run)
+    end
+  end
+  for (i, w) in enumerate(words)
+    if i > 1 && _cgmesMessageWordIsName(w)
+      push!(run, w)
+      continue
+    end
+    flush!()
+    print(key, i > 1 ? " " : "", w)
+  end
+  flush!()
+  return String(take!(key)), first_name
+end
+
+"""
+    condenseImportMessages(messages; per_kind = 5) -> Vector{String}
+
+The importer messages of a CGMES import (`result.messages`) with one line per
+kind instead of one per element. A kind is the text of a message with the
+element names and values taken out ("closed Switch <name>, bus link <a> =
+<b>"). A kind with up to `per_kind` messages keeps them as they are; a larger
+kind keeps its first message and adds the count and the next element names,
+for example `notice: closed Switch S1, bus link B1 = B2 (and 5925 more of
+this kind: S2, S3, S4, S5, ...)`. The order is that of the first message of
+each kind. `result.messages` itself stays complete.
+"""
+function condenseImportMessages(messages::AbstractVector{<:AbstractString}; per_kind::Int = 5)::Vector{String}
+  order = String[]
+  groups = Dict{String,Vector{Tuple{String,String}}}()
+  for m in messages
+    key, name = _cgmesMessageKind(m)
+    haskey(groups, key) || push!(order, key)
+    push!(get!(Vector{Tuple{String,String}}, groups, key), (String(m), name))
+  end
+  out = String[]
+  for key in order
+    g = groups[key]
+    if length(g) <= per_kind
+      append!(out, first.(g))
+      continue
+    end
+    names = unique!([n for (_, n) in g[2:end] if !isempty(n)])
+    shown = join(first(names, per_kind), ", ")
+    more = length(names) > per_kind ? ", ..." : ""
+    push!(out, string(g[1][1], " (and ", length(g) - 1, " more of this kind", isempty(shown) ? "" : string(": ", shown, more), ")"))
+  end
+  return out
+end

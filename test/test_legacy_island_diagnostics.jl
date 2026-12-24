@@ -152,16 +152,26 @@ function run_legacy_island_diagnostics_tests()
           addPIModelACLine!(net = net, fromBus = "A1", toBus = "A2", r_pu = 0.01, x_pu = 0.08, b_pu = 0.02, status = 1)
           addProsumer!(net = net, busName = "A1", type = "EXTERNALNETWORKINJECTION", vm_pu = 1.0, va_deg = 0.0, referencePri = "A1")
           addProsumer!(net = net, busName = "A2", type = "ENERGYCONSUMER", p = 50.0, q = 10.0)
+          # a dead bus without unit and branch, an island of its own that the
+          # solver isolates (a CGMES delivery has hundreds): the combined
+          # status still belongs to the one island with a source, and the
+          # dead bus stays not attempted (RealGrid showed every row not attempted)
+          addBus!(net = net, busName = "D", vn_kV = 110.0)
           cfg = Sparlectra.PowerFlowConfig()
           profile = Dict{Symbol,Any}(:output_dir => dir)
-          combined = (status = :converged, final_converged = true, iterations = 5, final_mismatch = 1.0e-10, reason = :none, stage = :post_solve_validation)
+          combined = (status = :converged, final_converged = true, iterations = 5, final_mismatch = 1.0e-10, reason = :none, stage = :post_solve_validation, wrong_branch_status = :ok, wrong_branch_reason = :none)
           Sparlectra._write_ac_island_diagnostics!(net, cfg, profile; status = combined, iterations = 5)
           col, rows = _island_diag_read_summary(joinpath(dir, "ac_island_solver_summary.csv"))
-          @test length(rows) == 1
-          @test rows[1][col["iterations"]] == "5"
-          @test rows[1][col["final_status"]] == "converged"
-          @test rows[1][col["stage"]] == "post_solve_validation"
-          @test isfile(joinpath(dir, "ac_island_1_solver.log"))
+          @test length(rows) == 2
+          main = only(r for r in rows if r[col["n_bus"]] == "2")
+          dead = only(r for r in rows if r[col["n_bus"]] == "1")
+          @test main[col["iterations"]] == "5"
+          @test main[col["final_status"]] == "converged"
+          @test main[col["stage"]] == "post_solve_validation"
+          @test main[col["wrong_branch_status"]] == "ok"
+          @test dead[col["final_status"]] == "not_attempted"
+          @test dead[col["wrong_branch_status"]] == "not_checked"
+          @test isfile(joinpath(dir, "ac_island_$(main[col["island_id"]])_solver.log"))
         end
       end)() end
 

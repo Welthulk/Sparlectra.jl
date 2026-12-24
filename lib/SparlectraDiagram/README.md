@@ -65,7 +65,9 @@ Colours follow the nominal voltage: red from 300 kV, green from 200 kV,
 blue from 60 kV, yellow from 1 kV, grey below and without a voltage. Every
 object that refers to an element of the net carries the attributes
 `data-kind` and `data-index` (its index in the net) and its name as tooltip,
-so a page can attach values to it; terminal connections carry neither.
+so a page can attach values to it; terminal connections carry neither. A
+switch with an mRID also carries `data-mrid` and `data-open`; one the
+import did not keep as a link is drawn with `data-index="0"`.
 `ArgumentError` when the net has no layout, no diagram of that number, or
 the diagram has no points.
 
@@ -105,7 +107,7 @@ and switch state of a drawn object, and registers itself with
 calculation from the net as well: the bus voltages, the branch flows and the
 branch losses, computed with `calcNetLosses!` on a copy. Some of these are
 fields of the net, not documented functions, so the package is tied to
-Sparlectra 2.0 (`~2.0` in its compat). Sparlectra does not depend on this
+Sparlectra 2.1 (`~2.1` in its compat). Sparlectra does not depend on this
 package.
 
 ## Sponsoring

@@ -438,7 +438,7 @@ function printFinalLimitValidation(net::Net; q_headroom::Float64 = 0.20, io::IO 
 end
 
 """
-    _qv_effective_qgen(net, bus, limit_mvar = NaN) -> Float64
+    _qv_effective_qgen(net, bus, limit_mvar = NaN; prosumers_by_bus = nothing) -> Float64
 
 The reactive power a clamped machine at `bus` really injects, in MVAr. Two
 places hold it and each enforcement mode writes only one of them: the active
@@ -453,10 +453,10 @@ closer to that limit is the one the solver enforced; a re-enabled machine
 sits on neither, and stays invisible to the check as it should. A
 Q(U)-controlled machine has its own source, the characteristic.
 """
-function _qv_effective_qgen(net::Net, bus::Int, limit_mvar::Float64 = NaN)::Float64
+function _qv_effective_qgen(net::Net, bus::Int, limit_mvar::Float64 = NaN; prosumers_by_bus::Union{Nothing,Vector{Vector{Int}}} = nothing)::Float64
   node = net.nodeVec[bus]
-  controlled = any(ps -> getPosumerBusIndex(ps) == bus && has_qu_controller(ps), net.prosumpsVec)
-  _, q_spec, _, _ = _effective_bus_power_components(net, bus)
+  controlled = any(k -> has_qu_controller(net.prosumpsVec[k]), _bus_prosumer_positions(net, bus, prosumers_by_bus))
+  _, q_spec, _, _ = _effective_bus_power_components(net, bus; prosumers_by_bus = prosumers_by_bus)
   q_spec = Float64(q_spec)
   # a bus with a Q(U) unit: the node is not an independent candidate there,
   # a converged solve writes the same characteristic value to _qƩGen of an
@@ -810,7 +810,7 @@ function qlimitStabilityReport(net::Net; locked_by::AbstractDict{Int,Symbol} = D
   rows = NamedTuple[]
   buses = _qlimit_stability_buses(net)
   isempty(buses) && return rows
-  wnet, wreps, merged = _merged_pf_net(net)
+  wnet, wreps, merged = _merged_pf_net(net; readonly = true)
   # an island without a slack runs with the bus of its best unit as its
   # reference (detect_ac_islands, the choice the solver makes); that machine
   # balances the island and its Q is free like that of a slack
@@ -818,8 +818,20 @@ function qlimitStabilityReport(net::Net; locked_by::AbstractDict{Int,Symbol} = D
   if length(_active_ac_island_components(wnet)) > 1
     # detect_ac_islands refreshes the bus types from the units first, which
     # undid the clamps of the classic modes on the solved net (measured on
-    # case14_zeng), so it reads a copy; one island needs no lookup
-    island_refs = Set{Int}(row.chosen_ref_bus for row in detect_ac_islands(deepcopy(wnet); promote_generators = true).rows if row.chosen_ref_bus > 0)
+    # case14_zeng), so the bus types and the slack list (the only state it
+    # writes) are put back afterwards; a deepcopy of the whole net cost a
+    # quarter of the run time on case_SyntheticUSA; one island needs no lookup
+    saved_types = [node._nodeType for node in wnet.nodeVec]
+    saved_slacks = copy(wnet.slackVec)
+    island_rows = try
+      detect_ac_islands(wnet; promote_generators = true).rows
+    finally
+      for (node, t) in zip(wnet.nodeVec, saved_types)
+        node._nodeType = t
+      end
+      copy!(wnet.slackVec, saved_slacks)
+    end
+    island_refs = Set{Int}(row.chosen_ref_bus for row in island_rows if row.chosen_ref_bus > 0)
     filter!(b -> !(wreps[b] in island_refs), buses)
   end
   isempty(buses) && return rows

@@ -286,13 +286,41 @@ no block:
 "areas": { "1": "http://nord.example/sparlectra", "2": "http://sued.example/sparlectra" }
 ```
 
+### [Switch positions](@id scf_switch_positions)
+
+A case file states the position of its switches in the rows themselves:
+`from_status` and `to_status` of a `line` or `generic_branch` are the
+switches at its two ends, those of a `link` the coupler. To compute the
+case with other positions, without editing the file, list them in
+`model.switch_positions` (default `[]`):
+
+```yaml
+model:
+  switch_positions: ["12.from=open", "31=open"]
+```
+
+`12.from` and `12.to` name the two ends of the line or transformer with the
+id 12, `31` the bus link with the id 31. Every switch not listed keeps the
+position of the file, and the result is the one of a file that states these
+positions. An id the file does not have, or a branch without its end, stops
+the import with a message that says what was expected. An island that is
+cut off without a generating unit cannot be solved; the run then ends with a
+message that names the island.
+
+The line diagram of the Web UI writes this list when a switch is operated
+there ([Switching on the diagram](@ref webui_line_diagram_switching)).
+`layout_with_branch_switches(net)` gives the layout with a switch drawn at
+every branch end; `net.layout` itself holds only what the file carries. For
+a CGMES delivery see [Retained switches](@ref cgmes_retained_switches).
+
 ### [Diagram layout](@id scf_layout)
 
-Since revision 1.4 the block `sparlectra.layout` carries the single-line
+The block `sparlectra.layout` (revision 1.4) carries the single-line
 diagrams of the case, as a CGMES import read them from the DL profile
 ([Diagram layout](@ref cgmes_layout)). `exportSCF` writes it when the net
 has a layout (`layout = :embedded`, the default); `layout = :none` leaves
-it out. A net without a layout is written without the block. The reader
+it out. A file without the block is written as revision 1.3, which
+Sparlectra 1.4.1 and older read as well. The reader
 puts it on `net.layout`; a registered renderer draws it
 ([Drawing the layout](@ref layout_renderer)).
 
@@ -441,7 +469,7 @@ block and is always SI.
 
 | Key | Content |
 |---|---|
-| `format_version` | schema version of the block (`1.4`) |
+| `format_version` | schema version of the block (`1.4` with a `layout` block, `1.3` without) |
 | `meta` | case name, `s_base` in VA, `units` (`"si"` or `"pu"`, see [Unit system](@ref scf_units)), `f_nom` (system frequency in Hz, optional; the writer always states the frequency of the net; on read it sets the frequency of the net and wins over `model.nominal_frequency_hz`, which applies only when `f_nom` is absent, default 50 Hz; a value that is not a positive number is an `ArgumentError` naming `meta.f_nom`; see [System frequency](@ref system_frequency)), source format and reference, producer, `intended_calculations` as the file's contract, and for a CGMES delivery `cgmes_ids`, the mRID registry of the import keyed by structural identity, which the reader restores so a re-export keeps the mRIDs |
 | `roles` | what PGM cannot express: `slack.mode` (`single`, `distributed`, `source`) with its nodes or participation factors, auxiliary nodes, isolated nodes |
 | `extra` | per-component annotations keyed by id: `name` (the reference name every other section resolves against), `external_id` (CGMES mRID, MATPOWER index), bus/branch index, node type, ratings, and in a `"pu"` file the `pu` block of each branch and shunt |
@@ -728,21 +756,23 @@ block.
 
 ## Version and compatibility
 
-`sparlectra.format_version` is always written with the current revision.
+`sparlectra.format_version` is written as `1.4` when the file carries a
+`layout` block and as `1.3` when it does not.
 A reader accepts its own and the older revisions listed below. Backward
 compatibility across revisions is not promised: a breaking change is named
 in the changelog; a case file is an exchange and archive format for the
 version that wrote it.
 
-Revision 1.4 reads 1.3: a 1.3 file is read without a warning, and an export
-writes it as 1.4. Sparlectra 1.4.1 and older read up to 1.3 and refuse a
-1.4 file with "format revision 1.4 found, 1.3 expected", also one without
-the `layout` block.
+The `layout` block is the only difference between the two, so Sparlectra
+1.4.1 and older read a case without a layout. They refuse a 1.4 file with
+"format revision 1.4 found, 1.3 expected"; `exportSCF(...; layout = :none)`
+writes such a case for them. Sparlectra 2.0 wrote 1.4 also without the
+block; such a file is read and written back as 1.3.
 
 | SCF revision | Reader behaviour |
 |---|---|
-| `1.4` | the current revision: accepted, written by every export. Adds the optional block `layout` ([Diagram layout](@ref scf_layout)) |
-| `1.3` | accepted and read as written: it differs from 1.4 only by the missing `layout` block. Adds the optional block `extra.<machine>.dynamics` ([Dynamic unit data](@ref scf_dynamics)) |
+| `1.4` | the current revision: accepted, written by an export with a layout. Adds the block `layout` ([Diagram layout](@ref scf_layout)) |
+| `1.3` | accepted and read as written, written by an export without a layout: it differs from 1.4 only by the missing `layout` block. Adds the optional block `extra.<machine>.dynamics` ([Dynamic unit data](@ref scf_dynamics)) |
 | `1.2` | accepted and read as written: it differs from 1.3 only by the missing `dynamics` block. Current sensors carry A, `measurements.rows` follows the measurement table |
 | `1.0` | accepted; its `i_measured` and `i_sigma` are 1000 times too large and are divided by 1000 on reading, giving the value that was exported; its `measurements.rows` (one entry per sensor with `sparlectra_ids`, `sigmas`, `positions`) and `measurements.shunt_bay_rows` are read as before |
 | `1.1` | the pre-release name of `1.0`: read as `1.0` with an info message asking for a re-export |

@@ -92,30 +92,54 @@ function loadCGMES(path; profile_filter::Set{Symbol} = IMPORT_PROFILE_TAGS, read
   return CGMESStore(objects, byclass, infos, version, boundary, multirefs)
 end
 
-# The document up to the end of its model header (md:FullModel,
-# md:DifferenceModel, dcat:Dataset), with the root element closed, or
-# `nothing` when no closing header tag is found (headerless file,
-# self-closing header). The root start tag is kept, so the cim namespace and
-# with it the version stay the same.
-const _CGMES_HEADER_END = r"</(?:[A-Za-z_][\w.-]*:)?(?:FullModel|DifferenceModel|Dataset)\s*>"
+# The model header (md:FullModel, md:DifferenceModel, dcat:Dataset) as a
+# document of its own: the prolog with the root start tag, the header block,
+# the root element closed; `nothing` when no closed header is found
+# (headerless file, self-closing header). The root start tag is kept, so the
+# cim namespace and with it the version stay the same. The header is looked
+# for in the first bytes (CGMES writes it first), then in the last bytes (a
+# Jena export writes it after the objects), then in the whole text; only the
+# header is parsed, never the objects in front of it. In a file with several
+# headers this is the first one found that way.
+const _CGMES_HEADER_START = r"<(?:[A-Za-z_][\w.-]*:)?(FullModel|DifferenceModel|Dataset)(?=[\s/>])"
 const _CGMES_ROOT_START = r"<(?![?!])([A-Za-z_][\w.:-]*)"
+const _CGMES_HEADER_WINDOW = 262_144
+
+# the header block found in text[from:to] (byte offsets), or nothing
+function _cgmesHeaderBlock(text::String, from::Int, to::Int)::Union{Nothing,UnitRange{Int}}
+  from = thisind(text, from)
+  window = SubString(text, from, thisind(text, to))
+  m = match(_CGMES_HEADER_START, window)
+  m === nothing && return nothing
+  start = from + m.offset - 1
+  close = findnext(Regex("</(?:[A-Za-z_][\\w.-]*:)?" * m.captures[1] * "\\s*>"), text, start)
+  close === nothing && return nothing
+  return start:last(close)
+end
 
 function _cgmesHeadDocument(text::String)::Union{Nothing,String}
   root = match(_CGMES_ROOT_START, text)
   root === nothing && return nothing
-  h = findnext(_CGMES_HEADER_END, text, root.offset)
-  h === nothing && return nothing
-  return string(SubString(text, 1, last(h)), "</", root.captures[1], ">")
+  root_end = findnext('>', text, root.offset)
+  root_end === nothing && return nothing
+  n = ncodeunits(text)
+  block = _cgmesHeaderBlock(text, root_end, min(n, root_end + _CGMES_HEADER_WINDOW))
+  block === nothing && n > root_end + _CGMES_HEADER_WINDOW && (block = _cgmesHeaderBlock(text, max(root_end, n - _CGMES_HEADER_WINDOW), n))
+  block === nothing && (block = _cgmesHeaderBlock(text, root_end, n))
+  block === nothing && return nothing
+  return string(SubString(text, 1, root_end), "\n", SubString(text, first(block), last(block)), "\n</", root.captures[1], ">")
 end
 
 """
     readCGMESHeader(file) -> CGMESFileInfo
 
-Header-only pass used for read ordering. Parses the document only up to the
-end of its model header and returns the file info `readCGMESFile!` gives
-with an empty profile filter: for a header that names a profile, and for a
-difference model, that pass stops after the header as well. A file without
-a closed header or without a profile is read whole, as before.
+Header-only pass used for read ordering. Parses only the model header of
+the document, at the start or, as a Jena export writes it, at the end, and
+returns the file info `readCGMESFile!` gives with an empty profile filter:
+for a header that names a profile, and for a difference model, that pass
+stops after the header as well. A file without a closed header or without
+a profile is read whole, as before. A file with several headers gives the
+model id of one of them here; the document pass collects all.
 """
 function readCGMESHeader(file::CGMESFile)::CGMESFileInfo
   head = _cgmesHeadDocument(file.content)
@@ -123,8 +147,9 @@ function readCGMESHeader(file::CGMESFile)::CGMESFileInfo
     info = try
       readCGMESFile!(Dict{String,CIMObject}(), Dict{Symbol,Vector{String}}(), CGMESFile(file.name, file.source, head); profile_filter = Set{Symbol}())
     catch e
-      # the expected failure: the cut ends inside a nested header element
-      # and is not well-formed; the whole document is read below
+      # the expected failure: the cut header is not well-formed on its own
+      # (a namespace declared outside the root start tag, a header nested in
+      # another header element); the whole document is read below
       e isa EzXML.XMLError || rethrow()
       nothing
     end
@@ -237,6 +262,11 @@ function _default_read_documents(path, docs::AbstractVector{CGMESDocument}; prof
   for d in docs
     d.file === nothing && throw(ArgumentError("the built-in CGMES document pass needs the content of $(d.name); a header pass that leaves `file` empty needs its own document pass"))
     push!(out, readCGMESFile!(objects, byclass, d.file; profile_filter = profile_filter, multirefs = multirefs))
+    # the memory guard of the GC pause: a run that pauses the GC over its
+    # import (run_sparlectra, the service runs of SparlectraApp) checks the
+    # memory once per document, the import of a large delivery allocates
+    # several GB
+    Sparlectra._gc_pause_guard!()
   end
   return out
 end

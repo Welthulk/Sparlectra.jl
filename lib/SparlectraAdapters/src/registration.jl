@@ -16,7 +16,7 @@
 # purpose: registration of the adapters with the core: the configuration
 #          sections matpower_import, cgmes_import, powsybl_import and
 #          matpower_export with their override checks, and the case importers
-#          of PowSyBl, CGMES, MATPOWER and DTF
+#          of PowSyBl, CGMES, UCTE, MATPOWER and DTF
 
 # the dotted keys of the adapter sections the Web UI and a case
 # configuration file may set (they were part of the core key set up to 1.5)
@@ -27,7 +27,7 @@ const _ADAPTER_GUI_KEYS = Dict{Symbol,Vector{String}}(
                 "matpower_import.matpower_dcline_mode"],
   :cgmes => ["cgmes_import.start_values", "cgmes_import.require_boundary", "cgmes_import.infer_base_voltages", "cgmes_import.map_energy_source",
              "cgmes_import.map_power_electronics", "cgmes_import.shunt_control", "cgmes_import.tap_control", "cgmes_import.machine_control", "cgmes_import.read_dynamics",
-             "cgmes_import.equivalent_injection_as_source", "cgmes_import.hvdc_mode", "cgmes_import.area_source"],
+             "cgmes_import.equivalent_injection_as_source", "cgmes_import.hvdc_mode", "cgmes_import.area_source", "cgmes_import.switch_positions"],
   :powsybl => ["powsybl_import.base_mva", "powsybl_import.hvdc_mode", "powsybl_import.slack_ids", "powsybl_import.multi_slack",
                "powsybl_import.remote_regulation"],
   :matpower_export => ["matpower_export.write_solution"],
@@ -62,6 +62,9 @@ function _validate_adapter_override(key::String, value)::Bool
     _validate_allowed_symbol(key, _as_auto_profile_symbol_cfg(value), MATPOWER_AUTO_PROFILE_VALUES)
   elseif haskey(_ADAPTER_SYMBOL_KEYS, key)
     _validate_allowed_symbol(key, _as_symbol_cfg(value), _ADAPTER_SYMBOL_KEYS[key])
+  elseif key == "cgmes_import.switch_positions"
+    # a list or one string with ; between the entries, each mRID=open|closed
+    _validate_switch_positions(_config_id_list(value), key)
   elseif key == "cgmes_import.reader"
     # the registry can grow at run time, so the allowed names are read now
     _validate_allowed_symbol(key, CGMESImporter.canonical_cgmes_reader_name(_as_symbol_cfg(value)), CGMESImporter.cgmes_reader_names())
@@ -80,6 +83,14 @@ function _detect_dtf_deck(path::AbstractString)::Bool
   return false
 end
 
+# UCTE-DEF files by their extension and their first block key line; a .uct
+# file without one is refused by name instead of reaching another parser
+function _detect_ucte_file(path::AbstractString)::Bool
+  UCTEImporter.is_ucte_file(path) && return true
+  lowercase(splitext(path)[2]) == ".uct" && isfile(path) && throw(ArgumentError("$(basename(path)) is not a UCTE-DEF file: its first line is not a block key line (##C or ##N)."))
+  return false
+end
+
 _detect_matpower_case(path::AbstractString)::Bool = lowercase(splitext(path)[2]) in (".m", ".jl")
 
 """
@@ -89,7 +100,8 @@ Register the configuration sections and the case importers of the adapters
 with the core. Runs in `__init__` and once in the precompile workload (an
 `__init__` does not run while its own package precompiles). The importer
 order is the detection order of Sparlectra 1.5: PowSyBl before the SCF
-series check, CGMES after it, then MATPOWER by extension and DTF by content;
+series check, CGMES and UCTE after it, then MATPOWER by extension and DTF by
+content;
 MATPOWER is the default.
 """
 function _register_adapters!()
@@ -100,6 +112,8 @@ function _register_adapters!()
   register_case_importer!(CaseImporter(format = :powsybl, stage = :first, detect = p -> can_import_case(PowsyblAdapter, p),
                                        import_case = _import_powsybl_case, import_context = _import_powsybl_context, resolve = _resolve_powsybl_casefile))
   register_case_importer!(CaseImporter(format = :cgmes, stage = :claims, detect = _looks_like_cgmes, import_case = _import_cgmes_case))
+  register_case_importer!(CaseImporter(format = :ucte, stage = :claims, detect = _detect_ucte_file, import_case = _import_ucte_case,
+                                       import_context = _import_ucte_context, resolve = _resolve_ucte_casefile))
   register_case_importer!(CaseImporter(format = :matpower, stage = :fallback, detect = _detect_matpower_case, import_case = _import_matpower_case,
                                        import_context = _import_matpower_context, resolve = _resolve_matpower_casefile, default = true))
   register_case_importer!(CaseImporter(format = :dtf_for001, stage = :fallback, detect = _detect_dtf_deck, import_case = _import_dtf_case,

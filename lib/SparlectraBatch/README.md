@@ -5,7 +5,7 @@ network: N-1 and N-2 contingency analysis, correlated outage events,
 scenarios, injection batches and the result tables of quasi-static time
 series (QSTS).
 
-With Sparlectra 2.0 this code lives in the submodule `Sparlectra.Batch`.
+Since Sparlectra 2.0 this code lives in the submodule `Sparlectra.Batch`.
 SparlectraBatch exports its API unchanged and adds `run_n1` and `run_n2`,
 the N-1 and the N-2 study in one call. The code moves into this package in
 a later release; the names stay the same, so a study written against
@@ -18,7 +18,7 @@ using Pkg
 Pkg.add(["Sparlectra", "SparlectraBatch"])
 ```
 
-It needs Julia 1.12 or newer and Sparlectra 2.0. The examples load both
+It needs Julia 1.12 or newer and Sparlectra 2.0 or 2.1. The examples load both
 packages, so both go into the environment.
 
 ## Example

@@ -68,6 +68,14 @@ library and the format adapters (`--env-only` does only that), then looks for a 
 unless it is set; a case with several islands then solves its large
 islands in parallel ([Parallel Execution](parallel_execution.md)).
 
+Right after the start the Web UI runs a tiny CGMES power flow and state
+estimation in the background (the shipped `sp_case14`), so the first run
+of the user does not compile the import, solver and writer paths. A run
+started meanwhile waits for it (phase `warming_up`); nothing of it appears
+in the run history. On a large CGMES delivery the first run took 9 s
+instead of 31 s (warm 6 s). `start_sparlectra_webui(warmup = false)`
+leaves it out.
+
 ### From the Julia REPL
 
 ```julia
@@ -182,6 +190,9 @@ cannot start it.
 
 ## Importing cases
 
+The case chooser lists every shipped case first, then the own and downloaded
+cases of the case folder.
+
 The **Case** page carries the case chooser, upload, export and the
 per-format import options.
 
@@ -218,10 +229,12 @@ rejected. A generated `.jl` cache file resolves back to its `.m` source
 and is rejected without one.
 
 **Case input format** defaults to **Auto** (MATPOWER, CGMES folders and
-ZIPs, PowSyBl IIDM, and native DTF where the reader takes the file as a
-network). **CGMES (ENTSO-E, folder or ZIP)** is preselected for a `.zip`
+ZIPs, PowSyBl IIDM, UCTE, and native DTF where the reader takes the file as
+a network). **CGMES (ENTSO-E, folder or ZIP)** is preselected for a `.zip`
 or a directory, **PowSyBl (IIDM file)** for `.xiidm` (it shows the
 PowSyBl import options, [PowSyBl IIDM files](@ref webui_powsybl));
+**UCTE (.uct)** names the reader of [UCTE files](ucte_format.md), which
+Auto already takes for every `.uct`;
 **Sparlectra Case Format (.scf.json)** and **power-grid-model JSON
 (input.json)** name the same reader, which Auto already uses for every
 `.json`. The native DTF path is experimental; **Selected DTF outage
@@ -242,8 +255,8 @@ MATPOWER acknowledgement names the citations the cases ask for.
 
 **Import case files** opens the native file picker and accepts several
 files at once: MATPOWER `.m`/`.M`, DTF `.dat`/`.DAT`, CGMES `.zip`
-deliveries, CGMES profile files (`.xml`), PowSyBl IIDM files (`.xiidm`)
-and Sparlectra Case Format `.json` files (validated before they are
+deliveries, CGMES profile files (`.xml`), PowSyBl IIDM files (`.xiidm`),
+UCTE files (`.uct`) and Sparlectra Case Format `.json` files (validated before they are
 stored). Several `.xml` files (the EQ, SSH, TP and SV profiles of one
 delivery) are packed into one `<stem>_cgmes.zip`; the set must contain the
 EQ profile. A CGMES ZIP may hold nested ZIPs.
@@ -295,6 +308,50 @@ voltage in kV with two decimals and its angle, P and Q at both ends of a
 branch in MW and Mvar with three decimals, its losses and loading, the
 generation or load of the bus at a unit. A case without a layout gets a page that says so; an SCF
 file written by another program has none.
+
+#### [Switching on the diagram](@id webui_line_diagram_switching)
+
+On the diagram of a finished run every switch can be clicked. A CGMES
+delivery brings its own switches, also the ones the import did not keep as a
+link. An SCF case shows a switch at both ends of every line and transformer,
+and its bus links. The box of a switch names its position and carries a
+button, **Open** or **Close**; an open switch is drawn hollow.
+
+Changes to switches and [tap changers](@ref webui_line_diagram_taps) are
+collected: the head of the page lists them, the drawing shows them in orange,
+and a click on an entry takes it back, **Discard all** all of them.
+**Recompute** repeats the run once with its settings, the positions it ran
+with and all changes of the list (`cgmes_import.switch_positions`,
+[Retained switches](@ref cgmes_retained_switches), or
+`model.switch_positions`, [Switch positions](@ref scf_switch_positions), and
+`model.tap_positions`), and opens the result of the new run. It is refused
+while another run is active; the list stays. The field **Switch positions** on
+the Case page holds the switches for every run of the case
+(`mRID=open; mRID=closed` for CGMES, `12.from=open; 31=closed` for SCF).
+
+#### [Setting taps on the diagram](@id webui_line_diagram_taps)
+
+On the diagram of a finished run the box of a transformer lists its tap
+changers with the step of the case, the range and the step the run ended at,
+and says whether a controller moves them. Below, each changer has a field
+with its step, **-** and **+**, and the ratio and angle the step gives; for a
+phase shifter this sets the angle. A step set there joins the list of changes;
+**Recompute** holds the changer at that step (`model.tap_positions`,
+[Tap positions](@ref tap_positions)), and its controller is off for that run.
+A step held by the run has **Back to the case** beside it: the step of the
+case again, and its controller acts. Several changers, for example ratio and
+phase of one transformer, are set in one run. A transformer
+without tap changer data says so and has no field. The field
+**Tap positions** on the Case page holds the same list for every run of the
+case.
+
+The Web UI keeps the case computed last in memory, if it has a line diagram:
+the documents it read and the solved AC islands. A switching action then
+does not read the files again and solves only the islands it changes; the
+others are taken over, and `run.log` states how many. The result is the same
+to the last digit as that of a run that computes everything, so the
+affected islands start from the start values of the case, not from the
+previous state. A changed file is read again.
 
 A renderer package is chosen with `SPARLECTRA_LINE_DIAGRAM=<package>`.
 When Julia finds that package through the load path (the default
@@ -521,7 +578,7 @@ for an import analysis.
 #### [Flat start](@id webui-flat-start)
 
 `power_flow.flatstart` starts the Newton-Raphson solve at the slack angle
-on every bus, PV and slack buses at their setpoints and PQ buses at the mean
+on every bus, the slack at its setpoint and PQ and PV buses at the mean
 setpoint of their island (1.0 pu in an island without one), and ignores the
 imported start voltages (MATPOWER
 `VM`/`VA`, CGMES `SvVoltage`, SCF `start_state`). Off, the imported values
@@ -928,6 +985,11 @@ the exposed artifacts into `sparlectra_run_<run_id>_artifacts.zip`.
 - **Export case as CGMES delivery (EQ+TP+SSH+SV, ZIP)** writes the case as
   one re-importable delivery into the run's artifacts, for every case format
   and also on non-converged runs; see [CGMES Export](cgmes_export.md).
+- **Write CGMES state profiles after the run (SSH+SV, ZIP, CGMES cases)**
+  writes the solved state of a power flow or state estimation of a CGMES
+  case as SSH and SV profiles to the delivered models; a finished run gets
+  them later with a button on its result page. See
+  [CGMES Export](cgmes_export.md#cgmes_state_profiles_webui).
 - **Write bus/branch CSV files** (API default off, because large networks
   produce large files) writes `bus_voltages_complex.csv` and
   `branch_flows.csv` from the `ACPFlowReport` rows; columns on

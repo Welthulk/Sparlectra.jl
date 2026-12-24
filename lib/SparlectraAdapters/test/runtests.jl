@@ -111,6 +111,7 @@ const TEST_GROUPS = TestGroup[
   TestGroup("cgmes_reader_hook", ["test_cgmes_reader_hook.jl"], [:run_cgmes_reader_hook_tests]),
   TestGroup("powsybl_importer", ["test_powsybl_importer.jl"], [:run_powsybl_importer_tests]),
   TestGroup("dtf_importer", ["test_dtf_importer.jl"], [:run_dtf_importer_tests]),
+  TestGroup("ucte_importer", ["test_ucte_importer.jl"], [:run_ucte_importer_tests]),
   TestGroup("legacy_apslf", ["test_apslf.jl", "test_legacy_apslf.jl"], [:run_legacy_apslf_tests]),
   TestGroup("legacy_cgmes_export", ["test_cgmes_export.jl", "test_legacy_cgmes_export.jl"], [:run_legacy_cgmes_export_tests]),
   TestGroup("legacy_cgmes_importer", ["test_cgmes_importer.jl", "test_legacy_cgmes_importer.jl"], [:run_legacy_cgmes_importer_tests]),

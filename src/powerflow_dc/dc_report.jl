@@ -123,41 +123,71 @@ function printDcPowerFlowResults(net::Net, ct::Float64; toFile::Bool = false, pa
   return nothing
 end
 
+# Reactance floor of a branch without series reactance in the DC start
+# (assemble_dc_bbus zero_x_pu): about the smallest series reactance of
+# transmission couplings in grid operator models, so the substitute is
+# stiff but not stiffer than branches the model already carries.
+const _DC_START_ZERO_X_PU = 1e-4
+
 """
     _dc_seed_rectangular_angles!(net, pf_cfg; verbose=0, performance_profile=nothing)
 
-Write a DC start for the Newton-Raphson solve into `net`: DC angles, Slack/PV
-buses at their regulated magnitude, PQ buses at the mean voltage setpoint of
-the slack and PV buses of their AC island (1.0 pu in an island without one,
-the PQ magnitude of the flat start, `initialVrect`).
+Write a DC start for the Newton-Raphson solve into `net`: DC angles, the
+slack at the magnitude stored at its bus (the solve holds it at its
+setpoint), PV and PQ buses at the mean voltage
+setpoint of the slack and PV buses of their AC island (1.0 pu in an island
+without one), the magnitudes of the flat start (`initialVrect`). A PV bus
+whose solver setpoint is its stored magnitude (no regulating generator with
+a setpoint) keeps that magnitude. The islands are those the power flow
+solves (closed bus links contracted): a part that hangs on the network
+through a bus with switches alone starts at the mean of that network, and
+the bus itself at the start of the buses its switches join it to.
 
 The angles come from the DC power flow with the active power imbalance of
 the schedule (the losses) shared by the generators at the slack and PV buses
 in proportion to their scheduled Pg (`spread_imbalance = true` of
 `solve_dc_powerflow`), not left at the slack as in MATPOWER `dcpf`; an
 island whose slack has no scheduled Pg keeps the imbalance at the slack.
-The DC write sets `vm_pu = 1.0` on every bus, so the Slack/PV magnitudes
-are snapshotted before the solve and restored after it (`initialVrect`'s
-non-flatstart path reads `node._vm_pu` directly). Shared by
+A branch without series reactance gets its impedance magnitude, at least
+`_DC_START_ZERO_X_PU` (`zero_x_pu` of [`assemble_dc_bbus`](@ref)), instead of
+refusing the net. The DC write sets `vm_pu = 1.0` on every bus, so the slack
+magnitude is snapshotted before the solve and restored after it
+(`initialVrect`'s non-flatstart path reads `node._vm_pu` directly). Shared by
 [`rundcpf!`](@ref)'s `seed_ac_start=true` path, the config-driven
 `power_flow.start_mode.dc_seed_unconditional` path in `execution.jl`, the
 rescue ladder and the `:dc` stage of the scenario engine.
 """
 function _dc_seed_rectangular_angles!(net::Net, pf_cfg::PowerFlowConfig; verbose::Int = 0, performance_profile = nothing)
   refreshBusTypesFromProsumers!(net)
-  vm_regulated = [getNodeType(n) in (Slack, PV) ? n._vm_pu : nothing for n in net.nodeVec]
-  # before the DC solve: the setpoint lookup falls back to node._vm_pu,
-  # which the DC write overwrites with 1.0
-  pq_vm = _pq_start_magnitudes(net)
-  _run_dc_powerflow!(net, pf_cfg; verbose, performance_profile, spread_imbalance = true)
-  @inbounds for (k, n) in enumerate(net.nodeVec)
-    vm = vm_regulated[k]
+  # the setpoint lookup (_bus_voltage_setpoints_from_prosumers) falls back
+  # to node._vm_pu where no regulating generator carries a setpoint, and
+  # the DC write overwrites node._vm_pu with 1.0: such buses and the slack
+  # keep their stored magnitude, a PV bus with a generator setpoint starts
+  # at the island mean like a PQ bus
+  nodes = net.nodeVec
+  has_setpoint = falses(length(nodes))
+  for ps in net.prosumpsVec
+    b = getPosumerBusIndex(ps)
+    1 <= b <= length(nodes) && isGenerator(ps) && isRegulating(ps) && !isnothing(ps.vm_pu) && (has_setpoint[b] = true)
+  end
+  keep_vm = [(getNodeType(n) == Slack || (getNodeType(n) == PV && !has_setpoint[k])) ? n._vm_pu : nothing for (k, n) in enumerate(nodes)]
+  # the islands as the power flow solves them: this net is not link-merged,
+  # and a part that hangs on the network through a switch-only bus belongs
+  # to the island of the buses its switches short it to
+  start_vm = _pq_start_magnitudes(net; islands = first(_power_flow_islands(net)))
+  _run_dc_powerflow!(net, pf_cfg; verbose, performance_profile, spread_imbalance = true, zero_x_pu = _DC_START_ZERO_X_PU)
+  @inbounds for (k, n) in enumerate(nodes)
+    vm = keep_vm[k]
     if vm !== nothing
       vm > 0.0 && (n._vm_pu = vm)
-    elseif getNodeType(n) == PQ
-      n._vm_pu = pq_vm[k]
+    elseif getNodeType(n) in (PV, PQ)
+      n._vm_pu = start_vm[k]
     end
   end
+  # a switch-only bus is typed Isolated and was not written above; the power
+  # flow contracts its link group onto the smallest bus, so it takes the
+  # start of the group
+  _start_isolated_link_members!(net)
   return net
 end
 

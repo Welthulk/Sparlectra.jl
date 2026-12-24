@@ -471,6 +471,81 @@ function _cgmes_f2_island_store(loaded::CGMESStore; linked::Bool = false)::CGMES
   return s
 end
 
+# A CGMES document rewritten the way a Jena export writes abbreviated
+# RDF/XML: generated prefixes (j.0, j.1, ...), identifiers under the base
+# "xx://#", an object that one property of the document refers to written
+# inside that property, the model header after the objects (Jena nests a
+# resource referenced once). `extra_header` puts a second header of the
+# same profile in front of the objects, `extra_dependent_on` adds
+# prerequisites to the original header.
+function _cgmes_jena_style(text::String; extra_header::String = "", extra_dependent_on::Vector{String} = String[])::String
+  X = SparlectraAdapters.CGMESImporter.EzXML
+  root = X.root(X.parsexml(text))
+  rdf = "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+  prefix = Dict{String,String}(rdf => "rdf")
+  for (_, uri) in X.namespaces(root)
+    haskey(prefix, uri) || (prefix[uri] = "j." * string(length(prefix) - 1))
+  end
+  qname(el) = prefix[X.namespace(el)] * ":" * X.nodename(el)
+  attr(el, name) = (a = findfirst(a -> X.nodename(a) == name, collect(X.eachattribute(el)))) === nothing ? nothing : X.nodecontent(collect(X.eachattribute(el))[a])
+  key(el) = (id = attr(el, "ID")) !== nothing ? id : (ab = attr(el, "about")) !== nothing ? lstrip(ab, '#') : ""
+  esc(s) = replace(s, "&" => "&amp;", "<" => "&lt;", ">" => "&gt;")
+  is_header(el) = X.nodename(el) in ("FullModel", "DifferenceModel")
+  objects = Dict{String,X.Node}(key(el) => el for el in X.eachelement(root) if !is_header(el) && !isempty(key(el)))
+  # references per object inside the document; once referenced means nested
+  refcount = Dict{String,Int}()
+  for el in values(objects), p in X.eachelement(el)
+    res = attr(p, "resource")
+    (res !== nothing && startswith(res, "#") && res[2:end] != key(el)) && (refcount[res[2:end]] = get(refcount, res[2:end], 0) + 1)
+  end
+  nested(id) = get(refcount, id, 0) == 1
+  written = Set{String}()
+  io = IOBuffer()
+  function emit(el, indent)
+    id = key(el)
+    push!(written, id)
+    println(io, indent, "<", qname(el), " rdf:about=\"xx://#", id, "\">")
+    for p in X.eachelement(el)
+      res = attr(p, "resource")
+      target = (res !== nothing && startswith(res, "#")) ? res[2:end] : ""
+      if haskey(objects, target) && nested(target) && target != id && !(target in written)
+        println(io, indent, "  <", qname(p), ">")
+        emit(objects[target], indent * "    ")
+        println(io, indent, "  </", qname(p), ">")
+      elseif res !== nothing
+        println(io, indent, "  <", qname(p), " rdf:resource=\"", isempty(target) ? res : "xx://" * res, "\"/>")
+      else
+        println(io, indent, "  <", qname(p), ">", esc(X.nodecontent(p)), "</", qname(p), ">")
+      end
+    end
+    println(io, indent, "</", qname(el), ">")
+  end
+  function header(el, about, deps)
+    println(io, "  <", qname(el), " rdf:about=\"", about, "\">")
+    for p in X.eachelement(el)
+      res = attr(p, "resource")
+      println(io, "    <", qname(p), res === nothing ? ">" * esc(X.nodecontent(p)) * "</" * qname(p) * ">" : " rdf:resource=\"" * res * "\"/>")
+    end
+    foreach(d -> println(io, "    <", prefix["http://iec.ch/TC57/61970-552/ModelDescription/1#"], ":Model.DependentOn rdf:resource=\"", d, "\"/>"), deps)
+    println(io, "  </", qname(el), ">")
+  end
+  println(io, "<rdf:RDF")
+  println(io, join(["    xmlns:" * p * "=\"" * u * "\"" for (u, p) in sort!(collect(prefix); by = last)], "\n"), ">")
+  headers = [el for el in X.eachelement(root) if is_header(el)]
+  isempty(extra_header) || foreach(h -> header(h, extra_header, String[]), headers)
+  # objects referenced once go inside their referrer; what a reference
+  # cycle leaves over is written on top level afterwards
+  for el in X.eachelement(root)
+    is_header(el) || isempty(key(el)) || nested(key(el)) || key(el) in written || emit(el, "  ")
+  end
+  for el in X.eachelement(root)
+    is_header(el) || isempty(key(el)) || key(el) in written || emit(el, "  ")
+  end
+  foreach(h -> header(h, attr(h, "about"), extra_dependent_on), headers)
+  println(io, "</rdf:RDF>")
+  return String(take!(io))
+end
+
 function run_cgmes_importer_tests()
   @testset "CGMES importer" begin (function ()
     store = _cgmes_synth_store()
@@ -505,12 +580,122 @@ function run_cgmes_importer_tests()
         "self-closing header" => replace(_CGMES_SYNTH_EQ, head_block => "<md:FullModel rdf:about=\"urn:uuid:sc\"/>"),
         "header without profile" => replace(_CGMES_SYNTH_EQ, head_block => "<md:FullModel rdf:about=\"urn:uuid:np\"></md:FullModel>"),
       ]
+      # Jena export: the header after the objects, once behind a comment
+      # longer than the window searched at the start, so the search at the
+      # end finds it; only the header goes to the parser
+      jena = _cgmes_jena_style(_CGMES_SYNTH_EQ)
+      root_end = findfirst('>', jena)
+      long_jena = string(jena[1:root_end], "\n<!-- ", repeat("x", 300_000), " -->", jena[(root_end + 1):end])
+      append!(docs, ["jena" => jena, "jena, long file" => long_jena])
+      @test length(C._cgmesHeadDocument(long_jena)) < 2_000
       for (label, text) in docs
         f = C.CGMESFile(label * ".xml", "synthetic", text)
         whole = C.readCGMESFile!(Dict{String,C.CIMObject}(), Dict{Symbol,Vector{String}}(), f; profile_filter = Set{Symbol}())
         head = C.readCGMESHeader(f)
         @test all(x -> getfield(whole, x) == getfield(head, x), fieldnames(C.CGMESFileInfo))
       end
+    end)() end
+
+    @testset "reader takes text, empty elements and nesting as the document states them" begin (function ()
+      # expected values by hand from the document text: an empty element has
+      # no text, the text of a property is that of all its descendants in
+      # document order, an entity and a CDATA section are text and a comment
+      # is not, a property with rdf:resource is a reference, an object inside
+      # a property is an object of its own and the property refers to it
+      C = SparlectraAdapters.CGMESImporter
+      head = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\" xmlns:cim=\"http://iec.ch/TC57/2013/CIM-schema-cim16#\">"
+      doc = head * "<cim:A rdf:ID=\"_a\"><cim:A.empty/><cim:A.name>x &amp; <![CDATA[<y>]]><!-- no -->z</cim:A.name><cim:A.mixed> p <cim:X><cim:X.v>in</cim:X.v></cim:X> q</cim:A.mixed><cim:A.ref rdf:resource=\"#_r\"/><cim:A.inner>\n  <cim:B rdf:ID=\"_b\"><cim:B.n>1</cim:B.n></cim:B>\n</cim:A.inner></cim:A><cim:C rdf:ID=\"_c\"/></rdf:RDF>"
+      read_doc(text) = (objects = Dict{String,C.CIMObject}(); byclass = Dict{Symbol,Vector{String}}(); info = C.readCGMESFile!(objects, byclass, C.CGMESFile("t.xml", "synthetic", text); profile_filter = Set{Symbol}()); (objects, byclass, info))
+      objects, byclass, info = read_doc(doc)
+      @test info.version == "2.4.15"
+      @test info.object_count == 3
+      @test objects["_a"].attrs == Dict(:empty => "", :name => "x & <y>z", :mixed => " p in q")
+      @test objects["_a"].refs == Dict(:ref => "_r", :inner => "_b")
+      @test objects["_b"].class == :B
+      @test objects["_b"].attrs == Dict(:n => "1")
+      @test isempty(objects["_c"].attrs) && isempty(objects["_c"].refs)
+      @test byclass == Dict(:A => ["_a"], :B => ["_b"], :C => ["_c"])
+      # a document that is not well-formed: the parser's error, and nothing
+      # of the objects in front of the fault reaches the store
+      broken = Dict{String,C.CIMObject}()
+      @test_throws C.EzXML.XMLError C.readCGMESFile!(broken, Dict{Symbol,Vector{String}}(), C.CGMESFile("b.xml", "synthetic", head * "<cim:A rdf:ID=\"_a\"><cim:A.n>1</cim:A.n></cim:A><cim:B rdf:ID=\"_b\"><cim:B.n>1</cim:B.m></cim:B></rdf:RDF>"); profile_filter = Set{Symbol}())
+      @test isempty(broken)
+      @test_throws ArgumentError read_doc("")
+      # the fault leaves nothing behind in the parser: the next document reads
+      @test read_doc(doc)[3].object_count == 3
+    end)() end
+
+    @testset "abbreviated RDF/XML of a Jena export reads like the source" begin (function ()
+      C = SparlectraAdapters.CGMESImporter
+      for case in ("sp_case14", "sp_case6_igm")
+        src = cgmes_fixture_dir(case)
+        jena = mktempdir()
+        for f in readdir(src)
+          # the boundary EQ gets a second header; the Nord EQ depends on it
+          # and declares an empty prerequisite (urn:uuid: without an id)
+          kw = endswith(f, "_BD_EQ.xml") ? (; extra_header = "urn:uuid:bd-eq-part") :
+               endswith(f, "_Nord_EQ.xml") ? (; extra_dependent_on = ["urn:uuid:bd-eq-part", "urn:uuid:"]) : (;)
+          write(joinpath(jena, f), _cgmes_jena_style(read(joinpath(src, f), String); kw...))
+        end
+        # objects written inside a property element do occur
+        @test any(f -> occursin(r"<j\.\d+:[\w.]+>\s*<j\.\d+:\w+ rdf:about=\"xx://#", read(joinpath(jena, f), String)), readdir(jena))
+        a = loadCGMES(src)
+        b = loadCGMES(jena)
+        @test a.version == "2.4.15"
+        @test b.version == a.version
+        @test Set(keys(b.objects)) == Set(keys(a.objects))
+        @test all(m -> (x = a.objects[m]; y = b.objects[m]; x.class == y.class && x.attrs == y.attrs && x.refs == y.refs && x.source == y.source), keys(a.objects))
+        @test b.multirefs == a.multirefs
+        @test Dict(k => Set(v) for (k, v) in b.byclass) == Dict(k => Set(v) for (k, v) in a.byclass)
+        @test b.boundary == a.boundary
+        @test [(f.name, f.header, f.profiles, f.version, f.object_count, f.skipped) for f in b.files] == [(f.name, f.header, f.profiles, f.version, f.object_count, f.skipped) for f in a.files]
+        @test occursin("Declared dependencies: all satisfied", importFailureAnalysis(b))
+        @test C.cgmesEquipmentModelIds(jena) == C.cgmesEquipmentModelIds(src)
+        if case == "sp_case6_igm"
+          bd = only(filter(f -> endswith(f.name, "_BD_EQ.xml"), b.files))
+          @test bd.model_ids == ["bd-eq-part", "sp-case6-igm-bd-eq_bd"]
+          @test bd.model_id == "bd-eq-part"
+          @test only(filter(f -> endswith(f.name, "_Nord_EQ.xml"), b.files)).dependent_on == ["bd-eq-part"]
+        end
+        # the same network and the same power flow, bus by bus
+        ra = importCGMES(path = src, name = case)
+        rb = importCGMES(path = jena, name = case)
+        @test runpf!(ra.net, 60, 1e-8, 0; method = :rectangular, qlimits_enabled = true)[2] == 0
+        @test runpf!(rb.net, 60, 1e-8, 0; method = :rectangular, qlimits_enabled = true)[2] == 0
+        @test Set(keys(rb.net.busDict)) == Set(keys(ra.net.busDict))
+        @test length(rb.net.branchVec) == length(ra.net.branchVec)
+        @test all(isapprox(ra.net.nodeVec[i]._vm_pu, rb.net.nodeVec[rb.net.busDict[bus]]._vm_pu; atol = 1e-9) && isapprox(ra.net.nodeVec[i]._va_deg, rb.net.nodeVec[rb.net.busDict[bus]]._va_deg; atol = 1e-9) for (bus, i) in ra.net.busDict)
+        # and against the delivered SV state where there is one
+        case == "sp_case14" && @test compareWithSV(rb).max_dvm < 1e-6
+      end
+    end)() end
+
+    @testset "start values without SV: auto takes the flat start, dc reaches the SV state" begin (function ()
+      src = cgmes_fixture_dir("sp_case14")
+      dir = mktempdir()
+      for f in readdir(src)
+        endswith(f, "_SV.xml") || cp(joinpath(src, f), joinpath(dir, f))
+      end
+      ctx = SparlectraAdapters._import_cgmes(dir, Sparlectra.SparlectraConfig(); name = "sp_case14_nosv")
+      ctx_auto = SparlectraAdapters._import_cgmes(dir, Sparlectra.SparlectraConfig(); name = "sp_case14_nosv_auto")
+      @test ctx_auto.sv_bus_count == 0
+      @test ctx_auto.effective_start_values === :flat
+      @test occursin("CGMES start values: flat (auto: no SvVoltage in this delivery)", ctx_auto.start_decision)
+      # explicit dc: the DC seed ahead of a solve from the seeded values
+      dc_cfg = Sparlectra.SparlectraConfig(cgmes = SparlectraAdapters.CGMESImportConfig(start_values = :dc))
+      ctx = SparlectraAdapters._import_cgmes(dir, dc_cfg; name = "sp_case14_nosv")
+      @test ctx.effective_start_values === :dc
+      @test (ctx.run_config.powerflow.start_mode.flatstart, ctx.run_config.powerflow.start_mode.dc_seed_unconditional) == (false, true)
+      # the solve from the DC start reaches the state of the full delivery's SV
+      r = run_sparlectra(net = ctx.result.net, config = ctx.run_config)
+      @test r.final_converged
+      ref = importCGMES(path = src, name = "sp_case14")
+      for (bus, i) in ref.net.busDict
+        k = r.net.busDict[bus]
+        ref.net.nodeVec[i]._vm_pu = r.net.nodeVec[k]._vm_pu
+        ref.net.nodeVec[i]._va_deg = r.net.nodeVec[k]._va_deg
+      end
+      @test compareWithSV(ref).max_dvm < 1e-6
     end)() end
 
     @testset "import failure analysis names supplied models and gaps" begin (function ()
@@ -786,6 +971,193 @@ function run_cgmes_importer_tests()
       @test cfg.cgmes.equivalent_branch_min_z_pu == 1e-9 && Sparlectra.SparlectraConfig(Dict{String,Any}()).cgmes.equivalent_branch_min_z_pu == 1e-6
       @test importCGMES(cfg; path = zstore, name = "eb_tiny_cfg").element_by_mrid["_eb_same"][1] == :branch
       @test_throws ArgumentError Sparlectra.SparlectraConfig(Dict{String,Any}("cgmes_import" => Dict{String,Any}("equivalent_branch_min_z_pu" => -1.0)))
+    end)() end
+
+    # An ACLineSegment with r = x = 0 (a UCTE conversion writes shunt
+    # reactors this way, bch < 0): with both ends in one substation it is a
+    # bus link and its bch a reactor of bch * vn^2 = -0.001 S * (110 kV)^2 =
+    # -12.1 MVAr at 1 pu; between two substations it is a real conductor
+    # without data and gets the standard values of 110 kV (0.12 + j0.40
+    # Ohm/km) over 1 km, or over its length; a length below 1 km is a link.
+    @testset "ACLineSegment with zero impedance" begin (function ()
+      local C = SparlectraAdapters.CGMESImporter
+      local zb = 110.0^2 / 100.0
+      local function zstore(; same_substation::Bool, length_km = nothing)
+        local s = C.loadCGMES(_cgmes_synth_eb_dir())
+        local l = s.objects["_l_ab"]
+        l.attrs[:r] = "0"
+        l.attrs[:x] = "0"
+        l.attrs[:bch] = "-0.001"
+        length_km === nothing || (l.attrs[:length] = string(length_km))
+        for (sub, vl, tn) in (("_sub_a", "_vl_a", "_tn_a"), (same_substation ? "_sub_a" : "_sub_b", "_vl_b", "_tn_b"))
+          haskey(s.objects, sub) || (s.objects[sub] = C.CIMObject(sub, :Substation, Dict{Symbol,String}(), Dict{Symbol,String}(), "test"); push!(get!(Vector{String}, s.byclass, :Substation), sub))
+          s.objects[vl] = C.CIMObject(vl, :VoltageLevel, Dict{Symbol,String}(), Dict(:Substation => sub, :BaseVoltage => "_bv110"), "test")
+          push!(get!(Vector{String}, s.byclass, :VoltageLevel), vl)
+          s.objects[tn].refs[:ConnectivityNodeContainer] = vl
+        end
+        return s
+      end
+      local res = importCGMES(path = zstore(same_substation = true), name = "zl_link")
+      local kind, k = res.element_by_mrid["_l_ab"]
+      @test kind == :link
+      @test Set((res.net.linkVec[k].fromBus, res.net.linkVec[k].toBus)) == Set((res.net.busDict["BUS_A"], res.net.busDict["BUS_B"]))
+      local skind, s = res.element_by_mrid["_l_ab#charging"]
+      @test skind == :shunt && isapprox(imag(res.net.shuntVec[s].y_pu_shunt) * res.net.baseMVA, -12.1; atol = 1e-9)
+      @test count(m -> occursin("ACLineSegment L_AB has an impedance below", m) && occursin("reactor of -12.1 MVAr", m), res.messages) == 1
+      @test last(runpf!(res.net, 30, 1e-8, 0)) == 0
+      for (len, x_ohm) in ((nothing, 0.40), (3.0, 1.20))
+        local r2 = importCGMES(path = zstore(same_substation = false, length_km = len), name = "zl_std")
+        local bk, b = r2.element_by_mrid["_l_ab"]
+        @test bk == :branch
+        @test isapprox(r2.net.branchVec[b].x_pu, x_ohm / zb; rtol = 1e-12) && isapprox(r2.net.branchVec[b].r_pu, 0.3 * x_ohm / zb; rtol = 1e-12)
+        @test any(m -> occursin("ACLineSegment L_AB has r = x = 0 over", m) && occursin("standard values", m), r2.messages)
+      end
+      @test importCGMES(path = zstore(same_substation = false, length_km = 0.5), name = "zl_short").element_by_mrid["_l_ab"][1] == :link
+    end)() end
+
+    # Several units at the strongest referencePriority: the unit in the
+    # larger electrical island wins over the larger rating, without island
+    # information the rating decides as before.
+    @testset "referencePriority tie broken by island size" begin (function ()
+      local C = SparlectraAdapters.CGMESImporter
+      local scan() = (s = C._SlackScan(); push!(s.by_priority, (1.0, -500.0, "SMALL"), (1.0, -10.0, "BIG")); s)
+      local msgs = String[]
+      @test C._chooseSlack(scan(), msgs, b -> b, false; island_size = b -> b == "BIG" ? 100 : 2) == "BIG"
+      @test any(m -> occursin("largest island (100 buses)", m), msgs)
+      @test C._chooseSlack(scan(), String[], b -> b, false) == "SMALL"
+    end)() end
+
+    # Voltage regulating machines without usable minQ/maxQ: a few keep the
+    # substitute band +-max(ratedS, baseMVA), most of them (a delivery that
+    # gives no reactive limits) get an open band (qMin = qMax = nothing).
+    @testset "missing machine Q limits" begin (function ()
+      local C = SparlectraAdapters.CGMESImporter
+      local function stripped(n_strip::Int)
+        local s = C.loadCGMES(cgmes_fixture_dir("sp_case14"))
+        local reg = [sm for sm in C.objectsOf(s, :SynchronousMachine) if (rc = C.ref(s, sm, :RegulatingControl); rc !== nothing && C.boolval(rc, :enabled) !== false)]
+        for sm in reg[1:min(n_strip, end)]
+          delete!(sm.attrs, :minQ)
+          delete!(sm.attrs, :maxQ)
+          delete!(sm.refs, :InitialReactiveCapabilityCurve)
+        end
+        return s, reg
+      end
+      local s, reg = stripped(100)
+      @test length(reg) >= 2
+      local res = importCGMES(path = s, name = "noq_all")
+      @test any(m -> occursin("$(length(reg)) of $(length(reg)) voltage regulating SynchronousMachines", m) && occursin("Q limits of", m) && occursin("are off", m), res.messages)
+      local ps = [res.net.prosumpsVec[res.element_by_mrid[sm.mrid][2]] for sm in reg]
+      @test all(p -> p.minQ === nothing && p.maxQ === nothing, ps)
+      @test last(runpf!(res.net, 30, 1e-8, 0)) == 0
+      s, reg = stripped(1)
+      res = importCGMES(path = s, name = "noq_one")
+      @test any(m -> occursin("1 of $(length(reg)) voltage regulating SynchronousMachines", m) && occursin("substitute band", m), res.messages)
+      local p1 = res.net.prosumpsVec[res.element_by_mrid[reg[1].mrid][2]]
+      @test p1.maxQ == -p1.minQ == max(something(C.num(reg[1], :ratedS), 0.0), res.net.baseMVA)
+    end)() end
+
+    # In a delivery converted from UCTE a BaseVoltage that deviates from the
+    # transformer windings of its zone (a UCTE voltage code: 27 kV for a
+    # 33 kV network) is replaced by the windings' rated voltage. Only the
+    # per-unit base moves: the solved voltages in kV are those of the
+    # unchanged delivery. Any other delivery keeps its BaseVoltage.
+    @testset "nominal voltage of a zone from the transformer windings" begin (function ()
+      local C = SparlectraAdapters.CGMESImporter
+      local ref = importCGMES(path = cgmes_fixture_dir("sp_case14"), name = "vn_ref")
+      local s = C.loadCGMES(cgmes_fixture_dir("sp_case14"))
+      local bv = only(o for o in C.objectsOf(s, :BaseVoltage) if C.num(o, :nominalVoltage) == 20.0)
+      bv.attrs[:nominalVoltage] = "15.0"
+      # the names of sp_case14 are no UCTE node codes: nothing is corrected
+      @test !C.ucteOrigin(s).detected
+      local kept = importCGMES(path = s, name = "vn_kept")
+      @test !kept.topo.ucte_origin && 15.0 in values(kept.topo.vn_kV)
+      @test !any(m -> occursin("nominal voltage taken from the transformer windings", m) || occursin("UCTE rules apply", m), kept.messages)
+      local res = importCGMES(path = s, name = "vn_fix", ucte_origin = true)
+      @test res.topo.ucte_origin && any(m -> occursin("stated as a conversion from the UCTE format", m), res.messages)
+      @test any(m -> occursin("nominal voltage taken from the transformer windings", m) && occursin("15.0 -> 20.0 kV", m), res.messages)
+      @test sort(unique(values(res.topo.vn_kV))) == sort(unique(values(ref.topo.vn_kV)))
+      @test last(runpf!(ref.net, 30, 1e-10, 0)) == 0 && last(runpf!(res.net, 30, 1e-10, 0)) == 0
+      local kv(net, name) = (n = net.nodeVec[net.busDict[name]]; n._vm_pu * Sparlectra.getNodeVn(n))
+      @test maximum(name -> abs(kv(res.net, name) - kv(ref.net, name)), keys(ref.net.busDict)) < 1e-8
+    end)() end
+
+    # A delivery converted from UCTE: a UCTE file of two islands, each with
+    # its slack node (type 3), written as CGMES. The node names are the UCTE
+    # codes and the BaseVoltage the voltage of their 7th character, so the
+    # origin is detected; both slack nodes carry referencePriority 1 and
+    # each is the reference of its island, as in the UCTE file. With the
+    # verdict switched off the CGMES reading holds: one of the two ranks
+    # first, the other island is left to the solve.
+    @testset "delivery converted from UCTE" begin (function ()
+      local C = SparlectraAdapters.CGMESImporter
+      mktempdir() do d
+        local uct = joinpath(d, "two_islands.uct")
+        write(uct, join(["##C 2007.05.01", "##N", "##ZAA",
+                         "AAAAAA11 A            0 3 400.00 0.00000 0.00000 0.00000 0.00000",
+                         "ABBBBB11 B            0 0        200.000 50.0000 -100.00 0.00000",
+                         "ACCCCC11 C            0 0        100.000 20.0000 -50.000 0.00000",
+                         "##ZBB",
+                         "BDDDDD21 D            0 3 225.00 0.00000 0.00000 0.00000 0.00000",
+                         "BEEEEE21 E            0 0        80.0000 20.0000 0.00000 0.00000",
+                         "##L",
+                         "AAAAAA11 ABBBBB11 1 0 4.0000 40.000  400.000   1800 LINE AB",
+                         "ABBBBB11 ACCCCC11 1 0 2.0000 20.000  200.000   1800 LINE BC",
+                         "BDDDDD21 BEEEEE21 1 0 3.0000 20.000  100.000   1000 LINE DE"], "\n") * "\n")
+        local net = createNetFromUCTEFile(uct)
+        @test last(runpf!(net, 30, 1e-10, 0; islands_enabled = true)) == 0
+        local out = mkpath(joinpath(d, "cgmes"))
+        writeCGMESFiles(net; path = out, notices = String[])
+        @test C.ucteOrigin(C.loadCGMES(out)) == (detected = true, coded = 5, nodes = 5)
+        local slacks(n) = sort([name for (name, i) in n.busDict if Sparlectra.getNodeType(n.nodeVec[i]) == Sparlectra.Slack])
+        local res = importCGMES(path = out, name = "ucte_origin")
+        @test res.topo.ucte_origin
+        @test count(m -> occursin("conversion from the UCTE format detected (5 of 5 node names", m), res.messages) == 1
+        @test slacks(res.net) == ["AAAAAA11", "BDDDDD21"]
+        @test any(m -> occursin("angle reference BDDDDD21 taken from referencePriority 1", m), res.messages)
+        @test any(m -> occursin("2 units with referencePriority 1, each the reference of its electrical island", m), res.messages)
+        # the solution of the UCTE file, bus by bus
+        @test last(runpf!(res.net, 30, 1e-10, 0; islands_enabled = true)) == 0
+        for (name, i) in net.busDict
+          local j = res.net.busDict[name]
+          @test res.net.nodeVec[j]._vm_pu ≈ net.nodeVec[i]._vm_pu atol = 1e-8
+          @test res.net.nodeVec[j]._va_deg ≈ net.nodeVec[i]._va_deg atol = 1e-6
+        end
+        local off = importCGMES(path = out, name = "ucte_off", ucte_origin = false)
+        @test !off.topo.ucte_origin && slacks(off.net) == ["AAAAAA11"]
+        @test any(m -> occursin("2 units share referencePriority", m), off.messages)
+        local single = importCGMES(path = out, name = "ucte_single", multi_slack = false)
+        @test slacks(single.net) == ["AAAAAA11"]
+        @test any(m -> occursin("the delivery declares further angle reference(s) (BDDDDD21)", m), single.messages)
+
+        # Several units of an island at the strongest referencePriority:
+        # their reserve decides, then their infeed, not their order. B feeds
+        # 100 MW, C 50 MW; with maxP 120 and 200 MW the reserves are 20 and
+        # 150 MW.
+        local gen(bus) = only(k for (k, ps) in enumerate(net.prosumpsVec) if Sparlectra.isGenerator(ps) && Sparlectra.getPosumerBusIndex(ps) == net.busDict[bus])
+        local kb, kc = gen("ABBBBB11"), gen("ACCCCC11")
+        local inner = fill(2, length(net.nodeVec))
+        local function pick(prio_b, prio_c, max_b, max_c)
+          net.prosumpsVec[kb].referencePriority, net.prosumpsVec[kc].referencePriority = prio_b, prio_c
+          net.prosumpsVec[kb].maxP, net.prosumpsVec[kc].maxP = max_b, max_c
+          return C._islandSlackUnit(net, [kb, kc], inner)
+        end
+        @test pick(2, 2, 120.0, 200.0) == (kc, "referencePriority 2 of 2 units, largest active power reserve off the degree-1 buses, 150.0 MW")
+        @test pick(2, 2, nothing, nothing) == (kb, "referencePriority 2 of 2 units, largest infeed, P = 100.0 MW, no known maxP off the degree-1 buses")
+        @test pick(2, 1, 120.0, 20.0) == (kc, "referencePriority 1")
+        @test pick(0, 0, 120.0, 200.0) == (kc, "largest active power reserve off the degree-1 buses, 150.0 MW")
+      end
+    end)() end
+
+    # One line per kind of importer message: names and values do not split
+    # a kind, a kind above per_kind lines keeps its first message and counts
+    # the rest.
+    @testset "condensed importer messages" begin (function ()
+      local msgs = vcat(["notice: closed Switch K$(i) A, bus link B$(i)1 = B$(i)2" for i in 1:8], ["notice: 2 areas"], ["skip: Load L1, terminal without TopologicalNode"])
+      local c = condenseImportMessages(msgs; per_kind = 3)
+      @test length(c) == 3
+      @test c[1] == "notice: closed Switch K1 A, bus link B11 = B12 (and 7 more of this kind: K2 A, K3 A, K4 A, ...)"
+      @test c[2:3] == msgs[9:10]
+      @test condenseImportMessages(msgs[1:3]; per_kind = 3) == msgs[1:3]
     end)() end
 
     # The star equivalent of a three-winding transformer can have a negative
@@ -1513,6 +1885,20 @@ function run_cgmes_importer_tests()
       @test ncomp(r1.net) == 1
       @test setSwitchStatus!(r1.net, s67.mrid; open = true)
       @test ncomp(r1.net) == 2
+      # the same opening through cgmes_import.switch_positions: only this
+      # breaker is kept, as an open link, and its diagram item names it
+      raw = Sparlectra.load_yaml_dict(Sparlectra.DEFAULT_SPARLECTRA_CONFIG_PATH)
+      m67 = only(m for m in brk if CI.cgmesCanonicalMrid(m) == s67.mrid)
+      raw["cgmes_import"]["switch_positions"] = ["$(m67)=open"]
+      rc = redirect_stdout(() -> importCGMES(Sparlectra.SparlectraConfig(raw); path = files, name = "sg"), devnull)
+      @test [(s.mrid, s.open) for s in listSwitches(rc.net)] == [(s67.mrid, true)]
+      @test ncomp(rc.net) == 2
+      it67 = only(it for it in rc.net.layout.diagrams[1].items if it.mrid == m67)
+      @test it67.index == only(listSwitches(rc.net)).link && layout_item_info(rc.net, it67).open
+      raw["cgmes_import"]["switch_positions"] = ["$(m67)=half"]
+      @test_throws ArgumentError Sparlectra.SparlectraConfig(raw)
+      raw["cgmes_import"]["switch_positions"] = ["_no-such-switch=open"]
+      @test_throws ArgumentError redirect_stdout(() -> importCGMES(Sparlectra.SparlectraConfig(raw); path = files, name = "sg"), devnull)
       # without TP and SV: re-import with the SSH flag as the truth
       nb = redirect_stdout(() -> CI.loadCGMES(files; profile_filter = setdiff(CI.IMPORT_PROFILE_TAGS, Set([:TP, :SV]))), devnull)
       ra = redirect_stdout(() -> importCGMES(path = nb, retain_switches = brk), devnull)
@@ -1533,6 +1919,58 @@ function run_cgmes_importer_tests()
       @test solve!(ra) == 0
       @test maxdiff(vClosed, lineV(ra)) < 1e-8
       @test_throws ArgumentError setSwitchStatus!(ra.net, "no-such-switch"; open = true)
+    end)() end
+
+    # The line breakers of the demo deliveries (<case>_SW_*.xml). Closed they
+    # change nothing: same net and state as from the profiles without them.
+    # Open, the line end hangs on a bus of its own and the busbar keeps its
+    # name; the truth is the case without that line (the line has no
+    # charging, so an open end carries nothing).
+    @testset "line breakers of the demo deliveries" begin (function ()
+      CI = SparlectraAdapters.CGMESImporter
+      quiet(f) = redirect_stdout(f, devnull)
+      state(net) = Dict(b => (net.nodeVec[i]._vm_pu, net.nodeVec[i]._va_deg) for (b, i) in net.busDict)
+      for (case, nsw) in (("sp_case14", 30), ("sp_case118", 354), ("sp_case6_igm", 8), ("sp_casePST", 12))
+        files = sort(readdir(cgmes_fixture_dir(case); join = true))
+        with = quiet(() -> importCGMES(path = files, name = case)).net
+        without = quiet(() -> importCGMES(path = filter(f -> !occursin("_SW_", f), files), name = case)).net
+        @test runpf!(with, 60, 1e-8, 0; method = :rectangular, qlimits_enabled = true)[2] == 0
+        @test runpf!(without, 60, 1e-8, 0; method = :rectangular, qlimits_enabled = true)[2] == 0
+        @test state(with) == state(without)
+        @test count(i -> i.kind === :switch && i.index == 0 && !isempty(i.mrid) && !i.open, only(with.layout.diagrams).items) == nsw
+        @test isempty(with.layout.skipped)
+      end
+      dir = cgmes_fixture_dir("sp_case14")
+      store = CI.loadCGMES(dir)
+      raw = load_yaml_dict(Sparlectra.DEFAULT_SPARLECTRA_CONFIG_PATH)
+      for k in (1, 2)
+        cb = only(b.mrid for b in CI.objectsOf(store, :Breaker) if b.attrs[:name] == "CB_Ostheim_Neuwiese_1_$(k)")
+        raw["cgmes_import"]["switch_positions"] = ["$(cb)=open"]
+        opened = quiet(() -> importCGMES(SparlectraConfig(raw); path = dir, name = "opened")).net
+        @test runpf!(opened, 60, 1e-8, 0; method = :rectangular, qlimits_enabled = true)[2] == 0
+        @test length(opened.nodeVec) == 15 && only(opened.linkVec).status == 0
+        ref = quiet(() -> importCGMES(path = dir, name = "ref"))
+        line = only(o.mrid for o in CI.objectsOf(store, :ACLineSegment) if o.attrs[:name] == "Ostheim_Neuwiese_1")
+        ref.net.branchVec[ref.element_by_mrid[line][2]].status = 0
+        @test runpf!(ref.net, 60, 1e-8, 0; method = :rectangular, qlimits_enabled = true)[2] == 0
+        vo, vr = state(opened), state(ref.net)
+        @test issubset(keys(vr), keys(vo))
+        @test maximum(abs(vo[b][1] - vr[b][1]) for b in keys(vr)) < 1e-7
+      end
+      # a sequence of switching actions on the kept documents: the split at a
+      # kept breaker must not reach the store the next import starts from
+      cache = Sparlectra.DocumentCache()
+      function switched(positions)
+        raw["cgmes_import"]["switch_positions"] = positions
+        net = quiet(() -> importCGMES(SparlectraConfig(raw); path = dir, name = "sequence")).net
+        runpf!(net, 60, 1e-8, 0; method = :rectangular, qlimits_enabled = true)
+        return [b => (net.nodeVec[i]._vm_pu, net.nodeVec[i]._va_deg) for (b, i) in sort!(collect(net.busDict))]
+      end
+      cb1, cb2 = (only(b.mrid for b in CI.objectsOf(store, :Breaker) if b.attrs[:name] == "CB_Ostheim_Neuwiese_1_$(k)") for k in (1, 2))
+      for positions in (["$(cb1)=open"], ["$(cb2)=open"], ["$(cb2)=closed"], ["$(cb1)=open", "$(cb2)=closed"], String[])
+        @test isequal(Sparlectra.with_document_cache(() -> switched(positions), cache), switched(positions))
+      end
+      @test cache.hits > 0
     end)() end
 
     # ENTSO-E SmallGrid (118 buses, boundary set, node-breaker with TP).
@@ -2775,6 +3213,11 @@ function run_cgmes_importer_tests()
       @test all(((it, i),) -> length(i.sides_kV) == length(it.legs), filter(((it, i),) -> it.kind === :transformer3w, infos))
       @test all(((it, i),) -> i.unit in (:external, :generator, :load), filter(((it, i),) -> it.kind === :unit, infos))
       @test count(((it, i),) -> it.kind === :unit && i.unit !== :load, infos) > 0
+      # every drawn object names its mRID; a switch the import merged into
+      # a node has no element but its delivered position (all closed here)
+      @test all(it -> haskey(store.objects, it.mrid), items)
+      sw = [it for it in items if it.kind === :switch]
+      @test length(sw) == 1107 && all(it -> it.index == 0 && !it.open, sw)
       mktempdir() do d
         f = exportSCF(net; file = joinpath(d, "sg.scf.json"))
         doc = Sparlectra.scf_json_parse(read(f, String))

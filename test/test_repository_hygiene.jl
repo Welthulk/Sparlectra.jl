@@ -254,8 +254,9 @@ function run_repository_hygiene_tests()
         end
         # 2.0.0: the SCF test cases sp_case9 and sp_case118 of the core tests
         # (converted from MATPOWER, 267 kB together) raised the cap from 950 kB,
-        # the line diagram layout of the standard cases to 1.45 MB
-        @test sum(filesize(joinpath(scf_dir, f)) for f in filter(f -> startswith(f, "sp_case"), readdir(scf_dir))) < 1_450_000
+        # the line diagram layout of the standard cases to 1.45 MB, the one
+        # of every case (2.1.0) to 1.5 MB
+        @test sum(filesize(joinpath(scf_dir, f)) for f in filter(f -> startswith(f, "sp_case"), readdir(scf_dir))) < 1_500_000
     end)() end
 
     @testset "Gate script refuses a foreign repository" begin (function ()

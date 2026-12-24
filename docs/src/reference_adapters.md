@@ -3,7 +3,7 @@
 ## Public API
 
 ```@autodocs
-Modules = [Sparlectra, SparlectraAdapters, SparlectraAdapters.DTFImporter, SparlectraAdapters.MatpowerIO, SparlectraAdapters.FetchMatpowerCase]
+Modules = [Sparlectra, SparlectraAdapters, SparlectraAdapters.DTFImporter, SparlectraAdapters.UCTEImporter, SparlectraAdapters.MatpowerIO, SparlectraAdapters.FetchMatpowerCase]
 Pages = [
   "lib/SparlectraAdapters/src/adapters.jl",
   "lib/SparlectraAdapters/src/SparlectraAdapters.jl",
@@ -25,6 +25,8 @@ Pages = [
   "lib/SparlectraAdapters/src/powsybl/powsybl_mapping.jl",
   "lib/SparlectraAdapters/src/powsybl/powsybl_report.jl",
   "lib/SparlectraAdapters/src/dtf/DTFImporter.jl",
+  "lib/SparlectraAdapters/src/ucte/UCTEImporter.jl",
+  "lib/SparlectraAdapters/src/ucte/converter.jl",
   "src/import/case_import.jl",
   "lib/SparlectraAdapters/src/matpower/FetchMatpowerCase.jl",
   "lib/SparlectraAdapters/src/matpower/MatpowerIO.jl",
@@ -45,7 +47,7 @@ Private = false
 ## Internals
 
 ```@autodocs
-Modules = [Sparlectra, SparlectraAdapters, SparlectraAdapters.DTFImporter, SparlectraAdapters.MatpowerIO, SparlectraAdapters.FetchMatpowerCase]
+Modules = [Sparlectra, SparlectraAdapters, SparlectraAdapters.DTFImporter, SparlectraAdapters.UCTEImporter, SparlectraAdapters.MatpowerIO, SparlectraAdapters.FetchMatpowerCase]
 Pages = [
   "lib/SparlectraAdapters/src/adapters.jl",
   "lib/SparlectraAdapters/src/SparlectraAdapters.jl",
@@ -66,6 +68,8 @@ Pages = [
   "lib/SparlectraAdapters/src/powsybl/powsybl_mapping.jl",
   "lib/SparlectraAdapters/src/powsybl/powsybl_report.jl",
   "lib/SparlectraAdapters/src/dtf/DTFImporter.jl",
+  "lib/SparlectraAdapters/src/ucte/UCTEImporter.jl",
+  "lib/SparlectraAdapters/src/ucte/converter.jl",
   "src/import/case_import.jl",
   "lib/SparlectraAdapters/src/matpower/FetchMatpowerCase.jl",
   "lib/SparlectraAdapters/src/matpower/MatpowerIO.jl",

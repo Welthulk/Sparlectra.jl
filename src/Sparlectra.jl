@@ -387,6 +387,8 @@ export
   LayoutItem,                             # One drawn object of a diagram.
   register_layout_renderer!,                # Register the renderer of net.layout (a renderer package calls it).
   layout_renderer,                         # The registered renderer, nothing without one.
+  tap_changer_positions,                    # Tap changers of a transformer: names, ranges, effect per step.
+  layout_with_branch_switches,             # The layout with a switch at each branch end of a case file.
   layout_item_info,                         # Network data of one drawn object for a renderer.
   getNetLinks,
   calcLinkFlowsKCL!,                      # Compute bus-link flows from KCL.
@@ -735,6 +737,8 @@ include("session.jl")
 include("gc_pause.jl")
 include("config/yamlparams.jl")
 include("controller/control_framework.jl")
+include("import/document_cache.jl")
+include("switching_positions.jl")
 include("config/configuration.jl")
 include("csv_output.jl")
 include("result_csv.jl")
@@ -780,6 +784,7 @@ include("equicircuit.jl")
 include("limits.jl")
 include("losses.jl")
 include("netlayout_renderer.jl")
+include("switching.jl")
 include("numerics/condition_number.jl")
 include("results.jl")
 include("adapters/scf/scf.jl")
@@ -817,6 +822,7 @@ include("powerflow_rectangular/rectangular_final_status.jl")
 include("powerflow_rectangular/rectangular_diagnostics.jl")
 include("powerflow_rectangular/ac_islands.jl")
 include("powerflow_rectangular/rectangular_device_newton.jl")
+include("powerflow_rectangular/island_memory.jl")
 include("powerflow_rectangular/rectangular_network_solver.jl")
 # Standalone DC power flow (rundcpf!). Reuses solver_core.jl's shared
 # slack-reduction helper and powerflow_rectangular/ac_islands.jl's island
@@ -835,6 +841,7 @@ include("stateestimation/measurement_table.jl")
 include("stateestimation/measurement_convert.jl")
 include("numerics/takahashi.jl")
 include("stateestimation/tap_changer_data.jl")
+include("tap_positions.jl")
 include("stateestimation/tap_estimation.jl")
 include("stateestimation/state_estimation.jl")
 include("stateestimation/measurement_placement.jl")

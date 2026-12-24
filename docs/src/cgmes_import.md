@@ -99,13 +99,51 @@ of a class the importer maps are skipped on purpose and do not count.
 | `Terminal.connected`, both ends closed | Normal branch. |
 | `Terminal.connected` of a three-winding end | An open end leaves its leg open at the side bus while another end of the unit is connected; the magnetizing admittance of that end stays at the star point. With every end open or the unit out of service all three legs are out of service. |
 | `PowerTransformerEnd.g`, `.b` | The magnetizing admittance of both ends of a two-winding transformer is summed and put half on each terminal of the branch, the from half behind the tap, as in the SV of the ENTSO-E test configurations (since 0.41.0). A three-winding end puts its admittance at the star point, the leg's arm at its bus is zero (since 0.42.0). The export writes equal arms back per end; a branch with unequal arms (from PowSyBl) writes the smaller arm on both ends and the rest as a `LinearShuntCompensator` at the bus ([Where the magnetizing admittance sits](@ref magnetizing_placement)). |
+| RDF/XML serialization | Besides the flat CGMES form, the abbreviated RDF/XML of a generic RDF writer such as Jena is read: any namespace prefix (the version comes from the CIM namespace URI), identifiers with a base URI (`rdf:about="xx://#_id"` is the object `_id`), objects written inside the property that refers to them, the model header anywhere in the file and several headers in one file (all their model ids satisfy `md:Model.DependentOn`). |
+| Line with r = x = 0 | An `ACLineSegment` or `SeriesCompensator` whose impedance is below `equivalent_branch_min_z_pu` builds no branch. A series compensator, and a line shorter than 1 km or without a length with both ends in one substation, becomes a bus link; the line's `gch`, `bch` become a shunt element of its own with the line's name (a reactor for `bch < 0`, as a UCTE conversion writes shunt reactors). With one end open the shunt hangs on the closed bus and no link is built. A line of 1 km and more, or without a length between two substations, is a conductor without data: it gets standard values of its voltage level (Ohm/km: 0.03 + j0.26 from 300 kV, 0.06 + j0.30 from 200 kV, 0.12 + j0.40 from 60 kV, 0.25 + j0.35 below), without a length over 1 km, with a notice. |
+| Nominal voltage | The `BaseVoltage` of a topological node is its nominal voltage. In a delivery converted from UCTE ([Deliveries converted from UCTE](@ref cgmes_ucte_origin)) it is only the voltage code of the node: where the rated voltages (`ratedU`) of the transformer ends of a galvanic zone (nodes joined by lines, switches and equivalent branches at one base voltage) agree (three quarters within 10 % of their median) and the median deviates by more than 15 % from the base voltage, the median becomes the nominal voltage of the zone, with one notice. A UCTE conversion writes the voltage code (27 kV, 60 or 70 kV) as base voltage of networks that run at 30 to 35 kV or 66 to 75 kV, so solved voltages read 1.2 to 1.4 pu there. Impedances are in Ohm, so only the per-unit base moves, the solution in kV stays the same. |
 | Boundary sets | Cross-border deliveries reference topological nodes that live in the boundary files. Detected through unresolved references, not filenames; the import fails with an explicit message unless `require_boundary = false`. |
-| Import analysis | On abort the importer prints the supplied model files (profile, version, model id), every `md:Model.DependentOn` prerequisite matched against the supplied models (a missing boundary set is named by its model id), an unresolved-reference histogram by class and property, and a verdict. `analyzeCGMES(path = ...)` does it on demand; the Web UI runs it on every upload ([Web UI Reference](webui_reference.md)). |
+| Import analysis | On abort the importer prints the supplied model files (profile, version, model id), every `md:Model.DependentOn` prerequisite matched against the supplied models (a missing boundary set is named by its model id), an unresolved-reference histogram by class and property, and a verdict. `analyzeCGMES(path = ...)` does it on demand; the Web UI runs it on every upload ([Web UI Reference](webui_reference.md)). A large delivery repeats one notice per switch or sourceless component thousands of times: `condenseImportMessages(result.messages)` gives one line per kind with the count and the first element names, the Web UI import report lists that first and the full list folded; `result.messages` stays complete. |
 | Unresolved `TopologicalNode.BaseVoltage` | Cannot be repaired with `require_boundary = false`: real ENTSO-E deliveries keep their base-voltage catalog in the boundary EQ file (see `infer_base_voltages`). |
-| Slack selection | In order: the SV angle reference of the `TopologicalIsland` (`AngleRefTopologicalNode`) when its node carries a `SynchronousMachine`, an `ExternalNetworkInjection` or an `EquivalentInjection` (an X-node of the boundary, as in MicroGrid BE); then `referencePriority ≥ 1` (a notice on ties), a single `ExternalNetworkInjection`, the largest external injection (by `maxP`, else by `\|p\|`), the largest synchronous machine by `ratedS` (a rating of 9999 MVA and above is a placeholder and ranks as none; the rating also breaks ties). Each island gets one reference; every other injection keeps the bus type its own control gives it. The choice is a `notice:` naming the island (the `TopologicalIsland` name from the SV, else the electrical island number). With `equivalent_injection_as_source` an `EquivalentInjection` on the reference node or on a boundary node becomes a voltage-regulating source at the SV voltage of its node; the one on the reference is the slack. The `referencePriority` of every machine and network injection also stays on its unit (`ProSumer.referencePriority`) for island references and N-1 ([Reference priority](slack_vs_source.md#Reference-priority)). |
+| Slack selection | In order: the SV angle reference of the `TopologicalIsland` (`AngleRefTopologicalNode`) when its node carries a `SynchronousMachine`, an `ExternalNetworkInjection` or an `EquivalentInjection` (an X-node of the boundary, as in MicroGrid BE); then `referencePriority ≥ 1` (a notice on ties), a single `ExternalNetworkInjection`, the largest external injection (by `maxP`, else by `\|p\|`), the largest synchronous machine by `ratedS` (a rating of 9999 MVA and above is a placeholder and ranks as none). Several units at the strongest `referencePriority` are ranked by the bus count of their electrical island, then by rating, so a unit in a small fragment does not leave the main grid without a reference. Each island gets one reference; every other injection keeps the bus type its own control gives it. The choice is a `notice:` naming the island (the `TopologicalIsland` name from the SV, else the electrical island number). With `equivalent_injection_as_source` an `EquivalentInjection` on the reference node or on a boundary node becomes a voltage-regulating source at the SV voltage of its node; the one on the reference is the slack. The `referencePriority` of every machine and network injection also stays on its unit (`ProSumer.referencePriority`) for island references and N-1 ([Reference priority](slack_vs_source.md#Reference-priority)). |
 | Sourceless parts | Components without a source are de-energized (injections zeroed, branches out of service, buses isolated at voltage 0) with one message each and one notice with their number, their buses and the load left unsupplied, instead of aborting the power flow. A source is a generator-type unit with P > 0 (generator sign) or with voltage regulation, also of a remote bus in its island with `machine_control = true` (see Machine remote voltage control below); a unit without regulation that has P = 0 or draws power is none, so an island whose units only draw power is de-energized. A load is never a source, also not one that feeds power in. The unsupplied load includes the power the drawing units drew; the power that loads fed in is reported separately as dropped load infeed. |
-| Islands without a reference | With `multi_slack = true` (default), an energized electrical island with infeed (a unit with P > 0 in generator sign) but without slack and without a voltage-regulating unit gets a slack from the importer. Slack candidates are only units with infeed, `EnergySource` and `PowerElectronicsConnection` included, which the slack choice above passes over; a unit with P = 0 or drawing power is never one, also not by `referencePriority`. Among them: the strongest `referencePriority`, else the largest active power reserve (`maxP` minus P) on a bus of degree greater than 1, else the largest infeed on a bus of degree greater than 1, and only when no such bus carries infeed, the largest infeed on a bus of degree 1 (both buses of a two-bus island have degree 1). Its voltage setpoint is the start (SV) voltage of its bus. Each choice is a `warning:` in the import messages, one notice counts them; for a `PowerElectronicsConnection` the warning adds that its unit type is unknown and that it is assumed grid-following, because a converter that only follows the grid cannot hold an island. A unit whose [`DynamicData`](@ref) states it grid-following (`unit_type = GridFollowingUnit`) is no candidate; an island whose units are all grid-following is switched off like a sourceless part, with a warning, and one where such units carry all the infeed next to units of other type gets no slack and a warning ([Dynamic Unit Data](@ref dynamic_data)). Without a slack the island-wise solve would hold a promoted unit at its start voltage, and the result there would depend on the start value only. |
+| Islands without a reference | With `multi_slack = true` (default), an energized electrical island with infeed (a unit with P > 0 in generator sign) but without slack and without a voltage-regulating unit gets a slack from the importer. Slack candidates are only units with infeed, `EnergySource` and `PowerElectronicsConnection` included, which the slack choice above passes over; a unit with P = 0 or drawing power is never one, also not by `referencePriority`. Among them: the strongest `referencePriority` (several units at that value are ranked by the rules that follow, so their size decides and not their order in the delivery), else the largest active power reserve (`maxP` minus P) on a bus of degree greater than 1, else the largest infeed on a bus of degree greater than 1, and only when no such bus carries infeed, the largest infeed on a bus of degree 1 (both buses of a two-bus island have degree 1). Its voltage setpoint is the start (SV) voltage of its bus. Each choice is a `warning:` in the import messages, one notice counts them; for a `PowerElectronicsConnection` the warning adds that its unit type is unknown and that it is assumed grid-following, because a converter that only follows the grid cannot hold an island. A unit whose [`DynamicData`](@ref) states it grid-following (`unit_type = GridFollowingUnit`) is no candidate; an island whose units are all grid-following is switched off like a sourceless part, with a warning, and one where such units carry all the infeed next to units of other type gets no slack and a warning ([Dynamic Unit Data](@ref dynamic_data)). Without a slack the island-wise solve would hold a promoted unit at its start voltage, and the result there would depend on the start value only. |
 | Bus on a closed switch only | A bus without an in-service branch is marked isolated, also when a closed switch joins it to a bus with one. The solver still merges such a bus with that bus and solves it, and the SV comparison compares it at the voltage of its switch group. The import message counts these buses apart. |
+
+## [Deliveries converted from UCTE](@id cgmes_ucte_origin)
+
+Transmission network models are often built in the UCTE format and
+converted to CGMES afterwards. Such a delivery keeps conventions of UCTE
+that read wrong as CGMES. The import detects it and applies the UCTE rules.
+
+**Detection.** A conversion keeps the UCTE node code as the name of a
+topological node (eight characters, the 7th the voltage code) and writes
+the voltage of that code as `BaseVoltage`. A delivery counts as converted
+when at least 90 % of its topological nodes with a nominal voltage have
+such a name (60 kV is taken for code 6 as well as the 70 kV of the format).
+One notice states the verdict with the node counts.
+`CGMESImporter.ucteOrigin(store)` answers the question alone, and
+`result.topo.ucte_origin` states it for an import.
+`importCGMES(...; ucte_origin = true)` or `false` sets the verdict instead
+of the detection.
+
+**Rules applied to a converted delivery.**
+
+| Data | Meaning in UCTE | Import |
+|---|---|---|
+| `BaseVoltage` | the voltage code of the node (27 kV for networks at 33 or 35 kV, 60 or 70 kV for networks at 66 to 75 kV) | the nominal voltage of a galvanic zone comes from the rated voltages of its transformer windings where they agree and deviate by more than 15 % (row "Nominal voltage" above); any other delivery keeps its `BaseVoltage` |
+| `referencePriority` 1 | the slack node of an island, not a rank among units; the delivery has no SV that names references | with `multi_slack` every such unit is the reference of its electrical island, at its voltage setpoint (the start voltage without one); the one in the largest island is the primary slack. Two of them in one island: the first holds it, the other regulates, with a notice |
+
+Voltage setpoints well above 1 pu are regular there: a 380 kV network is
+run near 400 to 410 kV, and the nominal voltage of the code stays 380 kV.
+
+Other repairs such a conversion usually needs do not depend on the verdict,
+they apply to every delivery: a line with r = x = 0 becomes a bus link with
+its charging as a reactor (UCTE has no shunt element, a conversion writes
+reactors as lines), and missing reactive limits leave the band of the
+regulating machines open (rows "Line with r = x = 0" and the Q limits
+below). The UCTE file itself is read by the UCTE adapter
+([UCTE format](ucte_format.md)).
 
 ## [Asymmetric EquivalentBranch](@id cgmes_eb_phase_stamp)
 
@@ -222,6 +260,14 @@ or closes them without a new import.
   retained switches with mRID, name, link and position. The next power
   flow or state estimation builds its link groups, islands, Ybus,
   measurement assignment and observability from the new status.
+- **From the configuration.** `cgmes_import.switch_positions` (default `[]`)
+  lists switches as `mRID=open` or `mRID=closed`. A CGMES run keeps each of
+  them as a link and sets it to the given position, whatever the delivery
+  says; the import message counts the switches set. An entry the import
+  cannot keep as a link (unknown mRID, a switch that is not part of the
+  model) or a position other than `open` and `closed` stops the import. The
+  line diagram of the Web UI writes this key when a switch is operated
+  there ([Line diagram](@ref webui_line_diagram_switching)).
 - **Measurements at an open switch.** A flow measurement on an open link
   stays in the set as a measurement of the value 0: its residual is the
   measured value, so a flow over a switch reported open shows in J and in
@@ -257,9 +303,10 @@ The keys that steer a CGMES import: where the delivery is, the system base, whet
 | `cgmes_import.placeholder_guards` | `warn_skip` | Behavior of the placeholder guards (implausible shunt admittances, tap corrections outside 0.5 … 2.0). `warn_skip`: keep the filler value out of the solve with a warning. `strict`: abort the import with an error naming the object. Allowed values: `warn_skip`, `strict`. |
 | `cgmes_import.infer_base_voltages` | `false` | Reconstruct missing nominal voltages when the delivery ships without its `BaseVoltage` catalog: nodes are seeded from the SV voltages (kV, snapped to the standard level series) and transformer rated voltages, then the levels propagate across level-preserving equipment (anything but a transformer). All substitutions are summarized as one `warning:` with per-source and per-level counts. Pair with `require_boundary: false`; nodes that stay unresolved still abort with the import analysis. Allowed values: `true`, `false`. |
 | `cgmes_import.area_source` | `model_authority` | Area of each bus, the partition of the multi-area state estimation ([Bus areas](@ref cgmes_bus_areas)): `model_authority` (the operator model), `sub_geographical_region`, `geographical_region` (the region of the substation), or `none`. |
+| `cgmes_import.switch_positions` | `[]` | Switches kept as links and set to a position, each as `mRID=open` or `mRID=closed` ([Retained switches](@ref cgmes_retained_switches)). A switch named twice, an unknown mRID or another position is an error. |
 | `cgmes_import.reader` | `default` | Reader that reads the headers of a delivery and builds the CGMES store from its documents. `default` is the built-in reader; another value names an alternative CGMES reader registered in the running session, an unknown name is an error. |
 | `cgmes_import.hvdc_mode` | `injections` | HVDC converter handling. `injections`: fixed PCC injections with the SSH operating point; areas joined only through HVDC stay separate islands. `paired_control`: the same injections plus one steerable `HvdcPairControl` per detected converter pair; the DC topology (`ACDCConverterDCTerminal`, `DCNode`, `DCLineSegment`) groups the converters into links, the transfer and loss are derived from the two SSH operating points, and the outer loop keeps the pairing exact. Detection runs in both modes and names every pair in the import messages; a pair that cannot be attached (skipped converter, inconsistent snapshot) degrades to the fixed injections with a notice. Allowed values: `injections`, `paired_control`. |
-| `cgmes_import.start_values` | `auto` | Newton-Raphson start state for CGMES runs. `auto`: the delivery's `SvVoltage` state when it carries one, else the flat start. `sv`: always the imported state. `flat`: always the flat start. With an SV start the other start-value machines (`start_projection`, `dc_seed_unconditional`, `start_mode.rotate_behind_pst`, `start_current_iteration`, `apslf_start`) are forced off for the run. An explicit `sv` or `flat` wins over `power_flow.flatstart`; under `auto` a set `power_flow.flatstart` chooses the flat start although the delivery carries an SV state. MATPOWER and DTF runs ignore this key. The resolved decision (what `auto` chose, overridden keys) is logged to `run.log` and `cgmes_import_report.md`; the SV comparison (`sv_compare.csv`) runs in every mode. Allowed values: `auto`, `flat`, `sv`. |
+| `cgmes_import.start_values` | `auto` | Newton-Raphson start state for CGMES runs. `auto`: the delivery's `SvVoltage` state when it carries one, else the flat start. `sv`: always the imported state. `dc`: the flat start magnitudes with the angles of a DC power flow (`power_flow.start_mode.dc_seed_unconditional`), whose phase-shifter injections a flat start leaves entirely across the shifter impedance; needs `solver: rectangular` without `apslf_start`. `flat`: always the flat start. With an SV start the other start-value machines (`start_projection`, `dc_seed_unconditional`, `start_mode.rotate_behind_pst`, `start_current_iteration`, `apslf_start`) are forced off for the run. An explicit `sv`, `dc` or `flat` wins over `power_flow.flatstart`; under `auto` a set `power_flow.flatstart` chooses the flat start although the delivery carries an SV state. MATPOWER and DTF runs ignore this key. The resolved decision (what `auto` chose, overridden keys) is logged to `run.log` and `cgmes_import_report.md`; the SV comparison (`sv_compare.csv`) runs in every mode. Allowed values: `auto`, `flat`, `dc`, `sv`. |
 
 ### Implausible voltage setpoints
 
@@ -303,6 +350,16 @@ Q(U) characteristic ([Voltage Dependent Control](voltage_dependent_control.md))
 and curve-derived limits. Under [distributed slack](powerflow_configuration.md)
 the λ_P correction shifts machine P; the curve limits stay at the SSH
 operating point.
+
+A synchronous machine without a usable pair (no curve, `minQ`/`maxQ`
+missing, equal or inverted) gets the band ±max(`ratedS`, baseMVA). When
+that holds for more than half of the voltage regulating machines, the
+delivery states no reactive limits (a UCTE conversion writes the optional
+UCTE limits for a few units only); a substitute band of baseMVA would then
+hold back most units. Their band stays open instead (no Q limit), a unit
+with remote voltage control keeps the substitute band because its
+controller needs a finite range. Either way one notice counts the machines
+and names the first five.
 
 ### [EnergySource](@id cgmes_energy_source)
 
@@ -552,6 +609,9 @@ The contract of a renderer:
   (`LayoutItem.index != 0`) carries the attributes `data-kind` (the
   `LayoutItem.kind`) and `data-index` (the `LayoutItem.index`), so a page can
   attach values to it;
+- a switch with an mRID (`LayoutItem.mrid`) carries `data-mrid` and
+  `data-open`, and is drawn with `data-kind="switch"` also when the import
+  did not keep it (`data-index="0"`), so the Web UI can operate it;
 - it throws `ArgumentError` when the net has no layout or no diagram of that
   number;
 - it reads the net through `net.layout` and [`layout_item_info`](@ref)

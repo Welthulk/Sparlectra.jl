@@ -13,7 +13,7 @@
 # limitations under the License.
 
 # file: lib/SparlectraAdapters/src/SparlectraAdapters.jl
-# purpose: the format adapters of Sparlectra: MATPOWER, DTF, PowSyBl, CGMES
+# purpose: the format adapters of Sparlectra: MATPOWER, DTF, UCTE, PowSyBl, CGMES
 #          and PGM import, conversion to SCF and export. Registers its case
 #          importers and configuration sections with the core in __init__.
 #          The files were part of the module Sparlectra up to 1.5; they work
@@ -24,7 +24,8 @@
     SparlectraAdapters
 
 The format adapters of Sparlectra: MATPOWER (`.m`, `.jl`), DTF decks,
-PowSyBl (`.xiidm`, `.powsybl` bundles), CGMES deliveries and PGM, each with
+PowSyBl (`.xiidm`, `.powsybl` bundles), CGMES deliveries, UCTE-DEF files
+(`.uct`) and PGM, each with
 its importer, its converter to the Sparlectra Case Format and, where the
 format has one, its exporter. `using SparlectraAdapters` registers the
 importers with `Sparlectra.import_case` and `run_sparlectra` and the
@@ -58,6 +59,7 @@ import Sparlectra: ApslfStartConfig, CaseImporter,
   _apply_start_modes!, _as_auto_profile_symbol_cfg, _as_bool_cfg, _as_float_cfg, _as_string_cfg, 
   _as_symbol_cfg, _auto_profile_row_value, _auto_timing_mode, _aux_bus_flat_start!, branch_terminal_state, 
   _buildQLimits!, _cgmesOrderedPair, _cgmesTrafoPairKey, _compact_run_summary, _config_flat_difference, 
+  _DOCUMENT_CACHE, _cached_document, _apply_tap_positions!, _parse_switch_position, _validate_switch_positions,
   _config_id_list, _copy_config_with, _copy_model_with, _copy_powerflow_with, _copy_sparlectra_with_powerflow, 
   _copy_start_current_iteration_with, _copy_start_mode_with, _du_tap_split, _flatstart_profile_config, 
   _import_sparlectra_context, _is_aux_node, machine_controllers, _merged_section, _open_terminal_yin, 
@@ -94,8 +96,9 @@ include("matpower/MatpowerIO.jl")
 include("matpower/createnet_powermat.jl")
 include("matpower/matpower_start.jl")
 include("dtf/DTFImporter.jl")
+include("ucte/UCTEImporter.jl")
 include("cgmes/CGMESImporter.jl")
-import .CGMESImporter: summarizeCGMES, createNetFromCGMES, importCGMES, compareWithSV, cgmesMeasurementKeys, generateMeasurementTableFromSV, CGMESSeriesInput, CGMESSeriesClassDiff, CGMESSeriesPair, CGMESSeriesReport, checkCGMESSeries, printCGMESSeriesReport, writeCGMESSeriesReport, CGMESSeriesError, CGMESSnapshotDelta, CGMESSeriesUnion, buildCGMESSeriesUnion, compareSnapshotReproduction, analyzeCGMES, shortCircuitCoverage, printShortCircuitCoverage, writeCGMESFiles, CGMESLineShortCircuit, cgmesLineShortCircuitData, writeCGMESStateProfiles, writeCGMESDiagramLayout, dynamicsReportLines
+import .CGMESImporter: summarizeCGMES, createNetFromCGMES, importCGMES, compareWithSV, cgmesMeasurementKeys, generateMeasurementTableFromSV, CGMESSeriesInput, CGMESSeriesClassDiff, CGMESSeriesPair, CGMESSeriesReport, checkCGMESSeries, printCGMESSeriesReport, writeCGMESSeriesReport, CGMESSeriesError, CGMESSnapshotDelta, CGMESSeriesUnion, buildCGMESSeriesUnion, compareSnapshotReproduction, analyzeCGMES, shortCircuitCoverage, printShortCircuitCoverage, writeCGMESFiles, CGMESLineShortCircuit, cgmesLineShortCircuitData, writeCGMESStateProfiles, writeCGMESDiagramLayout, dynamicsReportLines, condenseImportMessages
 include("cgmes/glue.jl")
 include("cgmes/qsts_glue.jl")
 include("matpower/exportMatPower.jl")
@@ -118,12 +121,14 @@ export CGMESAdapter, CGMESAdapterOptions, CGMESEventSeries, CGMESImporter, CGMES
   analyzeCGMES, buildCGMESSeriesUnion, build_net_from_powsybl, cgmesLineShortCircuitData, cgmesMeasurementKeys, 
   cgmes_adapter_options, cgmes_enrich_case!, checkCGMESSeries, compareSnapshotReproduction, compareWithSV, 
   configured_matpower_cases, convert_case, createNetFromCGMES, createNetFromDTFFile, createNetFromMatPowerFile, 
-  dtf_adapter_options, dynamicsReportLines, ensure_casefile, format_powsybl_report, 
+  condenseImportMessages, dtf_adapter_options, dynamicsReportLines, ensure_casefile, format_powsybl_report, 
   generateMeasurementTableFromSV, importCGMES, matpower_adapter_options, matpower_export_config, 
   matpower_import_config, powsybl_adapter_options, printCGMESSeriesReport, printShortCircuitCoverage, 
   read_powsybl_bundle, run_matpower_case, run_sparlectra_cases, shortCircuitCoverage, summarizeCGMES, 
   writeCGMESDiagramLayout, writeCGMESFiles, writeCGMESSeriesReport, writeCGMESStateProfiles, 
   writeMatpowerCasefile, write_powsybl_bundle
+# the UCTE-DEF adapter
+export UCTEAdapter, UCTEAdapterOptions, UCTEImporter, createNetFromUCTEFile, ucte_adapter_options
 # END exports
 
 function __init__()

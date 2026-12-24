@@ -25,11 +25,14 @@ Bus-branch view of a CGMES delivery (TP profile present).
 - `vn_kV`: TopologicalNode mRID → nominal voltage.
 - `terminals`: ConductingEquipment mRID → its terminals sorted by
   `sequenceNumber` (1-based positions).
+- `ucte_origin`: the delivery is a conversion from the UCTE format
+  ([`ucteOrigin`](@ref)) and the UCTE rules of the import apply.
 """
 struct CGMESTopology
   bus_name::Dict{String,String}
   vn_kV::Dict{String,Float64}
   terminals::Dict{String,Vector{CIMObject}}
+  ucte_origin::Bool
 end
 
 function _nominalVoltageOfTN(store::CGMESStore, tn::CIMObject)::Union{Nothing,Float64}
@@ -44,13 +47,53 @@ function _nominalVoltageOfTN(store::CGMESStore, tn::CIMObject)::Union{Nothing,Fl
   return nothing
 end
 
+# Share of the topological nodes whose name must be a UCTE node code with
+# the voltage code of their BaseVoltage for a delivery to count as a
+# conversion from UCTE.
+const _CGMES_UCTE_ORIGIN_SHARE = 0.9
+
 """
-    buildTopology(store) -> CGMESTopology
+    ucteOrigin(store) -> NamedTuple
+
+Whether a delivery is a conversion from the UCTE data exchange format.
+Such a conversion keeps the UCTE node code as the name of a topological
+node: eight characters, the 7th the voltage code, and it writes the voltage
+of that code as `BaseVoltage` (0 = 750, 1 = 380, 2 = 220, 3 = 150, 4 = 120,
+5 = 110, 6 = 70, 7 = 27, 8 = 330, 9 = 500 kV; 60 kV is taken for code 6 as
+well, conversions write it). The delivery counts as converted when at least
+90 % of its topological nodes with a nominal voltage have such a name.
+
+Returns `(detected, coded, nodes)`: the verdict, the number of nodes named
+by a matching UCTE code and the number of nodes with a nominal voltage.
+"""
+function ucteOrigin(store::CGMESStore)
+  nodes = 0
+  coded = 0
+  for tn in objectsOf(store, :TopologicalNode)
+    vn = _nominalVoltageOfTN(store, tn)
+    vn === nothing && continue
+    nodes += 1
+    name = str(tn, :name)
+    name === nothing && continue
+    cs = collect(name)
+    length(cs) == 8 || continue
+    kv = get(UCTE_VOLTAGE_CODES, cs[7], nothing)
+    kv === nothing && continue
+    (abs(vn - kv) <= 0.5 || (cs[7] == '6' && abs(vn - 60.0) <= 0.5)) && (coded += 1)
+  end
+  return (detected = nodes > 0 && coded >= _CGMES_UCTE_ORIGIN_SHARE * nodes, coded = coded, nodes = nodes)
+end
+
+"""
+    buildTopology(store; infer_base_voltages = false, messages = nothing, ucte_origin = nothing) -> CGMESTopology
 
 Derive the bus set and the equipment→bus lookup from the TP profile.
-Deterministic bus naming.
+Deterministic bus naming. `ucte_origin` states whether the delivery is a
+conversion from UCTE (`nothing`: detected with [`ucteOrigin`](@ref)); for
+such a delivery the nominal voltage of a zone is checked against its
+transformer windings, with one notice.
 """
-function buildTopology(store::CGMESStore; infer_base_voltages::Bool = false, messages::Union{Nothing,Vector{String}} = nothing)::CGMESTopology
+function buildTopology(store::CGMESStore; infer_base_voltages::Bool = false, messages::Union{Nothing,Vector{String}} = nothing, ucte_origin::Union{Nothing,Bool} = nothing)::CGMESTopology
   bus_name = Dict{String,String}()
   vn_kV = Dict{String,Float64}()
 
@@ -105,7 +148,101 @@ function buildTopology(store::CGMESStore; infer_base_voltages::Bool = false, mes
   for v in values(terminals)
     sort!(v; by = t -> something(num(t, :sequenceNumber), 1.0))
   end
-  return CGMESTopology(bus_name, vn_kV, terminals)
+  # A conversion from UCTE: its BaseVoltage is only the voltage code of the
+  # node, so the transformer windings decide the nominal voltage of a zone.
+  # Any other delivery states its BaseVoltage itself and keeps it.
+  origin = ucte_origin === nothing ? ucteOrigin(store) : (detected = ucte_origin, coded = 0, nodes = 0)
+  if origin.detected
+    if messages !== nothing
+      why = ucte_origin === nothing ? "conversion from the UCTE format detected ($(origin.coded) of $(origin.nodes) node names are UCTE node codes with the voltage code of their BaseVoltage)" : "delivery stated as a conversion from the UCTE format (ucte_origin = true)"
+      push!(messages, "notice: $(why); UCTE rules apply: the BaseVoltage is a voltage code and is checked against the transformer windings, a unit with referencePriority 1 is the reference of its electrical island")
+    end
+    _correctZoneNominalVoltages!(store, vn_kV, terminals, messages)
+  end
+  return CGMESTopology(bus_name, vn_kV, terminals, origin.detected)
+end
+
+# Deviation of the transformer windings from the BaseVoltage of their zone
+# above which the windings give the nominal voltage of the zone.
+const _CGMES_ZONE_VN_DEVIATION = 0.15
+# Share of the windings of a zone that must lie within 10 % of their median
+# for the median to count as the zone's voltage.
+const _CGMES_ZONE_VN_AGREEMENT = 0.75
+
+# Nominal voltage per galvanic zone from the transformer windings, applied
+# to a delivery converted from UCTE (buildTopology). A UCTE
+# conversion writes the BaseVoltage of the UCTE voltage code (27 kV for code
+# 7, 60 kV for code 6), while the network runs at 30 to 35 kV or 66 to 70 kV:
+# a solved 37 kV bus reads 1.37 pu and every voltage band check is off. A
+# zone is the set of topological nodes joined by equipment other than
+# transformers (lines, switches, equivalent branches) at one BaseVoltage.
+# When the rated voltages (ratedU) of the transformer ends in a zone agree
+# (_CGMES_ZONE_VN_AGREEMENT within 10 % of their median) and the median
+# deviates by more than _CGMES_ZONE_VN_DEVIATION from the BaseVoltage, the
+# median becomes the nominal voltage of every node of the zone. The physics
+# stay the same: impedances, susceptances and voltages are given in ohm,
+# siemens and kV, only the per-unit base moves. One notice for all zones.
+function _correctZoneNominalVoltages!(store::CGMESStore, vn_kV::Dict{String,Float64}, terminals::Dict{String,Vector{CIMObject}}, messages::Union{Nothing,Vector{String}})
+  isempty(vn_kV) && return nothing
+  ids = collect(keys(vn_kV))
+  pos = Dict(id => i for (i, id) in enumerate(ids))
+  parent = collect(eachindex(ids))
+  function root(i)
+    while parent[i] != i
+      parent[i] = parent[parent[i]]
+      i = parent[i]
+    end
+    return i
+  end
+  transformer_classes = (:PowerTransformer,)
+  for (eq_mrid, ts) in terminals
+    length(ts) >= 2 || continue
+    eq = get(store.objects, eq_mrid, nothing)
+    (eq === nothing || eq.class in transformer_classes) && continue
+    tns = [tnOfTerminal(t) for t in ts]
+    any(isnothing, tns) && continue
+    all(tn -> haskey(pos, tn), tns) || continue
+    a = pos[tns[1]]
+    for tn in tns[2:end]
+      b = pos[tn]
+      vn_kV[ids[a]] == vn_kV[ids[b]] || continue
+      ra, rb = root(a), root(b)
+      ra == rb || (parent[rb] = ra)
+    end
+  end
+  # the rated voltages of the transformer ends per zone
+  rated = Dict{Int,Vector{Float64}}()
+  for e in objectsOf(store, :PowerTransformerEnd)
+    u = num(e, :ratedU)
+    (u === nothing || !(u > 0.0)) && continue
+    t = get(store.objects, get(e.refs, :Terminal, ""), nothing)
+    t === nothing && continue
+    tn = tnOfTerminal(t)
+    (tn === nothing || !haskey(pos, tn)) && continue
+    push!(get!(Vector{Float64}, rated, root(pos[tn])), u)
+  end
+  corrected = Dict{Tuple{Float64,Float64},Int}()
+  new_vn = Dict{Int,Float64}()
+  for (z, us) in rated
+    base = vn_kV[ids[z]]
+    med = sort(us)[(length(us) + 1) ÷ 2]
+    abs(med / base - 1.0) > _CGMES_ZONE_VN_DEVIATION || continue
+    count(u -> abs(u / med - 1.0) <= 0.1, us) >= _CGMES_ZONE_VN_AGREEMENT * length(us) || continue
+    new_vn[z] = med
+  end
+  isempty(new_vn) && return nothing
+  for (i, id) in enumerate(ids)
+    z = root(i)
+    haskey(new_vn, z) || continue
+    key = (vn_kV[id], new_vn[z])
+    corrected[key] = get(corrected, key, 0) + 1
+    vn_kV[id] = new_vn[z]
+  end
+  if messages !== nothing
+    text = join(("$(n) node(s) $(k[1]) -> $(k[2]) kV" for (k, n) in sort!(collect(corrected); by = x -> -x[2])), ", ")
+    push!(messages, "notice: nominal voltage taken from the transformer windings where the BaseVoltage deviates by more than $(round(Int, 100 * _CGMES_ZONE_VN_DEVIATION)) %: $(length(new_vn)) zone(s), $(text)")
+  end
+  return nothing
 end
 
 """TopologicalNode mRID of terminal `t`, or `nothing`."""

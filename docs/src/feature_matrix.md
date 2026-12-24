@@ -96,7 +96,8 @@ What Sparlectra can do. Details are on the linked pages.
 | Physical units, 50/60 Hz | ✅ | | [Component types](component_types.md) |
 | Branch model | ✅ | | [Branch model](branchmodel.md) |
 | Bus links | ✅ | `addLink!` | [Links](links.md) |
-| Switching | ✅ | `setSwitchStatus!` | [Retained switches](@ref cgmes_retained_switches) |
+| Switching | ✅ | `setSwitchStatus!`, `cgmes_import.switch_positions`, `model.switch_positions`, a click on the Web UI line diagram | [Retained switches](@ref cgmes_retained_switches) |
+| Tap changers set by hand | ✅ | `model.tap_positions`, `tap_changer_positions`, the box of a transformer on the Web UI line diagram | [Tap positions](@ref tap_positions) |
 | Bus shunt models | ✅ | | [Branch model](branchmodel.md) |
 | Dynamic unit data | ✅ | | [Dynamic data](@ref dynamic_data) |
 | Synthetic grids | ✅ | | [Synthetic grids](synthetic_grids.md) |
@@ -108,6 +109,7 @@ What Sparlectra can do. Details are on the linked pages.
 | CGMES import | ✅ | `importCGMES` | [CGMES import](cgmes_import.md) |
 | Node-breaker | ✅ | | [CGMES import](cgmes_import.md) |
 | Import analysis | ✅ | `analyzeCGMES` | [CGMES import](cgmes_import.md) |
+| Deliveries converted from UCTE | ✅ | detected, UCTE rules for nominal voltage and island references | [CGMES import](@ref cgmes_ucte_origin) |
 | CGMES export | ✅ | | [CGMES export](cgmes_export.md) |
 | State of an imported net (SSH, SV, TP, DL) | ✅ | `writeCGMESStateProfiles` | [CGMES export](@ref cgmes_state_export) |
 | SCF format | ✅ | | [SCF](scf.md) |
@@ -115,6 +117,7 @@ What Sparlectra can do. Details are on the linked pages.
 | PowSyBl import | ✅ | | [PowSyBl import](powsybl_import.md) |
 | MATPOWER | ✅ | | [MATPOWER](matpower.md) |
 | DTF import | ✅ | | [DTF format](dtf_format.md) |
+| UCTE import | ✅ | `createNetFromUCTEFile` | [UCTE format](ucte_format.md) |
 
 ## Workflow and tooling
 

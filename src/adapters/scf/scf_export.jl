@@ -36,8 +36,19 @@
 # extra.<branch or shunt>.pu; a 1.2 reader refuses a 1.3 file by its
 # revision, so it never reads pu values as SI. 1.3 also carries the optional
 # key `estimation` in sparlectra.tap_changer_models entries (the tap changer
-# sets of the state estimation, 0.60.0).
+# sets of the state estimation, 0.60.0). 1.4 adds the optional block
+# sparlectra.layout and nothing else, so a file without that block is written
+# as 1.3: Sparlectra 1.4.1 and older refuse a 1.4 file by its revision.
 const SCF_FORMAT_VERSION = "1.4"
+const SCF_FORMAT_VERSION_NO_LAYOUT = "1.3"
+
+# The revision a file is written with. A case read from an older file keeps
+# its revision (its rows have the shape of that revision); only a layout
+# block lifts 1.2 and 1.3 to the current one.
+function _scf_written_revision(revision::AbstractString, has_layout::Bool)::String
+  has_layout && return revision in ("1.2", "1.3") ? SCF_FORMAT_VERSION : String(revision)
+  return revision == SCF_FORMAT_VERSION ? SCF_FORMAT_VERSION_NO_LAYOUT : String(revision)
+end
 
 """What `exportSCF(...; layout)` does with `net.layout`: `:embedded` writes the
 `sparlectra.layout` block (default), `:none` leaves it out."""
@@ -1563,7 +1574,8 @@ function net_to_scf(
   # and the first export of a CGMES import is the fixed point of the writer
   isempty(net.cgmes_ids) || (meta["cgmes_ids"] = Dict{String,Any}(String(k) => String(v) for (k, v) in net.cgmes_ids))
 
-  spar = Dict{String,Any}("format_version" => SCF_FORMAT_VERSION, "meta" => meta, "roles" => _scf_roles(net, ids), "extra" => _scf_extra(net, ids))
+  has_layout = layout === :embedded && net.layout !== nothing
+  spar = Dict{String,Any}("format_version" => _scf_written_revision(SCF_FORMAT_VERSION, has_layout), "meta" => meta, "roles" => _scf_roles(net, ids), "extra" => _scf_extra(net, ids))
   units === :pu && _scf_write_pu_blocks!(spar, net, ids)
   components = Dict{String,Any}()
   taps = _scf_tap_changers(net, ids)
@@ -1602,7 +1614,7 @@ function net_to_scf(
   # the numbers are written per node in extra.<node>.area
   isempty(net.area_names) || (spar["areas"] = Dict{String,Any}(string(k) => v for (k, v) in net.area_names))
   # the single-line diagram layout (SCF 1.4), unless layout = :none
-  (layout === :embedded && net.layout !== nothing) && (spar["layout"] = _scf_layout_block(net, ids))
+  has_layout && (spar["layout"] = _scf_layout_block(net, ids))
   if !isempty(meas_rows)
     block = Dict{String,Any}("rows" => meas_rows)
     # where the values came from, and above all WHETHER THEY CARRY NOISE: a

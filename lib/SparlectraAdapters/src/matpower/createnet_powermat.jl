@@ -178,13 +178,28 @@ function _matpower_bus_names(mpc, busData, BUS_I::Int; apply_bus_names::Bool, na
     end
     return names
   end
-  seen = Set{String}()
-  for (row_index, row) in enumerate(eachrow(busData))
-    bname = bus_name[row_index]
+  count = Dict{String,Int}()
+  for (row_index, bname) in enumerate(bus_name)
     !isempty(bname) || throw(ArgumentError("MATPOWER bus_name at row $(row_index) is empty."))
-    bname in seen && throw(ArgumentError("Duplicate MATPOWER bus_name `$(bname)`; cannot import ambiguous bus names."))
+    count[bname] = get(count, bname, 0) + 1
+  end
+  # Synthetic cases (ACTIVSg, SyntheticUSA) repeat substation names. A name
+  # that occurs more than once gets the bus number appended on every bus that
+  # carries it, so each bus keeps a readable, unique name.
+  seen = Set{String}()
+  ndup = 0
+  for (row_index, row) in enumerate(eachrow(busData))
+    bname = String(bus_name[row_index])
+    if count[bname] > 1
+      bname = string(bname, " #", Int(row[BUS_I]))
+      ndup += 1
+    end
+    bname in seen && throw(ArgumentError("MATPOWER bus_name `$(bname)` is not unique after appending bus numbers to repeated names."))
     push!(seen, bname)
     names[Int(row[BUS_I])] = bname
+  end
+  if ndup > 0 && _matpower_first_bus_name_fallback!(name, busData, brData)
+    @warn "MATPOWER bus_name repeats names; the bus number is appended to each repeated name." buses = ndup
   end
   return names
 end

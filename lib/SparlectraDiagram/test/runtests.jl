@@ -82,6 +82,17 @@ end
     @test occursin("(out of service)</title>", off)
     # the script that adds the lines without flow of a run and names them
     @test occursin("'no flow: '", off) && occursin("/^[PQ] at /", off)
+    # a switch with an mRID names it and its position, also one the import
+    # did not keep (index 0): delivered open, it is drawn hollow and clickable
+    sw = items[7]
+    items[7] = LayoutItem(:switch, sw.index, sw.legs, sw.points, sw.rotation, "_SW1", false)
+    push!(items, LayoutItem(:switch, 0, Int[], [(5.0, 5.0)], 0.0, "_SW2", true))
+    named = netDiagramSVG(net)
+    items[7] = sw
+    pop!(items)
+    @test occursin("data-kind=\"switch\" data-index=\"$(sw.index)\" style=\"cursor:pointer\" data-mrid=\"_SW1\" data-open=\"true\"", named)
+    @test occursin("fill=\"#0b0f14\" stroke=\"#e6edf3\" stroke-width=\"1.5\" data-kind=\"switch\" data-index=\"0\" style=\"cursor:pointer\" data-mrid=\"_SW2\" data-open=\"true\"><title>_SW2 (open)</title>", named)
+    @test !occursin("data-mrid", svg)
   end
 
   @testset "errors" begin
@@ -160,16 +171,50 @@ end
     end)()
   end
 
+  @testset "drawing below the legend" begin
+    # an object at the upper left moves the drawing below the buttons and the
+    # legend; with that corner empty the margin stays as it is
+    net = small_net_with_layout()
+    d = net.layout.diagrams[1]
+    ytop(svg) = minimum(parse(Float64, m[1]) for m in eachmatch(r"<polyline points=\"[\d.]+,([\d.]+) ", svg))
+    legend_bottom(svg) = 38 + maximum(parse(Int, m[1]) for m in eachmatch(r"<g class=\"sld-leg-kv\"[^>]*><rect[^>]* height=\"(\d+)\"", svg))
+    ps = [p for it in d.items for p in it.points]
+    x0, y0 = minimum(first, ps), net.layout.y_down ? minimum(last, ps) : maximum(last, ps)
+    x1 = maximum(first, ps)
+    bar(xa, xb) = LayoutItem(:wire, 0, Int[], [(xa, y0), (xb, y0)], 0.0)
+    draw(it) = (net.layout = NetLayout([NetDiagram(d.name, vcat(d.items, it))], net.layout.y_down, String[]); netDiagramSVG(net))
+    svg = draw(bar(x0, x1))
+    @test ytop(svg) > legend_bottom(svg)
+  end
+
+  @testset "units and shunts are joined to their busbar" begin
+    # sp_case14: eight loads, three infeeds, one shunt; every connection
+    # starts on the busbar, every infeed has its arrow. A terminal connection
+    # of the layout that ends at a symbol replaces the drawn one.
+    net = redirect_stdout(() -> importSCF(joinpath(pkgdir(Sparlectra), "data", "scf", "sp_case14.scf.json")), devnull)
+    svg = netDiagramSVG(net)
+    @test count("class=\"sld-con\"", svg) == 12
+    @test count("class=\"sld-in\"", svg) == 3
+    items = net.layout.diagrams[1].items
+    unit = only(it for it in items if it.kind === :unit && it.index == 1)
+    (x, y) = unit.points[1]
+    net.layout = NetLayout([NetDiagram("wired", vcat(items, LayoutItem(:wire, 0, Int[], [(x, y - 10.0), (x, y)], 0.0)))], net.layout.y_down, String[])
+    @test count("class=\"sld-con\"", netDiagramSVG(net)) == 11
+  end
+
   @testset "SCF round trip" begin
     # the layout travels in the sparlectra.layout block of an SCF file; the
-    # net read back draws the same picture
+    # net read back draws the same picture, its switch named by the id it has
+    # in the file (model.switch_positions takes that id)
     net = small_net_with_layout()
     mktempdir() do dir
       file = exportSCF(net; file = joinpath(dir, "small.scf.json"))
       back = redirect_stdout(() -> importSCF(file), devnull)
       @test back.layout !== nothing
       @test length(back.layout.diagrams[1].items) == length(net.layout.diagrams[1].items)
-      @test netDiagramSVG(back) == netDiagramSVG(net)
+      switch_name = r" data-mrid=\"[^\"]*\" data-open=\"(true|false)\""
+      @test count(switch_name, netDiagramSVG(back)) == 1
+      @test replace(netDiagramSVG(back), switch_name => "") == netDiagramSVG(net)
     end
   end
   @testset "the README example runs as written" begin

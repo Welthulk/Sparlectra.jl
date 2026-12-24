@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rdf:RDF xmlns:cim="http://iec.ch/TC57/2013/CIM-schema-cim16#" xmlns:md="http://iec.ch/TC57/61970-552/ModelDescription/1#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  <md:FullModel rdf:about="urn:uuid:b4082a9e-6edc-5c3c-937f-5bebb42bf287">
+    <md:Model.scenarioTime>2026-01-01T12:00:00Z</md:Model.scenarioTime>
+    <md:Model.description>sp_case6_igm, line breakers</md:Model.description>
+    <md:Model.profile>http://entsoe.eu/CIM/Topology/4/1</md:Model.profile>
+    <md:Model.modelingAuthoritySet>http://sparlectra.local/</md:Model.modelingAuthoritySet>
+  </md:FullModel>
+  <cim:ConnectivityNode rdf:about="#_0b9f18d6-6e65-5b9b-8e94-177b36224c45">
+    <cim:ConnectivityNode.TopologicalNode rdf:resource="#_tn_Holm"/>
+  </cim:ConnectivityNode>
+  <cim:ConnectivityNode rdf:about="#_08d074c4-8c89-5bbb-b96c-3fd22855772f">
+    <cim:ConnectivityNode.TopologicalNode rdf:resource="#_tn_Marbach"/>
+  </cim:ConnectivityNode>
+  <cim:ConnectivityNode rdf:about="#_059b1b5c-1dbf-5322-a122-cca68502fff7">
+    <cim:ConnectivityNode.TopologicalNode rdf:resource="#_tn_Nesselau"/>
+  </cim:ConnectivityNode>
+  <cim:ConnectivityNode rdf:about="#_0ef5f8fd-b723-512a-9c32-a476fb4112ac">
+    <cim:ConnectivityNode.TopologicalNode rdf:resource="#_tn_Rabe"/>
+  </cim:ConnectivityNode>
+  <cim:ConnectivityNode rdf:about="#_454f7ed3-6032-5fc5-88cb-88b577606343">
+    <cim:ConnectivityNode.TopologicalNode rdf:resource="#_tn_Holm"/>
+  </cim:ConnectivityNode>
+  <cim:Terminal rdf:about="#_fa6c2408-7bf0-5d0f-a6fc-ac68aebdb47c">
+    <cim:Terminal.TopologicalNode rdf:resource="#_tn_Holm"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:about="#_5db8af87-25c6-55f4-8787-eec793c0e1c6">
+    <cim:Terminal.TopologicalNode rdf:resource="#_tn_Holm"/>
+  </cim:Terminal>
+  <cim:ConnectivityNode rdf:about="#_83085f89-699e-5698-9e9e-0851d6f42567">
+    <cim:ConnectivityNode.TopologicalNode rdf:resource="#_tn_Rabe"/>
+  </cim:ConnectivityNode>
+  <cim:Terminal rdf:about="#_0974bfb0-f4ad-5596-bbc7-9662e17b1cec">
+    <cim:Terminal.TopologicalNode rdf:resource="#_tn_Rabe"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:about="#_25011ee3-2089-51b8-8744-3355b9ff6d54">
+    <cim:Terminal.TopologicalNode rdf:resource="#_tn_Rabe"/>
+  </cim:Terminal>
+  <cim:ConnectivityNode rdf:about="#_1410d5e9-82c4-57ee-8180-60901cf14453">
+    <cim:ConnectivityNode.TopologicalNode rdf:resource="#_tn_Holm"/>
+  </cim:ConnectivityNode>
+  <cim:Terminal rdf:about="#_f4f7ed83-b60e-535e-9f95-d960e388c92c">
+    <cim:Terminal.TopologicalNode rdf:resource="#_tn_Holm"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:about="#_edbc8863-bd6c-5d72-8177-211c52577b8a">
+    <cim:Terminal.TopologicalNode rdf:resource="#_tn_Holm"/>
+  </cim:Terminal>
+  <cim:ConnectivityNode rdf:about="#_ef15a0bf-d384-5802-90eb-a915f92a1eba">
+    <cim:ConnectivityNode.TopologicalNode rdf:resource="#_tn_Marbach"/>
+  </cim:ConnectivityNode>
+  <cim:Terminal rdf:about="#_d1ff5154-d788-5556-be7b-e4cdeb383114">
+    <cim:Terminal.TopologicalNode rdf:resource="#_tn_Marbach"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:about="#_5dfbafa2-1bdb-5671-8be3-303e3f46dfd9">
+    <cim:Terminal.TopologicalNode rdf:resource="#_tn_Marbach"/>
+  </cim:Terminal>
+  <cim:ConnectivityNode rdf:about="#_297d98d8-1391-560b-a791-071bc2b22610">
+    <cim:ConnectivityNode.TopologicalNode rdf:resource="#_tn_Nesselau"/>
+  </cim:ConnectivityNode>
+  <cim:Terminal rdf:about="#_d7d361a9-18bb-5176-9f8a-57f23d4929db">
+    <cim:Terminal.TopologicalNode rdf:resource="#_tn_Nesselau"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:about="#_ab75de67-18f1-5fcd-832f-4f7a129d66c8">
+    <cim:Terminal.TopologicalNode rdf:resource="#_tn_Nesselau"/>
+  </cim:Terminal>
+  <cim:ConnectivityNode rdf:about="#_9430395b-0af3-59fd-8057-0284723ecd3d">
+    <cim:ConnectivityNode.TopologicalNode rdf:resource="#_tn_Rabe"/>
+  </cim:ConnectivityNode>
+  <cim:Terminal rdf:about="#_04869f88-7e4c-5307-9026-58557f214caa">
+    <cim:Terminal.TopologicalNode rdf:resource="#_tn_Rabe"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:about="#_06223fd7-ac63-5fec-b60f-c1a4990a2ae8">
+    <cim:Terminal.TopologicalNode rdf:resource="#_tn_Rabe"/>
+  </cim:Terminal>
+  <cim:ConnectivityNode rdf:about="#_22ea9603-47a8-5e6f-b1f0-57f00e55710b">
+    <cim:ConnectivityNode.TopologicalNode rdf:resource="#_tn_Marbach"/>
+  </cim:ConnectivityNode>
+  <cim:Terminal rdf:about="#_a9b04c16-5ad9-5a3d-bf57-dcf96e01fb49">
+    <cim:Terminal.TopologicalNode rdf:resource="#_tn_Marbach"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:about="#_c8932868-cc66-5e93-b9eb-2300eb63920d">
+    <cim:Terminal.TopologicalNode rdf:resource="#_tn_Marbach"/>
+  </cim:Terminal>
+  <cim:ConnectivityNode rdf:about="#_50bf6491-4efa-586e-90f6-b5bf1145ee48">
+    <cim:ConnectivityNode.TopologicalNode rdf:resource="#_tn_Nesselau"/>
+  </cim:ConnectivityNode>
+  <cim:Terminal rdf:about="#_0bd5ff5d-8857-52ae-aad3-1f594d73cccb">
+    <cim:Terminal.TopologicalNode rdf:resource="#_tn_Nesselau"/>
+  </cim:Terminal>
+  <cim:Terminal rdf:about="#_770ef55c-038a-5fb5-a121-7302bad0d96b">
+    <cim:Terminal.TopologicalNode rdf:resource="#_tn_Nesselau"/>
+  </cim:Terminal>
+</rdf:RDF>

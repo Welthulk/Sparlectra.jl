@@ -543,9 +543,280 @@
       }
     },
     "format_version": "1.4",
+    "layout": {
+      "diagrams": [
+        {
+          "items": [
+            {
+              "id": 1,
+              "kind": "node",
+              "points": [
+                [398.0, 110.0],
+                [480.0, 110.0]
+              ]
+            },
+            {
+              "id": 10,
+              "kind": "node",
+              "points": [
+                [170.0, 110.0],
+                [252.0, 110.0]
+              ]
+            },
+            {
+              "id": 2,
+              "kind": "node",
+              "points": [
+                [284.0, 110.0],
+                [366.0, 110.0]
+              ]
+            },
+            {
+              "id": 3,
+              "kind": "node",
+              "points": [
+                [284.0, 234.0],
+                [366.0, 234.0]
+              ]
+            },
+            {
+              "id": 4,
+              "kind": "node",
+              "points": [
+                [512.0, 234.0],
+                [594.0, 234.0]
+              ]
+            },
+            {
+              "id": 5,
+              "kind": "node",
+              "points": [
+                [512.0, 358.0],
+                [594.0, 358.0]
+              ]
+            },
+            {
+              "id": 6,
+              "kind": "node",
+              "points": [
+                [398.0, 358.0],
+                [480.0, 358.0]
+              ]
+            },
+            {
+              "id": 7,
+              "kind": "node",
+              "points": [
+                [56.0, 358.0],
+                [120.0, 358.0]
+              ]
+            },
+            {
+              "id": 9,
+              "kind": "node",
+              "points": [
+                [56.0, 234.0],
+                [138.0, 234.0]
+              ]
+            },
+            {
+              "id": 8,
+              "kind": "node",
+              "points": [
+                [170.0, 358.0],
+                [252.0, 358.0]
+              ]
+            },
+            {
+              "id": 12,
+              "kind": "branch",
+              "points": [
+                [430.0, 110.0],
+                [430.0, 52.0],
+                [228.0, 52.0],
+                [228.0, 110.0]
+              ]
+            },
+            {
+              "id": 19,
+              "kind": "branch",
+              "points": [
+                [176.0, 110.0],
+                [176.0, 44.0],
+                [316.0, 44.0],
+                [316.0, 110.0]
+              ]
+            },
+            {
+              "id": 11,
+              "kind": "branch",
+              "points": [
+                [430.0, 110.0],
+                [430.0, 176.0],
+                [346.0, 176.0],
+                [346.0, 234.0]
+              ]
+            },
+            {
+              "id": 13,
+              "kind": "branch",
+              "points": [
+                [290.0, 110.0],
+                [290.0, 234.0]
+              ]
+            },
+            {
+              "id": 16,
+              "kind": "branch",
+              "points": [
+                [518.0, 234.0],
+                [518.0, 292.0],
+                [456.0, 292.0],
+                [456.0, 358.0]
+              ]
+            },
+            {
+              "id": 18,
+              "kind": "branch",
+              "points": [
+                [62.0, 358.0],
+                [62.0, 234.0]
+              ]
+            },
+            {
+              "id": 14,
+              "kind": "branch",
+              "points": [
+                [342.0, 110.0],
+                [342.0, 168.0],
+                [544.0, 168.0],
+                [544.0, 234.0]
+              ]
+            },
+            {
+              "id": 15,
+              "kind": "branch",
+              "points": [
+                [316.0, 234.0],
+                [316.0, 300.0],
+                [118.0, 300.0],
+                [118.0, 358.0]
+              ]
+            },
+            {
+              "id": 17,
+              "kind": "branch",
+              "points": [
+                [404.0, 358.0],
+                [404.0, 292.0],
+                [114.0, 292.0],
+                [114.0, 234.0]
+              ]
+            },
+            {
+              "id": 20,
+              "kind": "branch",
+              "points": [
+                [88.0, 358.0],
+                [88.0, 416.0],
+                [202.0, 416.0],
+                [202.0, 358.0]
+              ]
+            },
+            {
+              "id": 20,
+              "kind": "branch",
+              "points": [
+                [88.0, 394.0]
+              ]
+            },
+            {
+              "kind": "wire",
+              "points": [
+                [570.0, 234.0],
+                [570.0, 358.0]
+              ]
+            },
+            {
+              "id": 21,
+              "kind": "switch",
+              "points": [
+                [570.0, 259.0]
+              ]
+            },
+            {
+              "id": 22,
+              "kind": "unit",
+              "points": [
+                [474.0, 78.0]
+              ]
+            },
+            {
+              "id": 30,
+              "kind": "unit",
+              "points": [
+                [474.0, 326.0]
+              ]
+            },
+            {
+              "id": 29,
+              "kind": "unit",
+              "points": [
+                [246.0, 138.0]
+              ]
+            },
+            {
+              "id": 23,
+              "kind": "unit",
+              "points": [
+                [360.0, 138.0]
+              ]
+            },
+            {
+              "id": 24,
+              "kind": "unit",
+              "points": [
+                [360.0, 262.0]
+              ]
+            },
+            {
+              "id": 25,
+              "kind": "unit",
+              "points": [
+                [588.0, 262.0]
+              ]
+            },
+            {
+              "id": 26,
+              "kind": "unit",
+              "points": [
+                [588.0, 386.0]
+              ]
+            },
+            {
+              "id": 28,
+              "kind": "unit",
+              "points": [
+                [132.0, 262.0]
+              ]
+            },
+            {
+              "id": 27,
+              "kind": "unit",
+              "points": [
+                [246.0, 386.0]
+              ]
+            }
+          ],
+          "name": "sp_case10_areas"
+        }
+      ],
+      "layout_version": 1,
+      "orientation": "y_down"
+    },
     "meta": {
       "case_name": "sp_case10_areas",
-      "created_by": "Sparlectra 1.5.0",
+      "created_by": "Sparlectra 2.1.0",
       "f_nom": 50.0,
       "intended_calculations": ["power_flow", "state_estimation"],
       "notes": "Self-built Sparlectra demo network for the multi-area state estimation: three areas (bus areas 1 to 3) on three tie lines, a closed coupler Marbach_110 - Marbach_110b in area 2 and the transformer Oberried_110_20 with a ratio changer released for estimation in area 3. The case file holds the changer at step 0; the measurement table next to it comes from the power flow at step 2. The bus count in the name does not make it the IEEE case of that size; no data was taken from MATPOWER, DTF or any other source.",

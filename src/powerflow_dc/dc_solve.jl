@@ -22,7 +22,7 @@
 #          injection recovery from the solved flows
 
 """
-    solve_dc_powerflow(net::Net, slack_idx::Int; angle_reference_rad=0.0, spread_imbalance=false, performance_profile=nothing)
+    solve_dc_powerflow(net::Net, slack_idx::Int; angle_reference_rad=0.0, spread_imbalance=false, zero_x_pu=0.0, performance_profile=nothing)
         -> (theta::Vector{Float64}, Pf::Vector{Float64}, Pt::Vector{Float64}, slack_p_mw::Float64, terms::Vector{_DcBranchTerm})
 
 Solve `Bbus * theta = Pbus - Pbusinj` for bus angles (radians), with the
@@ -68,10 +68,13 @@ of the schedule, the losses included. `spread_imbalance = true` is the DC
 start of the AC solve: the imbalance is first shared by the generators at
 the slack and PV buses in proportion to their scheduled Pg
 (`_spread_dc_imbalance!`), so the angles carry no loss flow into the slack.
+`zero_x_pu` goes to [`assemble_dc_bbus`](@ref): `0.0` refuses a branch
+without series reactance, a positive value replaces its reactance (the DC
+start of the AC solve).
 """
-function solve_dc_powerflow(net::Net, slack_idx::Int; angle_reference_rad::Float64 = 0.0, spread_imbalance::Bool = false, performance_profile = nothing)
+function solve_dc_powerflow(net::Net, slack_idx::Int; angle_reference_rad::Float64 = 0.0, spread_imbalance::Bool = false, zero_x_pu::Float64 = 0.0, performance_profile = nothing)
   n = length(net.nodeVec)
-  Bbus, Pbusinj, terms = assemble_dc_bbus(net)
+  Bbus, Pbusinj, terms = assemble_dc_bbus(net; zero_x_pu)
 
   non_slack = non_slack_indices(n, slack_idx)
   nred = length(non_slack)

@@ -623,7 +623,7 @@ function runpf_rectangular!(
   # the phase-shift injections, assembled once here through assemble_dc_bbus,
   # the same model rundcpf! solves); without a net it would fall back to
   # imag(Ybus) and miss every shifter injection. Assembled only when a DC
-  # candidate is going to be built; nothing when a branch has x_pu == 0.
+  # candidate is going to be built.
   wants_dc_candidate = start_projection && (start_projection_try_dc_start || start_projection_requested_angle_mode === :dc)
   projection_dc_model = if wants_dc_candidate
     _perf_profile_time!(performance_profile, :start_projection_dc_matrix_assembly) do
@@ -632,17 +632,15 @@ function runpf_rectangular!(
   else
     nothing
   end
-  if verbose > 0 && wants_dc_candidate && projection_dc_model === nothing
-    @info "start projection: DC candidate uses imag(Ybus) (an in-service branch has x_pu == 0, no DC model)"
-  end
   # The ratio-profile candidate (power_flow.start_mode.ratio_profile) is a
   # candidate of the start projection on a FLAT seed: the flat magnitudes
   # ignore the off-nominal transformer ratios, and the candidate scales them
   # per voltage level. A start from stored voltages carries its own
   # magnitudes. This is the one decision point: under a run-level flat start
   # the projection is off (_flatstart_profile_config) and no candidate is
-  # built, so PQ buses start at 1.0 pu, PV and slack buses at their
-  # setpoints, every angle at 0, and only the auxiliary buses carry a ratio
+  # built, so PQ and PV buses start at the mean setpoint of their island,
+  # the slack at its setpoint, every angle at the slack angle, and only the
+  # auxiliary buses carry a ratio
   # (_aux_bus_flat_start! above). The
   # projection meets a flat seed in the rescue ladder's alternate start, in
   # the auto mode and in direct keyword calls. The factors need the net's
@@ -2406,6 +2404,58 @@ function _active_link_representative_map(net::Net)
   return [find_root(i) for i = 1:n]
 end
 
+# A copy of the mutable struct `x` one level deep: plain values are copied,
+# every field that holds an object (strings, vectors, components) stays shared
+# with `x`. The new object is allocated uninitialised and filled field by
+# field through the runtime, which also sets const fields and leaves undefined
+# fields undefined; deepcopy_internal with an IdDict per element did the same
+# at four times the cost.
+function _copy_one_level(x::T)::T where {T}
+  ismutabletype(T) || return x
+  y = ccall(:jl_new_struct_uninit, Any, (Any,), T)::T
+  for i = 1:fieldcount(T)
+    isdefined(x, i) || continue
+    ccall(:jl_set_nth_field, Cvoid, (Any, Csize_t, Any), y, i - 1, getfield(x, i))
+  end
+  return y
+end
+
+# `v` with every element copied one level deep, the unit or shunt component
+# (`comp`, whose bus fields the merge rewrites) one level deep as well.
+function _copy_elements_one_level(v::AbstractVector; with_comp::Bool = false)
+  out = similar(v)
+  for i in eachindex(v)
+    e = _copy_one_level(v[i])
+    with_comp && (e.comp = _copy_one_level(v[i].comp))
+    out[i] = e
+  end
+  return out
+end
+
+# The working net of a read-only merge. _merged_pf_net writes plain fields of
+# the nodes (injections, type, voltage), of the branches (ends, status), of
+# the shunts and units and their components (bus), and replaces or refills
+# the slack list, the isolated lists, the HVDC records, the Q bands and the
+# Q-limit log; refreshBusTypesFromProsumers! and detect_ac_islands write node
+# types and the slack list. Those are copied, all else (lines, transformers,
+# the CGMES identifier map, the names inside every element) is the caller's.
+# On a CGMES delivery of 22584 buses with closed switches a merge took
+# 0.24 s with deepcopy, and a run merges for reports three times.
+function _merge_readonly_copy(net::Net)::Net
+  wnet = Net(name = net.name, baseMVA = net.baseMVA)
+  for f in fieldnames(Net)
+    setfield!(wnet, f, getfield(net, f))
+  end
+  wnet.nodeVec = _copy_elements_one_level(net.nodeVec)
+  wnet.branchVec = _copy_elements_one_level(net.branchVec)
+  wnet.shuntVec = _copy_elements_one_level(net.shuntVec; with_comp = true)
+  wnet.prosumpsVec = _copy_elements_one_level(net.prosumpsVec; with_comp = true)
+  for f in (:slackVec, :isoNodes, :_marked_iso, :hvdcLinks, :qmin_pu, :qmax_pu, :qLimitLog, :qLimitEvents)
+    setfield!(wnet, f, copy(getfield(net, f)))
+  end
+  return wnet
+end
+
 """
 Return a working net in which all closed-link clusters are contracted.
 
@@ -2417,8 +2467,14 @@ results back through `reps`.
 The contraction moves every cluster's injections onto its representative and
 marks the remaining cluster members `Isolated`. Bus indices deliberately stay
 untouched, so the caller can map results back one-to-one via `reps`.
+
+`readonly = true` is for callers that only read the merged net (island
+partition, bus types, island reports): the merged net then shares every
+container the merge does not write with `net`, so such a caller must not
+change anything but bus types and the slack list in it. The solver takes the
+full copy (the default).
 """
-function _merged_pf_net(net::Net)
+function _merged_pf_net(net::Net; readonly::Bool = false)
   reps = _active_link_representative_map(net)
   # Fast path: no closed link anywhere -> hand back the original net untouched
   # and save the deepcopy on the (common) merge-free case.
@@ -2426,7 +2482,7 @@ function _merged_pf_net(net::Net)
 
   # From here on the net is modified, so work on a copy: the caller keeps its
   # own net as the place where results are collected.
-  wnet = deepcopy(net)
+  wnet = readonly ? _merge_readonly_copy(net) : deepcopy(net)
   n = length(wnet.nodeVec)
   # Invert reps: representative -> its cluster members (including itself).
   # Non-representative slots stay empty and are skipped below.
@@ -3109,6 +3165,18 @@ where `status == 0` indicates convergence.
     # decides once per network and not in every solve. Taken here, before
     # any island task starts (the memo has its own lock).
     island_lu_memo = power_mode ? _power_cache!(net).lu_memo : nothing
+    # every island net starts from one copy of wnet without the containers
+    # the cut replaces (_island_net_base), not from a copy of the whole net
+    # per island. The results of an island go back into those containers
+    # only (_sync_island_solution!, _sync_island_qlimit_outcome!), so the
+    # base stays valid while the islands are solved one after the other.
+    island_base = _island_net_base(wnet)
+    # islands taken over from the previous run (with_island_memory). The
+    # power mode keeps state across solves, and a diagnosed run records
+    # what a solve does: both solve every island.
+    diagnosed = performance_profile isa AbstractDict && get(performance_profile, :capture_initial_residual_rows, false) === true
+    memory = (power_mode || diagnosed) ? nothing : _ISLAND_MEMORY[]
+    memory_options = memory === nothing ? zero(UInt64) : _content_hash((maxIte, tolerance, Base.structdiff(solver_opts, (; performance_profile = nothing, lock_pv_to_pq_buses = nothing))), zero(UInt64), 0)
     solve_island = function (row, worker_profile)
       local it = 0
       local status = 2
@@ -3120,8 +3188,15 @@ where `status == 0` indicates convergence.
       # overwritten by each subsequent island's solve.
       worker_profile isa AbstractDict && (worker_profile[:diagnostic_artifact_prefix] = "ac_island_$(row.island_id)_")
       try
-        inet = _prepare_island_net(wnet, row)
+        inet = _prepare_island_net(wnet, row; base = island_base)
         island_lu_memo === nothing || _share_power_mode_lu_memo!(inet, island_lu_memo, minimum(row.buses))
+        local_locks = _island_local_buses(row, lock_pv_to_pq_buses)
+        memory_key = zero(UInt64)
+        if memory !== nothing
+          memory_key = _island_input_hash(inet, _content_hash(local_locks, memory_options, 0))
+          known = _island_memory_take!(memory, memory_key)
+          known === nothing || return known
+        end
         stage = :pre_nr_setup
         it, status = runpf_rectangular!(
           inet,
@@ -3134,14 +3209,16 @@ where `status == 0` indicates convergence.
           wrong_branch_rescue_max_attempts = 0,
           # internal positions of the whole net -> positions in this island
           # (the island renumbers its buses 1..n_island)
-          lock_pv_to_pq_buses = _island_local_buses(row, lock_pv_to_pq_buses),
+          lock_pv_to_pq_buses = local_locks,
           performance_profile = worker_profile,
         )
         if status == 0
           stage = :post_solve_validation
           all(isfinite(something(wnode._vm_pu, NaN)) && isfinite(something(wnode._va_deg, NaN)) for wnode in inet.nodeVec) || error("AC island $(row.island_id) produced nonfinite voltage results.")
         end
-        return (; it, status, inet, stage, error = nothing, stacktrace_top = "")
+        result = (; it, status, inet, stage, error = nothing, stacktrace_top = "")
+        (memory !== nothing && status == 0) && _island_memory_put!(memory, memory_key, result)
+        return result
       catch err
         frames = stacktrace(catch_backtrace())
         top = isempty(frames) ? "" : sprint(show, first(frames))
@@ -3344,6 +3421,19 @@ where `status == 0` indicates convergence.
           distributed_slack_participation = ds_participation,
         ),
       )
+    end
+    # Wrong-branch verdict: the base status is one island's, so its
+    # wrong_branch_* and branch_quality_* fields described that island only
+    # (case_SyntheticUSA: the run read ok while its 70000-bus island read
+    # warn). The aggregate takes them from the island with the worst verdict
+    # (fail, warn, ok, not checked), among equals from the largest island.
+    wb_islands = [(id, st) for (id, st) in island_statuses if hasproperty(st, :wrong_branch_status)]
+    if !isempty(wb_islands)
+      wb_rank(s) = s === :fail ? 3 : s === :warn ? 2 : s === :ok ? 1 : 0
+      wb_size = Dict(Int(r.island_id) => length(r.buses) for r in island_report.rows)
+      _, wb_worst = argmax(p -> (wb_rank(p[2].wrong_branch_status), get(wb_size, Int(p[1]), 0)), wb_islands)
+      wb_keys = Tuple(k for k in propertynames(wb_worst) if startswith(String(k), "wrong_branch_") || startswith(String(k), "branch_quality_"))
+      aggregate_status = merge(aggregate_status, NamedTuple{wb_keys}(Tuple(getproperty(wb_worst, k) for k in wb_keys)))
     end
     # power-mode LU (0.30.2): the base status is one island's; the
     # aggregate carries every island's choice in one run-log line and the

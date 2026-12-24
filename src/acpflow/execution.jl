@@ -41,7 +41,7 @@ end
 # branch. Under auto_slack the caller promotes the slack first, as the
 # solve does before its detection, so the table names the solve's reference.
 function _print_run_ac_island_table(net::Net)
-  wnet, _, _ = _merged_pf_net(net)
+  wnet, _, _ = _merged_pf_net(net; readonly = true)
   report = detect_ac_islands(wnet; promote_generators = true)
   length(report.rows) > 1 && any(row -> row.n_branch > 0, report.rows) && _print_ac_island_summary(report)
   return nothing
@@ -78,8 +78,8 @@ function _execute_sparlectra_powerflow!(net::Net, cfg::SparlectraConfig; perform
         # off for this run only, via a local pf_cfg copy, so it cannot second-guess or
         # blend away the DC seed net already carries (project_rectangular_start is a
         # pure passthrough when start_projection=false).
-        # The seed is a complete start (PQ buses at the mean setpoint of their
-        # island, PV and slack at their regulated magnitudes, DC angles with
+        # The seed is a complete start (PQ and PV buses at the mean setpoint of
+        # their island, the slack at its regulated magnitude, DC angles with
         # the imbalance shared by the generators), so the solve reads
         # it from the net with flatstart = false: under a flat start the
         # solver would otherwise rebuild 1.0 pu / 0 degrees and drop the seed

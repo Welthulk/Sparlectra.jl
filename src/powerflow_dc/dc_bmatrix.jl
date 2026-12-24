@@ -40,7 +40,7 @@ struct _DcBranchTerm
 end
 
 """
-    assemble_dc_bbus(net::Net) -> (Bbus, Pbusinj, terms::Vector{_DcBranchTerm})
+    assemble_dc_bbus(net::Net; zero_x_pu = 0.0) -> (Bbus, Pbusinj, terms::Vector{_DcBranchTerm})
 
 DC power-flow susceptance matrix and phase-shift injection vector, ported
 from MATPOWER's `makeBdc.m` (BSD-3-Clause; algorithm only, no code copied).
@@ -55,6 +55,13 @@ effective tap this network was last stamped with), gated by
 "line vs. transformer" convention in `src/branch.jl`). Only in-service
 (`status == 1`) branches contribute.
 
+An in-service branch with `x_pu == 0` has no series susceptance in this
+model. With `zero_x_pu = 0.0` (the default, MATPOWER `makeBdc`) the net is
+refused with an `ArgumentError`. With `zero_x_pu > 0` such a branch gets
+the reactance `max(abs(r_pu), zero_x_pu)`, its impedance magnitude with a
+floor. The DC start of the AC solve uses this: its angles are a first
+estimate, and a coupling without series reactance should not abort it.
+
 Returns the full `n×n` sparse `Bbus` (before any slack elimination: reduce
 with `reduce_susceptance_to_nonslack` using `value_of = x -> -x`,
 since that helper expects positive off-diagonal branch weights and `Bbus`'s
@@ -63,7 +70,7 @@ docstring for why), the `n`-length bus-level shift injection `Pbusinj`
 (per-unit), and `terms`, the per-branch data needed to compute branch flows
 after `theta` is solved.
 """
-function assemble_dc_bbus(net::Net)
+function assemble_dc_bbus(net::Net; zero_x_pu::Float64 = 0.0)
   n = length(net.nodeVec)
   Pbusinj = zeros(Float64, n)
   terms = _DcBranchTerm[]
@@ -81,6 +88,7 @@ function assemble_dc_bbus(net::Net)
     t = br.toBus
     tap, shift_rad = _dc_branch_tap_shift(br)
     x = br.x_pu
+    x == 0.0 && zero_x_pu > 0.0 && (x = max(abs(br.r_pu), zero_x_pu))
     x == 0.0 && throw(ArgumentError("DC power flow requires a nonzero series reactance; branch $(br.branchIdx) ($(hasproperty(br.comp, :cName) ? br.comp.cName : "unnamed")) has x_pu == 0."))
     b = 1.0 / (x * tap)
     push!(I, f); push!(J, f); push!(V, b)

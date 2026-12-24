@@ -322,7 +322,26 @@ function _controller_counts(net::Net)
   return tap, qu, pu
 end
 
-function _effective_bus_power_components(net::Net, bus_idx::Int)
+# The prosumers of every bus as positions in net.prosumpsVec, in vector
+# order, for the readers that look at one bus at a time: without it each of
+# them scanned all prosumers per bus (on a 70k-bus case with 4187 clamped
+# buses that took 4 s per reader). A prosumer whose bus index lies outside
+# nodeVec belongs to no bus a reader can ask for and is left out, as the
+# scan never matched it either.
+function _prosumers_by_bus(net::Net)::Vector{Vector{Int}}
+  index = [Int[] for _ in eachindex(net.nodeVec)]
+  for (k, ps) in enumerate(net.prosumpsVec)
+    b = getPosumerBusIndex(ps)
+    checkbounds(Bool, index, b) && push!(index[b], k)
+  end
+  return index
+end
+
+# the prosumer positions of `bus_idx`: from the index, else by a scan
+_bus_prosumer_positions(net::Net, bus_idx::Int, index::Nothing) = (k for (k, ps) in enumerate(net.prosumpsVec) if getPosumerBusIndex(ps) == bus_idx)
+_bus_prosumer_positions(::Net, bus_idx::Int, index::Vector{Vector{Int}}) = index[bus_idx]
+
+function _effective_bus_power_components(net::Net, bus_idx::Int; prosumers_by_bus::Union{Nothing,Vector{Vector{Int}}} = nothing)
   base = net.baseMVA
   node = net.nodeVec[bus_idx]
 
@@ -341,8 +360,8 @@ function _effective_bus_power_components(net::Net, bus_idx::Int)
   # sums by default.
   bus_has_qu_gen = false
 
-  for ps in net.prosumpsVec
-    getPosumerBusIndex(ps) == bus_idx || continue
+  for k in _bus_prosumer_positions(net, bus_idx, prosumers_by_bus)
+    ps = net.prosumpsVec[k]
 
     p_mw = isnothing(ps.pVal) ? 0.0 : ps.pVal
     q_mvar = isnothing(ps.qVal) ? 0.0 : ps.qVal
@@ -448,6 +467,8 @@ function _bus_power_component_cache(net::Net; distributed_slack::Bool = true)::D
   qmin_pu, qmax_pu = isempty(net.qLimitEvents) ? (Float64[], Float64[]) : getQLimits_pu(net)
   _, ds_shares = distributed_slack ? _distributed_slack_bus_shares(net) : (false, Dict{Int,NTuple{2,Float64}}())
 
+  # one index for every clamped bus below, built only when one exists
+  by_bus = isempty(net.qLimitEvents) ? nothing : _prosumers_by_bus(net)
   cache = Dict{Int,BusPowerComponents}()
   for node in net.nodeVec
     p_gen, q_gen, p_load, q_load = get(totals, node.busIdx, (0.0, 0.0, 0.0, 0.0))
@@ -461,7 +482,7 @@ function _bus_power_component_cache(net::Net; distributed_slack::Bool = true)::D
     elseif node._nodeType == Sparlectra.PQ && !has_qu_gen && haskey(net.qLimitEvents, node.busIdx)
       side = net.qLimitEvents[node.busIdx]
       limit_pu = side === :max ? (node.busIdx <= length(qmax_pu) ? qmax_pu[node.busIdx] : Inf) : (node.busIdx <= length(qmin_pu) ? qmin_pu[node.busIdx] : -Inf)
-      isfinite(limit_pu) && (q_gen = _qv_effective_qgen(net, node.busIdx, limit_pu * net.baseMVA))
+      isfinite(limit_pu) && (q_gen = _qv_effective_qgen(net, node.busIdx, limit_pu * net.baseMVA; prosumers_by_bus = by_bus))
     end
     share = get(ds_shares, node.busIdx, nothing)
     share === nothing || (p_gen = last(_distributed_slack_bus_pgen(net, node.busIdx, share[2])))
@@ -590,6 +611,9 @@ function buildACPFlowReport(net::Net; ct::Float64 = 0.0, ite::Int = 0, tol::Floa
         terminal_state = branch_terminal_state(br),
         open_end_vm_pu = br.open_end_vm_pu === nothing ? missing : br.open_end_vm_pu,
         open_end_va_deg = br.open_end_va_deg === nothing ? missing : br.open_end_va_deg,
+        # ratio and angle a transformer ended with (after its tap control)
+        tap_ratio = br.ratio == 0.0 ? missing : br.tap_ratio,
+        phase_shift_deg = br.ratio == 0.0 ? missing : br.phase_shift_deg,
       ),
     )
   end
@@ -1217,11 +1241,12 @@ function printACPFlowResults(
   tpShunt = tqShunt = 0.0
   shown_bus_rows = 0
   stars = _three_winding_star_points(net)
+  by_bus = _prosumers_by_bus(net)
   for n in nodes
     if !isnothing(max_rows) && shown_bus_rows >= max_rows
       break
     end
-    p_gen, q_gen, p_load, q_load = _effective_bus_power_components(net, n.busIdx)
+    p_gen, q_gen, p_load, q_load = _effective_bus_power_components(net, n.busIdx; prosumers_by_bus = by_bus)
     # distributed slack: the Pg column shows the schedule at every
     # participating bus, the Pg eff column what the bus delivers (schedule
     # plus its share of lambda_P), the reference bus included
@@ -1233,7 +1258,7 @@ function printACPFlowResults(
     if n._nodeType == Sparlectra.PQ && haskey(net.qLimitEvents, n.busIdx)
       side = net.qLimitEvents[n.busIdx]
       limit_pu = side === :max ? (n.busIdx <= length(qv_qmax_pu) ? qv_qmax_pu[n.busIdx] : Inf) : (n.busIdx <= length(qv_qmin_pu) ? qv_qmin_pu[n.busIdx] : -Inf)
-      isfinite(limit_pu) && (q_gen = _qv_effective_qgen(net, n.busIdx, limit_pu * net.baseMVA))
+      isfinite(limit_pu) && (q_gen = _qv_effective_qgen(net, n.busIdx, limit_pu * net.baseMVA; prosumers_by_bus = by_bus))
     end
     if abs(p_gen) > 1e-6
       pGS = @sprintf("%10.3f", p_gen)

@@ -193,9 +193,11 @@ function test_configuration_move_from_1x()
     old = flat(CONFIG_1_4_1_FIXTURE)
     current = flat(Sparlectra.DEFAULT_SPARLECTRA_CONFIG_PATH)
     @test length(old) == 350
-    # every key of 1.4.1 is a key of 2.0; 2.0 adds cgmes_import.reader
+    # every key of 1.4.1 is a key of 2.x; 2.x adds cgmes_import.reader,
+    # cgmes_import.switch_positions, model.switch_positions and
+    # model.tap_positions
     @test isempty(setdiff(keys(old), keys(current)))
-    @test sort!(collect(setdiff(keys(current), keys(old)))) == ["cgmes_import.reader"]
+    @test sort!(collect(setdiff(keys(current), keys(old)))) == ["cgmes_import.reader", "cgmes_import.switch_positions", "model.switch_positions", "model.tap_positions"]
     # the template as a user file: no warning, every value as in 2.0
     cfg = @test_logs min_level = Logging.Warn Sparlectra.load_sparlectra_config(CONFIG_1_4_1_FIXTURE; reload = true)
     reference = Sparlectra.load_sparlectra_config(Sparlectra.DEFAULT_SPARLECTRA_CONFIG_PATH; reload = true)

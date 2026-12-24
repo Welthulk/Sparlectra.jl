@@ -85,6 +85,26 @@ function _import_dtf_case(path::String, input_config::SparlectraConfig, general_
   provenance["dtf_case"] = dtf_case
   return ImportedCase(net, general_config, fmt, provenance, _EMPTY_CASE_STUDIES, Dict{String,Any}())
 end
+function _import_ucte_case(path::String, input_config::SparlectraConfig, general_config::SparlectraConfig, provenance::Dict{String,Any}; name::AbstractString = basename(path), run_kind::Symbol = :powerflow, performance_profile = nothing, phase_callback = phase -> nothing)
+  phase_callback("reading_ucte_file")
+  ucte_case = UCTEImporter.read_ucte(path)
+  messages = String[]
+  net = import_net(UCTEAdapter(), ucte_case, ucte_adapter_options(general_config); messages = messages)
+  # stamped exactly once PER IMPORTER, and this is the UCTE importer's once
+  apply_config_net_parameters!(net, general_config)
+  provenance["ucte_case"] = ucte_case
+  provenance["ucte_notices"] = messages
+  _log_ucte_notices(path, messages)
+  return ImportedCase(net, general_config, :ucte, provenance, _EMPTY_CASE_STUDIES, Dict{String,Any}())
+end
+
+# the importer notices, condensed by kind, as one info entry
+function _log_ucte_notices(path::AbstractString, messages::Vector{String})
+  isempty(messages) && return nothing
+  @info "UCTE import of $(basename(path)): $(length(messages)) notice(s)\n" * join(condenseImportMessages(messages), "\n")
+  return nothing
+end
+
 function _looks_like_cgmes(case_path::AbstractString)::Bool
   isdir(case_path) && return true
   ext = lowercase(splitext(case_path)[2])
@@ -113,8 +133,7 @@ caller that needs every element built whatever its SSH state passes
 """
 function CGMESImporter.importCGMES(config::SparlectraConfig; path, name::AbstractString, hvdc_mode::Symbol = config.cgmes.hvdc_mode, ignore_connected::Bool = config.cgmes.ignore_connected)
   cgmes_cfg = config.cgmes
-  result = importCGMES(
-    path = path,
+  options = (;
     baseMVA = cgmes_cfg.base_mva,
     bus_shunt_model = config.model.bus_shunt_model,
     require_boundary = cgmes_cfg.require_boundary,
@@ -135,8 +154,57 @@ function CGMESImporter.importCGMES(config::SparlectraConfig; path, name::Abstrac
     equivalent_injection_as_source = cgmes_cfg.equivalent_injection_as_source,
     area_source = cgmes_cfg.area_source,
     reader = cgmes_cfg.reader,
+    retain_switches = String[first(_parse_switch_position(e, "cgmes_import.switch_positions")) for e in cgmes_cfg.switch_positions],
     name = String(name),
   )
+  result = if path isa CGMESImporter.CGMESStore || _DOCUMENT_CACHE[] === nothing
+    importCGMES(; path = path, options...)
+  else
+    # a caller that imports the delivery again keeps the network as built:
+    # with the same options only the switch positions below differ
+    kept = _cached_document(() -> importCGMES(; path = path, options...), path isa AbstractString ? (path,) : path, :cgmes_import, options)
+    _copy_import_result(kept)
+  end
+  _apply_switch_positions!(result, cgmes_cfg.switch_positions)
+  _apply_cgmes_tap_positions!(result, config.model.tap_positions)
+  return result
+end
+
+# an import result of its own that shares the object store, which nothing
+# changes after the import and which is most of its size
+function _copy_import_result(r)
+  seen = IdDict{Any,Any}(r.store => r.store)
+  return Base.deepcopy_internal(r, seen)
+end
+
+# model.tap_positions onto the transformers of the delivery, named by the
+# mRID of the tap changer
+function _apply_cgmes_tap_positions!(result, entries::Vector{String})
+  isempty(entries) && return result
+  _apply_tap_positions!(result.net, entries, function (id)
+    kind, k = get(result.element_by_mrid, id, (:none, 0))
+    return kind in (:transformer, :branch) ? k : 0
+  end)
+  push!(result.messages, "notice: model.tap_positions: $(length(entries)) tap changer(s) held at the step of the configuration")
+  return result
+end
+
+# cgmes_import.switch_positions onto the links the import kept for them. A
+# switch the import could not keep as a link (not in the delivery, or a node
+# that does not split at it) is refused with its mRID: a position that is
+# asked for and silently not applied would give a result of another topology.
+function _apply_switch_positions!(result, entries::Vector{String})
+  isempty(entries) && return result
+  net = result.net
+  nopen = 0
+  for e in entries
+    mrid, open = _parse_switch_position(e, "cgmes_import.switch_positions")
+    k = Sparlectra._switch_link_index(net, mrid)
+    k === nothing && throw(ArgumentError("cgmes_import.switch_positions: switch $(mrid) did not become a bus link in this import (not in the delivery, or its node does not split at it; see the import messages)."))
+    Sparlectra.setLinkStatus!(net.linkVec[k], open ? 0 : 1)
+    nopen += open
+  end
+  push!(result.messages, "notice: cgmes_import.switch_positions: $(length(entries)) switch(es) set, $(nopen) open, $(length(entries) - nopen) closed")
   return result
 end
 
@@ -163,18 +231,22 @@ function _import_cgmes(path::AbstractString, cfg::SparlectraConfig; name::Abstra
   hvdc_mode === cgmes_cfg.hvdc_mode || @info "CGMES hvdc_mode $(hvdc_mode) for run kind $(run_kind) (configured $(cgmes_cfg.hvdc_mode) applies to power-flow runs only)"
   result = importCGMES(cfg; path = length(paths) == 1 ? paths[1] : paths, name = name, hvdc_mode = hvdc_mode)
   # cgmes_import.start_values wins over power_flow(.start_mode).flatstart on
-  # CGMES runs: :flat = synthetic flat start (default), :sv = the imported
-  # SvVoltage state with every competing start-value machine forced off.
-  # `auto` resolves only now: whether the delivery actually carries a usable
-  # SvVoltage state is an import result, not a configuration property. A
-  # delivery is built around its own operating point, so starting there is
-  # the honest default; a delivery without SV keeps the flat start.
+  # CGMES runs: :flat = synthetic flat start, :dc = flat start magnitudes
+  # with DC angles, :sv = the imported SvVoltage state with every competing
+  # start-value machine forced off. `auto` resolves only now: whether the
+  # delivery actually carries a usable SvVoltage state is an import result,
+  # not a configuration property. A delivery is built around its own
+  # operating point, so starting there is the honest default; a delivery
+  # without SV takes the flat start. Not the DC start: on a large delivery
+  # without SV the flat start (PV and PQ buses at the island mean)
+  # converged and the DC start from the same magnitudes diverged.
   sv_bus_count = length(result.net.nodeVec) - length(result.no_sv_buses)
   # power_flow.flatstart is the one start switch the Settings page offers;
   # under auto it asks for the flat start on a CGMES run as well, an explicit
-  # sv or flat here still wins
+  # sv, dc or flat here still wins
+  flat_asked = cfg.powerflow.start_mode.flatstart
   effective_start_values = if cgmes_cfg.start_values === :auto
-    sv_bus_count > 0 && !cfg.powerflow.start_mode.flatstart ? :sv : :flat
+    sv_bus_count > 0 && !flat_asked ? :sv : :flat
   else
     cgmes_cfg.start_values
   end
@@ -182,8 +254,9 @@ function _import_cgmes(path::AbstractString, cfg::SparlectraConfig; name::Abstra
   run_config = _copy_sparlectra_with_powerflow(cfg, run_powerflow)
   start_decision = string(
     "CGMES start values: ", effective_start_values,
-    cgmes_cfg.start_values === :auto ? string(" (auto: ", sv_bus_count > 0 ? (cfg.powerflow.start_mode.flatstart ? "power_flow.flatstart asks for the flat start" : "delivery carries SvVoltage for $(sv_bus_count) bus(es)") : "no SvVoltage in this delivery", ")") : "",
-    effective_start_values === :sv ? " (imported SvVoltage state; start-value machines forced off: start_projection, dc_seed_unconditional, start_current_iteration, apslf_start)" : " (synthetic flat start)",
+    cgmes_cfg.start_values === :auto ? string(" (auto: ", sv_bus_count > 0 ? (flat_asked ? "power_flow.flatstart asks for the flat start" : "delivery carries SvVoltage for $(sv_bus_count) bus(es)") : "no SvVoltage in this delivery", ")") : "",
+    effective_start_values === :sv ? " (imported SvVoltage state; start-value machines forced off: start_projection, dc_seed_unconditional, start_current_iteration, apslf_start)" :
+    effective_start_values === :dc ? " (flat start magnitudes with DC power flow angles)" : " (synthetic flat start)",
     isempty(start_overridden) ? "" : string(", overrides: ", join(start_overridden, ", ")),
   )
   return (result = result, run_config = run_config, paths = paths, boundary_autodetected = boundary_autodetected, sv_bus_count = sv_bus_count, effective_start_values = effective_start_values, start_decision = start_decision, start_overridden = start_overridden)

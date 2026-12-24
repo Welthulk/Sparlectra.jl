@@ -133,20 +133,21 @@ function test_matpower_flatstart_uses_generator_voltage_setpoints()::Bool
   busVec_ref, _ = Sparlectra.getBusData(net_ref.nodeVec, net_ref.baseMVA, true; net = net_ref)
   reference_override_ok = slack_ref == 1 && isapprox(abs(V0_ref[1]), 1.01; atol = 1e-12) && isapprox(angle(V0_ref[1]), deg2rad(-3.0); atol = 1e-12) && isapprox(busVec_ref[1].vm_pu, 1.01; atol = 1e-12) && isapprox(busVec_ref[1].va_rad, deg2rad(-3.0); atol = 1e-12)
 
-  # the PQ bus 2 starts at the mean setpoint (1.04 + 1.02) / 2 = 1.03 pu of
-  # the slack and the PV generator
+  # the PQ bus 2 and the PV bus 3 start at the mean setpoint
+  # (1.04 + 1.02) / 2 = 1.03 pu of the slack and the PV generator, the
+  # generator Vg, not the bus VM of the file (0.97, 0.96)
   return slack_idx == 1 &&
          isapprox(abs(V0[1]), 1.04; atol = 1e-12) &&
          isapprox(angle(V0[1]), deg2rad(12.0); atol = 1e-12) &&
          isapprox(abs(V0[2]), 1.03; atol = 1e-12) &&
          isapprox(angle(V0[2]), deg2rad(12.0); atol = 1e-12) &&
-         isapprox(abs(V0[3]), 1.02; atol = 1e-12) &&
+         isapprox(abs(V0[3]), 1.03; atol = 1e-12) &&
          isapprox(angle(V0[3]), deg2rad(12.0); atol = 1e-12) &&
          isapprox(busVec[1].vm_pu, 1.04; atol = 1e-12) &&
          isapprox(busVec[1].va_rad, deg2rad(12.0); atol = 1e-12) &&
          isapprox(busVec[2].vm_pu, 1.03; atol = 1e-12) &&
          isapprox(busVec[2].va_rad, 0.0; atol = 1e-12) &&
-         isapprox(busVec[3].vm_pu, 1.02; atol = 1e-12) &&
+         isapprox(busVec[3].vm_pu, 1.03; atol = 1e-12) &&
          isapprox(busVec[3].va_rad, 0.0; atol = 1e-12) &&
          reference_override_ok
 end
@@ -355,16 +356,15 @@ function test_run_level_flat_start_is_flat()::Bool
     rows = prof[:initial_residual_rows][1:length(r.net.nodeVec)]
     return (r = r, rows = rows, pq = pq, summary = get(prof, :start_projection_summary, nothing), timings = get(prof, :timings, Dict{Symbol,Any}()))
   end
-  # every non-auxiliary bus flat: PQ at the mean setpoint of its island in
-  # the unsolved net (_pq_start_magnitudes, hand-checked in
-  # test_dc_powerflow.jl), PV and slack at their
-  # setpoints, every angle at the slack angle (the reference angle from the
+  # every non-auxiliary bus flat: PQ and PV at the mean setpoint of its
+  # island in the unsolved net (_pq_start_magnitudes, hand-checked in
+  # test_dc_powerflow.jl), the slack at its setpoint, every angle at the slack angle (the reference angle from the
   # case, 0.99 deg on micro_grid_be); with `turned` (rotate_behind_pst) plus
   # the phase shifts of the flat-start angles
   shift_deg(net) = (th = Sparlectra._flat_start_shift_angles(net, findfirst(nd -> Sparlectra.getNodeType(nd) == Sparlectra.Slack, net.nodeVec)); th === nothing ? zeros(length(net.nodeVec)) : rad2deg.(th))
   flat_except_aux(x, net; turned = false) = (vset = Sparlectra._bus_voltage_setpoints_from_prosumers(net); pq = x.pq; sh = turned ? shift_deg(net) : zeros(length(net.nodeVec));
                                              va_s = x.rows[findfirst(r -> r.bus_type === :Slack, x.rows)].va_deg_start;
-                                             all(k -> Sparlectra._is_aux_node(net.nodeVec[k]) || ((x.rows[k].bus_type === :Slack || isapprox(x.rows[k].va_deg_start, va_s + sh[k]; atol = 1e-12)) && x.rows[k].vm_pu_start == (x.rows[k].bus_type === :PQ ? pq[k] : vset[k])), eachindex(x.rows)))
+                                             all(k -> Sparlectra._is_aux_node(net.nodeVec[k]) || ((x.rows[k].bus_type === :Slack || isapprox(x.rows[k].va_deg_start, va_s + sh[k]; atol = 1e-12)) && x.rows[k].vm_pu_start == (x.rows[k].bus_type === :Slack ? vset[k] : pq[k])), eachindex(x.rows)))
 
   # sp_case118 from a flat start although the file carries a solved state:
   # no projection, no candidate, no projection phase in the timings

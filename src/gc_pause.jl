@@ -14,8 +14,9 @@
 
 # file: src/gc_pause.jl
 # purpose: the garbage collector pause of a run (runtime.gc_pause): the GC is
-#          off while a power flow or a batch runs and on again when the last
-#          run of the process has ended, also after an error. A resident
+#          off while a power flow, run_sparlectra, a state estimation, a
+#          batch or a service run of SparlectraApp runs and on again when the
+#          last run of the process has ended, also after an error. A resident
 #          memory guard collects once when a run grows past its limit.
 
 # How Julia switches the GC, and why the bookkeeping looks like this:
