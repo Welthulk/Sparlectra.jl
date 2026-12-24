@@ -1,3 +1,7 @@
+# Version 2.0.3 - 2026-12-24
+
+- No code changes. The documentation names SparlectraDiagram as the package that draws the line diagram, the README has a section on support and integration.
+
 # Version 2.0.2 - 2026-12-17
 
 - No code changes. The README says which packages of 2.0 are not registered yet.
