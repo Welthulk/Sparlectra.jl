@@ -274,12 +274,13 @@ delivery directory, is refused.
 **Line diagram** opens the single-line diagram of the selected case in its
 own window: a CGMES delivery with a DL profile
 ([Diagram layout](@ref cgmes_layout)) or an SCF file with a layout block
-([Diagram layout](@ref scf_layout)). The registered layout renderer draws
-it ([Drawing the layout](@ref layout_renderer)). Without one, the button
-opens an info box: line diagram drawing is not part of the open-source
-package and is available on request
-([Line diagram drawing](@ref line_diagram_drawing)); the address of the
-diagram page shows the same box. A case with several diagrams gets a
+([Diagram layout](@ref scf_layout)). SparlectraDiagram draws it
+([Line diagram drawing](@ref line_diagram_drawing)); SparlectraApp 2.0.1
+and later load it with the application, 2.0.0 only when
+`SPARLECTRA_LINE_DIAGRAM=SparlectraDiagram` is set
+([Drawing the layout](@ref layout_renderer)). Without a renderer, the
+button opens an info box; the address of the diagram page shows the same
+box. A case with several diagrams gets a
 chooser; the first one is shown. A click on an element opens a box with
 its set values, the input data of the case as the net holds them: for a
 bus the nominal voltage, the bus type, the load and generation set at the

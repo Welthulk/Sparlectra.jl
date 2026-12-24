@@ -1,12 +1,9 @@
 # [Line diagram drawing](@id line_diagram_drawing)
 
-Line diagram drawing is not part of the open-source package. It is
-available on request.
-
-The drawing is a package of its own, SparlectraDiagram
+The line diagram is drawn by the package SparlectraDiagram
 ([`lib/SparlectraDiagram`](https://github.com/Welthulk/Sparlectra.jl/tree/main/lib/SparlectraDiagram)
 of the Sparlectra repository, AGPL-3.0-or-later, other licence terms on
-request). Sparlectra and SparlectraApp 2.0 do not depend on it: the Web UI
+request). Sparlectra and SparlectraApp 2.0.0 do not depend on it: the Web UI
 draws the diagram when the package is installed in its environment and
 `SPARLECTRA_LINE_DIAGRAM=SparlectraDiagram` is set; otherwise the **Line
 diagram** buttons open an info box.
