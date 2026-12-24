@@ -80,8 +80,10 @@ end
     @test count("sld-off\"", off) == 1
     @test occursin(Regex("class=\"sld-off\"[^>]*data-index=\"$(ln.index)\"|data-index=\"$(ln.index)\"[^>]*class=\"[^\"]*sld-off\""), off)
     @test occursin("(out of service)</title>", off)
-    # the script that adds the lines without flow of a run and names them
-    @test occursin("'no flow: '", off) && occursin("/^[PQ] at /", off)
+    # the script that marks the lines in service without flow of a run, never
+    # as out of service, and names both kinds
+    @test occursin("'no flow: '", off) && occursin("'out of service: '", off) && occursin("/^[PQ] at /", off)
+    @test occursin("classList.add('sld-noflow')", off) && !occursin("classList.add('sld-off')", off)
     # a switch with an mRID names it and its position, also one the import
     # did not keep (index 0): delivered open, it is drawn hollow and clickable
     sw = items[7]

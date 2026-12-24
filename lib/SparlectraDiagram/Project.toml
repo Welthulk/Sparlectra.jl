@@ -1,6 +1,6 @@
 name = "SparlectraDiagram"
 uuid = "1324b3cb-b8bd-4b2b-8738-0a915b550687"
-version = "0.1.1"
+version = "0.1.2"
 authors = ["Udo Schmitz"]
 description = "Line diagram drawing of Sparlectra: the single-line diagram layout of a network as SVG, with map zoom and a voltage and loading heatmap"
 

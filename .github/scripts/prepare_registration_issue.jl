@@ -43,16 +43,20 @@ end
 
 # Splits docs/src/changelog.md into per-version entries, newest first, matching
 # both "# Version x.y.z — date" and "## Version x.y.z – date" heading styles.
-function parseChangelog(path::AbstractString)::Vector{ChangelogEntry}
+# With `name` = a package that counts its own versions it returns the entries
+# "# SparlectraDiagram x.y.z - date" instead, possibly none. The text of an
+# entry ends at the next heading of either kind.
+function parseChangelog(path::AbstractString, name::AbstractString = "Version")::Vector{ChangelogEntry}
   text = read(path, String)
-  headingRe = r"(?m)^#{1,2}[ \t]+Version[ \t]+([0-9]+\.[0-9]+\.[0-9]+)[ \t]*[—–-][ \t]*(\S+)[ \t]*$"
+  headingRe = r"(?m)^#{1,2}[ \t]+(Version|Sparlectra[A-Za-z]+)[ \t]+([0-9]+\.[0-9]+\.[0-9]+)[ \t]*[—–-][ \t]*(\S+)[ \t]*$"
   matches = collect(eachmatch(headingRe, text))
-  isempty(matches) && error("No 'Version x.y.z' heading found in $path")
+  any(m -> m.captures[1] == "Version", matches) || error("No 'Version x.y.z' heading found in $path")
 
   entries = ChangelogEntry[]
   for (i, m) in enumerate(matches)
-    version = VersionNumber(m.captures[1])
-    date = m.captures[2]
+    m.captures[1] == name || continue
+    version = VersionNumber(m.captures[2])
+    date = m.captures[3]
     bodyStart = m.offset + ncodeunits(m.match)
     # up to the character BEFORE the next heading: including its offset drags
     # that heading's leading '#' into the notes, and those notes are what
@@ -192,9 +196,13 @@ function main(args::Vector{String})
     # one the changelog entry of that version (the newest entry may belong
     # to a core release while the package keeps its version)
     "$(prefix)v$(projectVersion)" ∉ tags || error("$(package) v$(projectVersion) is already tagged; raise the version in $(projectFile).")
+    own = filter(e -> e.version == projectVersion, parseChangelog(CHANGELOG_FILE, package))
     idx = findfirst(e -> e.version == projectVersion, entries)
     if firstRegistration
       entry = ChangelogEntry(projectVersion, string(Dates.today()), "First registered version of $(package): $(project["description"]).")
+    elseif !isempty(own)
+      # its own entry, "# SparlectraDiagram 0.1.2 - date"
+      entry = first(own)
     else
       # a package with a version count of its own (SparlectraBatch 0.1.1) has
       # no entry under its version: it takes the notes of the newest release,

@@ -1,3 +1,7 @@
+# SparlectraDiagram 0.1.2 - 2026-12-24
+
+- **Changed:** A line in service that carries no flow in a run is drawn solid and pale. Dotted is left for a line out of service; the legend names both kinds in a row each.
+
 # Version 2.1.0 - 2026-12-24
 
 UCTE files, switching on the line diagram, faster reading of large CGMES deliveries.

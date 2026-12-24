@@ -45,6 +45,8 @@ polyline[stroke-width="5"]{stroke-width:calc(5px*var(--sld-s,1))}
 svg.sld-hl polyline.sld-l3{stroke-width:calc(4px*var(--sld-s,1))}
 polyline.sld-off{stroke:#e6edf3 !important;stroke-width:calc(4px*var(--sld-s,1)) !important;stroke-linecap:round;stroke-dasharray:0 calc(8px*var(--sld-s,1))}
 .sld-leg-off{stroke:#e6edf3;stroke-width:4;stroke-linecap:round;stroke-dasharray:0 8}
+polyline.sld-noflow:not(.ld-chg){stroke-opacity:.6}
+.sld-leg-noflow{stroke:#e6edf3;stroke-width:2;stroke-opacity:.6}
 </style>
 """
 
