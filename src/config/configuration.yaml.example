@@ -945,11 +945,19 @@ model:
   # Powers and voltage setpoints of loads and infeeds of a Sparlectra Case
   # Format file or a CGMES delivery set for the run (a list, or one string
   # with ; between the entries): "<unit>.p=12.5" in MW, "<unit>.q=3" in Mvar
-  # and "<unit>.vm=1.02" in pu. <unit> is the id in the case file or the mRID.
+  # and "<unit>.vm=1.02" in pu; "<unit>.qmin=-20" and "<unit>.qmax=25" are the
+  # Q limits in Mvar of a unit that holds its voltage. <unit> is the id in the case file or the mRID.
   # Only a value the run takes as given can be set: not P and Q of the slack,
   # not Q of a unit that holds its voltage. The line diagram of the Web UI
   # writes this list when a value is set there.
   unit_setpoints: []
+  # Parameters of lines and transformers of a Sparlectra Case Format file or a
+  # CGMES delivery set for the run (a list, or one string with ; between the
+  # entries): "<branch>.r=0.01", also x, g and b, in pu as the total of the
+  # branch, and "<branch>.rating=45" in MVA. <branch> is the id in the case
+  # file or the mRID. The line diagram of the Web UI writes this list when a
+  # value is set there.
+  branch_parameters: []
 
 matpower_export:
   # Whether writeMatpowerCasefile writes the solved AC power-flow state back

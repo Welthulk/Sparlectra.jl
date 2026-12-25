@@ -15,8 +15,9 @@
 # file: src/switching_positions.jl
 # purpose: entries of the position lists in the configuration: switches
 #          (model.switch_positions, cgmes_import.switch_positions), tap
-#          changers (model.tap_positions) and the powers and voltage
-#          setpoints of units (model.unit_setpoints)
+#          changers (model.tap_positions), the powers, voltage setpoints and
+#          Q limits of units (model.unit_setpoints) and the parameters of
+#          branches (model.branch_parameters)
 
 # one entry of a switch position list, "<switch>=open" or "<switch>=closed",
 # as (switch, open); an entry of another form is refused with the key named
@@ -60,24 +61,43 @@ end
 # lost decimal point is refused instead of solved
 const _UNIT_SETPOINT_VM_RANGE = (0.5, 1.5)
 
-# one entry of a unit setpoint list, "<unit>.p=<MW>", "<unit>.q=<Mvar>" or
-# "<unit>.vm=<pu>", as (unit, field, value)
-function _parse_unit_setpoint(entry::AbstractString, key::AbstractString)::Tuple{String,String,Float64}
-  m = match(r"^\s*(.+)\.(p|q|vm)\s*=\s*(\S+)\s*$", entry)
-  value = m === nothing ? nothing : tryparse(Float64, m.captures[3])
-  (value === nothing || !isfinite(value)) && throw(ArgumentError("$(key): entry $(repr(entry)) is not of the form <unit>.p=<MW>, <unit>.q=<Mvar> or <unit>.vm=<pu>."))
-  lo, hi = _UNIT_SETPOINT_VM_RANGE
-  (m.captures[2] != "vm" || lo <= value <= hi) || throw(ArgumentError("$(key): $(repr(entry)): a voltage setpoint is given in pu, $(lo) to $(hi)."))
+# one entry "<element>.<field>=<number>" of a list of values, as (element,
+# field, value); `fields` are the allowed ones and `form` names the entry in
+# the message
+function _parse_value_entry(entry::AbstractString, key::AbstractString, fields::Regex, form::AbstractString)::Tuple{String,String,Float64}
+  m = match(r"^\s*(.+)\.([a-z]+)\s*=\s*(\S+)\s*$", entry)
+  value = m === nothing || !occursin(fields, m.captures[2]) ? nothing : tryparse(Float64, m.captures[3])
+  (value === nothing || !isfinite(value)) && throw(ArgumentError("$(key): entry $(repr(entry)) is not of the form $(form)."))
   return (String(m.captures[1]), String(m.captures[2]), value)
 end
 
-# the entries checked, a value set twice refused
-function _validate_unit_setpoints(entries::Vector{String}, key::AbstractString)::Vector{String}
+# one entry of a unit setpoint list, "<unit>.p=<MW>", "<unit>.q=<Mvar>",
+# "<unit>.vm=<pu>", "<unit>.qmin=<Mvar>" or "<unit>.qmax=<Mvar>", as (unit,
+# field, value)
+function _parse_unit_setpoint(entry::AbstractString, key::AbstractString)::Tuple{String,String,Float64}
+  unit, field, value = _parse_value_entry(entry, key, r"^(p|q|vm|qmin|qmax)$", "<unit>.p=<MW>, <unit>.q=<Mvar>, <unit>.vm=<pu>, <unit>.qmin=<Mvar> or <unit>.qmax=<Mvar>")
+  lo, hi = _UNIT_SETPOINT_VM_RANGE
+  (field != "vm" || lo <= value <= hi) || throw(ArgumentError("$(key): $(repr(entry)): a voltage setpoint is given in pu, $(lo) to $(hi)."))
+  return (unit, field, value)
+end
+
+# one entry of a branch parameter list, "<branch>.r=<pu>" (also x, g, b) or
+# "<branch>.rating=<MVA>", as (branch, field, value)
+function _parse_branch_parameter(entry::AbstractString, key::AbstractString)::Tuple{String,String,Float64}
+  branch, field, value = _parse_value_entry(entry, key, r"^(r|x|g|b|rating)$", "<branch>.r=<pu>, <branch>.x=<pu>, <branch>.g=<pu>, <branch>.b=<pu> or <branch>.rating=<MVA>")
+  (field != "rating" || value > 0.0) || throw(ArgumentError("$(key): $(repr(entry)): a rating is a positive number in MVA."))
+  return (branch, field, value)
+end
+
+# the entries checked with their parser, a value set twice refused
+function _validate_value_entries(entries::Vector{String}, key::AbstractString, parser)::Vector{String}
   seen = Set{Tuple{String,String}}()
   for e in entries
-    unit, field, _ = _parse_unit_setpoint(e, key)
-    (unit, field) in seen && throw(ArgumentError("$(key): $(field) of $(unit) is given twice."))
-    push!(seen, (unit, field))
+    element, field, _ = parser(e, key)
+    (element, field) in seen && throw(ArgumentError("$(key): $(field) of $(element) is given twice."))
+    push!(seen, (element, field))
   end
   return entries
 end
+_validate_unit_setpoints(entries::Vector{String}, key::AbstractString)::Vector{String} = _validate_value_entries(entries, key, _parse_unit_setpoint)
+_validate_branch_parameters(entries::Vector{String}, key::AbstractString)::Vector{String} = _validate_value_entries(entries, key, _parse_branch_parameter)

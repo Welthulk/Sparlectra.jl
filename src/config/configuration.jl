@@ -1233,6 +1233,7 @@ Base.@kwdef struct ModelConfig
   switch_positions::Vector{String} = String[]
   tap_positions::Vector{String} = String[]
   unit_setpoints::Vector{String} = String[]
+  branch_parameters::Vector{String} = String[]
 end
 
 
@@ -2886,6 +2887,7 @@ function ModelConfig(raw::AbstractDict)
     switch_positions = _validate_switch_positions(_config_id_list(_raw_get(merged, "switch_positions", nothing)), "model.switch_positions"),
     tap_positions = _validate_tap_positions(_config_id_list(_raw_get(merged, "tap_positions", nothing)), "model.tap_positions"),
     unit_setpoints = _validate_unit_setpoints(_config_id_list(_raw_get(merged, "unit_setpoints", nothing)), "model.unit_setpoints"),
+    branch_parameters = _validate_branch_parameters(_config_id_list(_raw_get(merged, "branch_parameters", nothing)), "model.branch_parameters"),
   )
 end
 

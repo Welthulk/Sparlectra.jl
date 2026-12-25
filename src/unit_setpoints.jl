@@ -34,19 +34,24 @@ takes as given and that `model.unit_setpoints` can therefore set: `p` in MW,
 `vm`, the voltage setpoint in pu. A value the run computes itself is
 `nothing`: P and Q of the slack unit, Q of a unit that regulates its bus
 voltage, `vm` of a unit that does not, P or Q that follow a voltage
-characteristic, and everything an outer controller moves.
+characteristic, and everything an outer controller moves. `qmin` and `qmax`
+are the Q limits in Mvar of a unit that regulates its bus voltage, infinite
+without a limit, and `nothing` for every other unit.
 """
 function unit_setpoints(net::Net, unit::Integer)
   ps = net.prosumpsVec[unit]
-  Row = @NamedTuple{p::Union{Nothing,Float64}, q::Union{Nothing,Float64}, vm::Union{Nothing,Float64}}
-  _unit_under_control(net, Int(unit)) && return Row((nothing, nothing, nothing))
+  Row = @NamedTuple{p::Union{Nothing,Float64}, q::Union{Nothing,Float64}, vm::Union{Nothing,Float64}, qmin::Union{Nothing,Float64}, qmax::Union{Nothing,Float64}}
+  _unit_under_control(net, Int(unit)) && return Row((nothing, nothing, nothing, nothing, nothing))
   bus = getPosumerBusIndex(ps)
   slack = isSlack(ps)
   regulating = slack || (isGenerator(ps) && isRegulating(ps))
   p = slack || ps.puController !== nothing ? nothing : something(ps.pVal, 0.0)
   q = regulating || ps.quController !== nothing ? nothing : something(ps.qVal, 0.0)
   vm = regulating ? something(ps.vm_pu, net.nodeVec[bus]._vm_pu, 1.0) : nothing
-  return Row((p, q, vm))
+  # the solver holds the limits of a regulating unit only; the slack takes
+  # what is left
+  limited = regulating && !slack
+  return Row((p, q, vm, limited ? something(ps.minQ, -Inf) : nothing, limited ? something(ps.maxQ, Inf) : nothing))
 end
 
 # The entries of model.unit_setpoints onto the units of `net`; `unit_by_id`
@@ -57,6 +62,7 @@ function _apply_unit_setpoints!(net::Net, entries::Vector{String}, unit_by_id)::
   isempty(entries) && return net
   key = "model.unit_setpoints"
   vm_at = Dict{Int,Float64}()
+  limits = Set{Int}()
   for e in entries
     id, field, value = _parse_unit_setpoint(e, key)
     k = unit_by_id(id)
@@ -74,6 +80,12 @@ function _apply_unit_setpoints!(net::Net, entries::Vector{String}, unit_by_id)::
       for o in net.prosumpsVec
         getPosumerBusIndex(o) == bus && (isSlack(o) || (isGenerator(o) && isRegulating(o))) && (o.vm_pu = value)
       end
+    elseif field == "qmin"
+      ps.minQ = value
+      push!(limits, k)
+    elseif field == "qmax"
+      ps.maxQ = value
+      push!(limits, k)
     elseif field == "p"
       ps.pVal = value
       isGenerator(ps) ? addGenPower!(node = node, p = value - present, q = nothing) : addLoadPower!(node = node, p = value - present, q = nothing)
@@ -82,5 +94,11 @@ function _apply_unit_setpoints!(net::Net, entries::Vector{String}, unit_by_id)::
       isGenerator(ps) ? addGenPower!(node = node, p = nothing, q = value - present) : addLoadPower!(node = node, p = nothing, q = value - present)
     end
   end
+  for k in limits
+    ps = net.prosumpsVec[k]
+    something(ps.minQ, -Inf) <= something(ps.maxQ, Inf) || throw(ArgumentError("$(key): qmin of $(ps.comp.cName) is larger than its qmax."))
+  end
+  # the band per bus holds the limits and the fixed Q of the other units
+  isempty(net.qmin_pu) || _buildQLimits!(net)
   return net
 end

@@ -166,8 +166,8 @@ when a step is set there
 
 ### [Loads and infeeds](@id unit_setpoints)
 
-`model.unit_setpoints` (default `[]`) sets powers and voltage setpoints of
-loads and infeeds for the run, in a Sparlectra Case Format file and in a
+`model.unit_setpoints` (default `[]`) sets powers, voltage setpoints and Q
+limits of loads and infeeds for the run, in a Sparlectra Case Format file and in a
 CGMES delivery. The case file stays as it is:
 
 ```yaml
@@ -179,7 +179,8 @@ model:
 names a unit by its mRID. `p` is in MW and `q` in Mvar, for a load positive
 as consumption and for an infeed as generation; `vm` is the voltage setpoint
 in pu, between 0.5 and 1.5. It holds for every unit that regulates the same
-bus.
+bus. `41.qmin=-20` and `41.qmax=25` are the Q limits in Mvar of a unit that
+holds its bus voltage.
 
 Only a value the run takes as given can be set. P and Q of the slack unit, Q
 of a unit that holds its bus voltage, a power that follows a voltage
@@ -189,6 +190,34 @@ different voltages at one bus stop the import with a message.
 [`unit_setpoints`](@ref) returns the values of a unit that can be set. The
 line diagram of the Web UI writes the list when a value is set there
 ([Setting loads and infeeds on the diagram](@ref webui_line_diagram_units)).
+
+### [Branch parameters](@id branch_parameters)
+
+`model.branch_parameters` (default `[]`) sets impedances and ratings of lines
+and transformers for the run, in a Sparlectra Case Format file and in a CGMES
+delivery:
+
+```yaml
+model:
+  branch_parameters: ["12.r=0.01", "12.x=0.1", "12.b=0.02", "12.rating=45"]
+```
+
+`12` is the id of the branch in the case file, a CGMES delivery names it by
+its mRID. `r` and `x` are the series impedance, `g` and `b` the charging
+admittance of the whole branch, all in pu on the base of the network;
+`rating` is in MVA. A branch whose `g` or `b` is split unevenly between its
+ends keeps the split. For a transformer the values are those at the tap
+position the run starts with; a tap changer that corrects the impedance
+corrects the new one.
+
+The rating changes the loading in the results, not the flow. Short circuit,
+state estimation and the exports read the same values. r and x of a branch
+that a series-FACTS controller moves cannot be set, nor a value that a table
+of the tap changer gives for every step; such an entry, an unknown branch, and
+r and x both zero stop the import with a message.
+[`branch_parameters`](@ref) returns the values of a branch. The line diagram
+of the Web UI writes the list when a value is set there
+([Setting branch parameters on the diagram](@ref webui_line_diagram_branches)).
 
 ### [System frequency](@id system_frequency)
 

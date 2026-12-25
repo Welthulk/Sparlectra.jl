@@ -167,6 +167,7 @@ function CGMESImporter.importCGMES(config::SparlectraConfig; path, name::Abstrac
   end
   _apply_switch_positions!(result, cgmes_cfg.switch_positions)
   _apply_cgmes_tap_positions!(result, config.model.tap_positions)
+  _apply_cgmes_branch_parameters!(result, config.model.branch_parameters)
   _apply_cgmes_unit_setpoints!(result, config.model.unit_setpoints)
   return result
 end
@@ -187,6 +188,18 @@ function _apply_cgmes_tap_positions!(result, entries::Vector{String})
     return kind in (:transformer, :branch) ? k : 0
   end)
   push!(result.messages, "notice: model.tap_positions: $(length(entries)) tap changer(s) held at the step of the configuration")
+  return result
+end
+
+# model.branch_parameters onto the lines and transformers of the delivery,
+# named by their mRID
+function _apply_cgmes_branch_parameters!(result, entries::Vector{String})
+  isempty(entries) && return result
+  _apply_branch_parameters!(result.net, entries, function (id)
+    kind, k = get(result.element_by_mrid, id, (:none, 0))
+    return kind in (:transformer, :branch) ? k : 0
+  end)
+  push!(result.messages, "notice: model.branch_parameters: $(length(entries)) value(s) of lines and transformers set by the configuration")
   return result
 end
 

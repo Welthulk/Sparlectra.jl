@@ -98,7 +98,8 @@ What Sparlectra can do. Details are on the linked pages.
 | Bus links | ✅ | `addLink!` | [Links](links.md) |
 | Switching | ✅ | `setSwitchStatus!`, `cgmes_import.switch_positions`, `model.switch_positions`, a click on the Web UI line diagram | [Retained switches](@ref cgmes_retained_switches) |
 | Tap changers set by hand | ✅ | `model.tap_positions`, `tap_changer_positions`, the box of a transformer on the Web UI line diagram | [Tap positions](@ref tap_positions) |
-| Loads, infeeds and voltage setpoints set by hand | ✅ | `model.unit_setpoints`, `unit_setpoints`, the box of a unit on the Web UI line diagram | [Loads and infeeds](@ref unit_setpoints) |
+| Branch impedances and ratings set by hand | ✅ | `model.branch_parameters`, `branch_parameters`, the box of a branch on the Web UI line diagram | [Branch parameters](@ref branch_parameters) |
+| Loads, infeeds, voltage setpoints and Q limits set by hand | ✅ | `model.unit_setpoints`, `unit_setpoints`, the box of a unit on the Web UI line diagram | [Loads and infeeds](@ref unit_setpoints) |
 | Bus shunt models | ✅ | | [Branch model](branchmodel.md) |
 | Dynamic unit data | ✅ | | [Dynamic data](@ref dynamic_data) |
 | Synthetic grids | ✅ | | [Synthetic grids](synthetic_grids.md) |
