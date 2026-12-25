@@ -1,3 +1,10 @@
+# Version 2.1.2 - 2026-12-25
+
+Limits and branch parameters on the line diagram.
+
+- **Added:** r, x, g, b and the rating of lines and transformers can be set for a run with `model.branch_parameters`, and the Q limits of generators with `model.unit_setpoints`. On the line diagram of a Web UI run the boxes set them, together with switches, taps and powers. See [Branch parameters](@ref branch_parameters).
+- **Fixed:** A Q set for an infeed next to a voltage regulating generator moves the Q limits of their bus.
+
 # Version 2.1.1 - 2026-12-24
 
 Loads, infeeds and generator voltages on the line diagram.

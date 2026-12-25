@@ -1094,16 +1094,95 @@ function run_scf_tests()
     # the voltage, a load P and Q
     base = imported(String[]).net
     unit(id) = only(it.index for it in base.layout.diagrams[1].items if it.kind === :unit && it.mrid == id)
-    @test values(unit_setpoints(base, unit("32"))) == (nothing, nothing, 1.02)
-    @test values(unit_setpoints(base, unit("41"))) == (30.0, nothing, 1.01)
-    @test values(unit_setpoints(base, unit("36"))) == (6.0, 2.0, nothing)
+    @test values(unit_setpoints(base, unit("32"))) == (nothing, nothing, 1.02, nothing, nothing)
+    @test values(unit_setpoints(base, unit("41"))) == (30.0, nothing, 1.01, -25.0, 25.0)
+    @test values(unit_setpoints(base, unit("36"))) == (6.0, 2.0, nothing, nothing, nothing)
 
     # a unit or value the run would not read is refused, never dropped
-    for bad in ("999.p=1", "32.p=5", "41.q=3", "36.vm=1.0")
+    for bad in ("999.p=1", "32.p=5", "41.q=3", "36.vm=1.0", "36.qmax=5", "41.qmin=30")
       @test_throws ArgumentError imported([bad])
     end
     for bad in (["36.p"], ["36.p=x"], ["36.p=NaN"], ["41.vm=110"], ["36.p=1", "36.p=2"])
       @test_throws Sparlectra.ConfigResolveError config(bad)
+    end
+  end)() end
+
+  @testset "Q limits and branch parameters of a case file (model.branch_parameters)" begin (function ()
+    file(name) = abspath(joinpath(dirname(@__DIR__), "data", "scf", name))
+    config(f, over) = Sparlectra.resolve_config(Sparlectra.DEFAULT_SPARLECTRA_CONFIG_PATH, f, Dict{String,Any}(over)).config
+    imported(f, over...) = redirect_stdout(() -> Sparlectra.import_case(f, config(f, over)), devnull)
+    function solved(f, over...)
+      i = imported(f, over...)
+      redirect_stdout(() -> run_sparlectra(net = i.net, config = i.config), devnull)
+      return i.net
+    end
+    f14, fpst = file("sp_case14.scf.json"), file("sp_casePST.scf.json")
+
+    # machine 41 gives 5.139 Mvar for 1.01 pu; held at 3 Mvar the voltage falls
+    net = solved(f14, "model.unit_setpoints" => ["41.qmax=3"])
+    @test net.nodeVec[4]._qƩGen ≈ 3.0 atol = 1e-6
+    @test net.nodeVec[4]._vm_pu < 1.01 - 1e-4
+    # the band of a bus follows the fixed Q of a unit beside a regulating one
+    mktempdir() do dir
+      case = read_scf_json(f14)
+      gens = case.data.sym_gen
+      row = deepcopy(first(gens))
+      row.id = 9001
+      row.node = only(r for r in gens if r.id == 41).node
+      row.q_specified = 2.0e6
+      push!(gens, row)
+      case.data.voltage_regulator = [r for r in case.data.voltage_regulator if r.regulated_object != 9001]
+      two = joinpath(dir, "two_units.scf.json")
+      write_scf_json(case, two)
+      n = imported(two, "model.unit_setpoints" => ["9001.q=7"]).net
+      band = (copy(n.qmin_pu), copy(n.qmax_pu))
+      buildQLimits!(n)
+      @test band == (n.qmin_pu, n.qmax_pu)
+      plain = imported(two).net
+      @test (band[1][4] - plain.qmin_pu[4]) * n.baseMVA ≈ 5.0
+    end
+
+    # the flow at both ends of the line from the four values by hand:
+    # S1 = V1 conj(V1 (y + y0/2) - V2 y), y = 1/(r + jx), y0 = g + jb
+    line = first(read_scf_json(f14).data.line).id
+    r, x, g, b = 0.031, 0.12, 0.004, 0.02
+    net = solved(f14, "model.branch_parameters" => ["$(line).r=$(r)", "$(line).x=$(x)", "$(line).g=$(g)", "$(line).b=$(b)", "$(line).rating=12.5"])
+    k = only(it.index for it in net.layout.diagrams[1].items if it.kind === :branch && it.mrid == string(line))
+    br = net.branchVec[k]
+    v(i) = net.nodeVec[i]._vm_pu * cis(deg2rad(net.nodeVec[i]._va_deg))
+    y, y0 = 1 / complex(r, x), complex(g, b)
+    s1 = v(br.fromBus) * conj(v(br.fromBus) * (y + y0 / 2) - v(br.toBus) * y) * net.baseMVA
+    s2 = v(br.toBus) * conj(v(br.toBus) * (y + y0 / 2) - v(br.fromBus) * y) * net.baseMVA
+    @test complex(br.fBranchFlow.pFlow, br.fBranchFlow.qFlow) ≈ s1 atol = 1e-6
+    @test complex(br.tBranchFlow.pFlow, br.tBranchFlow.qFlow) ≈ s2 atol = 1e-6
+    @test (br.r_base_pu, br.x_base_pu, br.sn_MVA) == (r, x, 12.5)
+    @test values(branch_parameters(net, k)) == (r, x, g, b, 12.5)
+
+    # the free values of every branch take a new value and nothing else
+    # moves, also behind a tap changer that corrects the impedance
+    for f in (f14, fpst, file("sp_case60.scf.json"))
+      n = imported(f, "model.tap_changer_model" => "impedance_correction").net
+      for j in eachindex(n.branchVec), field in (:r, :x, :g, :b, :rating)
+        before = branch_parameters(n, j)
+        old = getproperty(before, field)
+        old === nothing && continue
+        new = isfinite(old) ? 1.25 * old + 0.001 : 50.0
+        Sparlectra._set_branch_parameter!(n.branchVec[j], String(field), new)
+        after = branch_parameters(n, j)
+        good = all(q -> begin
+          want = q === field ? new : getproperty(before, q)
+          want === nothing ? getproperty(after, q) === nothing : isapprox(getproperty(after, q), want; atol = 1e-12)
+        end, (:r, :x, :g, :b, :rating))
+        good || @test (f, j, field) === after
+      end
+      @test true
+    end
+
+    for bad in (["999.r=0.1"], ["$(line).r=0", "$(line).x=0"])
+      @test_throws ArgumentError imported(f14, "model.branch_parameters" => bad)
+    end
+    for bad in (["$(line).y=1"], ["$(line).r=x"], ["$(line).rating=0"], ["$(line).r=1", "$(line).r=2"])
+      @test_throws Sparlectra.ConfigResolveError config(f14, ("model.branch_parameters" => bad,))
     end
   end)() end
 

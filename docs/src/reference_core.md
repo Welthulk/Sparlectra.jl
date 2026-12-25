@@ -7,6 +7,7 @@ Modules = [Sparlectra]
 Pages = [
   "src/Sparlectra.jl",
   "src/branch.jl",
+  "src/branch_parameters.jl",
   "src/busdata.jl",
   "src/component.jl",
   "src/dynamic_data.jl",
@@ -42,6 +43,7 @@ Modules = [Sparlectra]
 Pages = [
   "src/Sparlectra.jl",
   "src/branch.jl",
+  "src/branch_parameters.jl",
   "src/busdata.jl",
   "src/component.jl",
   "src/dynamic_data.jl",

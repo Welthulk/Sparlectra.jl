@@ -197,7 +197,7 @@ function test_configuration_move_from_1x()
     # cgmes_import.switch_positions, model.switch_positions,
     # model.tap_positions and model.unit_setpoints
     @test isempty(setdiff(keys(old), keys(current)))
-    @test sort!(collect(setdiff(keys(current), keys(old)))) == ["cgmes_import.reader", "cgmes_import.switch_positions", "model.switch_positions", "model.tap_positions", "model.unit_setpoints"]
+    @test sort!(collect(setdiff(keys(current), keys(old)))) == ["cgmes_import.reader", "cgmes_import.switch_positions", "model.branch_parameters", "model.switch_positions", "model.tap_positions", "model.unit_setpoints"]
     # the template as a user file: no warning, every value as in 2.0
     cfg = @test_logs min_level = Logging.Warn Sparlectra.load_sparlectra_config(CONFIG_1_4_1_FIXTURE; reload = true)
     reference = Sparlectra.load_sparlectra_config(Sparlectra.DEFAULT_SPARLECTRA_CONFIG_PATH; reload = true)
