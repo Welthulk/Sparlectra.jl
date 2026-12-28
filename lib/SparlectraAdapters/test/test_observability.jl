@@ -46,7 +46,7 @@ net with the bus link closed (`net_link`), the same net with the link open
 (`net_link_open`, judged unsolved as before) and the solved link net with a
 shunt on B2 (`net_link_shunt`), and for the observable-island sets the
 solved shipped IEEE 14-bus topology with its slack on bus 8 (`net14z`,
-case14_zeng_p306_activeSet_A), the solved sp_case60 (`net60`) and the solved
+case14_zeng), the solved sp_case60 (`net60`) and the solved
 two-island two_islands_prio (`net_two`). Only functions that take the measurement
 vector explicitly are called on the shared nets, or the test sets
 `net.measurements` themselves right before a convenience-form call, so the
@@ -63,7 +63,7 @@ function observability_fixture()
   net_link_shunt = create_se_link_net(shunt_buses = ["B2"])
   runpf!(net_link_shunt, 40, 1e-10, 0; method = :rectangular)
   scf = joinpath(pkgdir(Sparlectra), "data", "scf")
-  net14z = importSCF(joinpath(scf, "case14_zeng_p306_activeSet_A.scf.json"))
+  net14z = importSCF(joinpath(pkgdir(Sparlectra), "test", "fixtures", "scf", "case14_zeng.scf.json"))
   runpf!(net14z, 40, 1e-8, 0; method = :rectangular)
   net60 = importSCF(joinpath(scf, "sp_case60.scf.json"))
   runpf!(net60, 40, 1e-8, 0; method = :rectangular)

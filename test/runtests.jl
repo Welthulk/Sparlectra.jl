@@ -143,6 +143,7 @@ const TEST_GROUPS = TestGroup[
     TestGroup("parallel_foundation", ["test_parallel_foundation.jl"], [:run_parallel_foundation_tests]),
     TestGroup("contingency", ["test_contingency.jl"], [:run_contingency_tests, :run_contingency_case_tests, :run_outage_solver_tests]),
     TestGroup("scenarios", ["test_scenarios.jl"], [:run_scenario_patch_tests]),
+    TestGroup("remedial_actions", ["test_scf_support.jl", "test_remedial.jl"], [:run_remedial_tests]),
     TestGroup("controls", ["test_voltage_dependent_control.jl", "test_transformer_phase_shift.jl", "test_tap_controller.jl", "test_series_reactance_control.jl", "test_upfc_control.jl", "test_hvdc_pair_control.jl", "test_tap_changer_model.jl", "test_phase_tap_changer_model.jl", "test_phase_tap_table.jl"],
         [:run_voltage_dependent_control_tests, :run_transformer_phase_shift_tests, :run_tap_controller_tests, :run_series_reactance_control_tests, :run_upfc_control_tests, :run_hvdc_pair_control_tests, :run_tap_changer_model_tests, :run_phase_tap_changer_model_tests, :run_phase_tap_table_tests]),
     TestGroup("scenario_engine", ["test_scenarios.jl"], [:run_scenario_engine_extended_tests, :run_injection_batch_tests]),
@@ -197,7 +198,7 @@ const TEST_GROUPS = TestGroup[
 # SparlectraWorkshops.jl).
 const TEST_PROFILES = Dict{Symbol,Vector{String}}(
     :fast => ["docstrings", "hand_calculations", "openloadflow"],
-    :pf => ["core_model", "terminal_status", "powerflow_rectangular", "factorized_linear_solver", "3wt_phase_taps", "dc_powerflow", "distributed_slack", "island_diagnostics", "external_grid", "auto_powerflow", "short_circuit", "parallel_foundation", "contingency", "scenarios", "controls", "scenario_engine", "apslf"],
+    :pf => ["core_model", "terminal_status", "powerflow_rectangular", "factorized_linear_solver", "3wt_phase_taps", "dc_powerflow", "distributed_slack", "island_diagnostics", "external_grid", "auto_powerflow", "short_circuit", "parallel_foundation", "contingency", "scenarios", "remedial_actions", "controls", "scenario_engine", "apslf"],
     :se => ["state_estimation", "observability", "topology_validation", "measurement_table", "multi_area"],
     :config => ["configuration", "configuration_docs", "repository_hygiene"],
     # --- extd: the shipped demo cases
@@ -248,6 +249,7 @@ const THREAD_GROUPS = TestGroup[
     TestGroup("short_circuit_parallel", ["test_short_circuit.jl"], [:run_short_circuit_parallel_tests]),
     TestGroup("island_powerflow_parallel", ["test_parallel_foundation.jl"], [:run_parallel_island_tests]),
     TestGroup("contingency_parallel", ["test_contingency.jl"], [:run_contingency_parallel_tests]),
+    TestGroup("remedial_actions_parallel", ["test_scf_support.jl", "test_remedial.jl"], [:run_remedial_parallel_tests]),
     TestGroup("state_estimation_parallel", ["test_state_estimation.jl"], [:run_state_estimation_parallel_tests]),
     TestGroup("multi_area_parallel", ["test_multi_area.jl"], [:run_multi_area_parallel_tests]),
     TestGroup("qsts_parallel", ["test_scf_series.jl"], [:run_scf_series_parallel_tests]),

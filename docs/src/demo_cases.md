@@ -31,7 +31,7 @@ measurement table, a scenarios block and a start state.
 
 | Case | Buses | What it demonstrates |
 |---|---|---|
-| `sp_case5` | 5 | The hand-checkable entry: two voltage levels, an external grid as slack and IEC 60909 feeder, one PV machine, ratings chosen so that line outages overload the surviving parallel path (`line_Borntal_Lindhof_out`: 122 percent) while the base keeps 32 percent reserve. |
+| `sp_case5` | 5 | The hand-checkable entry: two voltage levels, an external grid as slack and IEC 60909 feeder, one PV machine, ratings chosen so that line outages overload the surviving parallel path (`line_Borntal_Lindhof_out`: 122 percent) while the base keeps 32 percent reserve. A [remedial action](@ref contingency_remedial) in the file clears the overload. |
 | `sp_case6tap` | 6 | The tap control case: three transformers, two of them regulated, see [sp_case6tap](@ref sp_case6tap_tap_control). Power flow, short circuit and state estimation on a measurement table taken from the settled controller state (no bad-data variant). |
 | `sp_case14` | 14 | The regulated feeder: a meshed 110 kV level, a radial 20 kV feeder behind a transformer with a discrete tap controller (deadband 0.01 pu, settles in 5 outer iterations), a fixed-tap transformer off neutral, and N-1 outages that island the load-only feeder. |
 | `sp_case14_islands` | 14 | `sp_case14` with a measurement set that leaves the transformer `Wehrden_110_20` and the injections at both its ends unmeasured: two observable islands, the transformer unobservable. Its case configuration switches zero injection off and sets `state_estimation.observability.on_unobservable = observable_islands`, so an SE run estimates the islands one by one. The demo for the observability gap modes and the measurement placement, see [Observability](@ref se_observability_gaps). |
@@ -139,12 +139,18 @@ estimation walks through it (Example 17).
 
 ## PowSyBl networks
 
-`data/powsybl/` ships three of PowSyBl's example networks as IIDM files
-(`ieee14.xiidm`, `four_substations.xiidm`, `micro_grid_be.xiidm`) and
-`ieee14_sc.xiidm`, the IEEE case with assumed short-circuit data on its
-generators; the Web UI case selector offers them, and
-`run_sparlectra(casefile = "data/powsybl/ieee14.xiidm")` runs one
-directly. What each covers: [PowSyBl Import](powsybl_import.md).
+`data/powsybl/` of SparlectraAdapters ships two of PowSyBl's example
+networks as IIDM files (`sp_ieee14.xiidm`, `sp_micro_grid_be.xiidm`) and
+`sp_ieee14_sc.xiidm`, the IEEE case with assumed short-circuit data on its
+generators. The Web UI case selector offers them; in Julia:
+
+```julia
+using Sparlectra, SparlectraAdapters
+folder = joinpath(pkgdir(SparlectraAdapters), "data")
+run_sparlectra(casefile = joinpath(folder, "powsybl", "sp_ieee14.xiidm"))
+```
+
+What each covers: [PowSyBl Import](powsybl_import.md).
 
 ## DTF demo deck
 
@@ -152,7 +158,7 @@ directly. What each covers: [PowSyBl Import](powsybl_import.md).
 fixed-column DTF layout: a ring of 110 kV lines, one 110/20 kV transformer
 with a longitudinal tap control, two outage records; `tools/build_dtf_demo.jl`
 writes it card by card. It runs like every other case
-(`run_sparlectra(casefile = "data/dtf_demo/sp_dtf5.DAT")`) and is the deck
+(`casefile = joinpath(folder, "dtf_demo", "sp_dtf5.DAT")`) and is the deck
 of the foreign-formats workshop; decks of other origin are external data
 and do not ship. See [DTF legacy input format](dtf_format.md).
 
@@ -162,7 +168,7 @@ and do not ship. See [DTF legacy input format](dtf_format.md).
 the UCTE format: 380, 220 and 110 kV, a slack and two regulating units,
 a line out of service, a bus coupler, an X-node, a transformer with phase
 regulation and one with angle regulation. It runs like every other case
-(`run_sparlectra(casefile = "data/ucte_demo/sp_ucte8.uct")`). See
+(`casefile = joinpath(folder, "ucte_demo", "sp_ucte8.uct")`). See
 [UCTE format](ucte_format.md).
 
 ## [CGMES deliveries of the demo cases](@id cgmes_demo_cases)

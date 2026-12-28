@@ -934,7 +934,7 @@ function run_outage_solver_tests()
     event(net, ks) = ContingencyCase("out " * join(ks, "+"), :explicit, contingency_names(net).branch[ks])
     # the case file names bus 3 "3" and its component "Bus_3_1"; the clamp of
     # the warm active set reaches the bus under its own name
-    zeng = Sparlectra.importSCF(pkgdir(Sparlectra, "data", "scf", "case14_zeng_p306_activeSet_A.scf.json"))
+    zeng = Sparlectra.importSCF(joinpath(@__DIR__, "fixtures", "scf", "case14_zeng.scf.json"))
     @test any(getCompName(zeng.nodeVec[i].comp) != name for (name, i) in zeng.busDict)
     cases = [event(zeng, ks) for ks in ([10, 16, 20], [10, 11, 17], [9, 10, 15], [1], [2])]
     _, (arrays, full) = compare(zeng, cases)

@@ -734,7 +734,7 @@ function run_powsybl_importer_tests()
       @test [n._va_deg for n in plain.nodeVec] == [n._va_deg for n in full.nodeVec]
       # the shipped demo file is this network; it has no reference
       # solution of its own, its power flow is the one of ieee14
-      shipped = joinpath(dirname(@__DIR__), "data", "powsybl", "ieee14_sc.xiidm")
+      shipped = joinpath(dirname(@__DIR__), "data", "powsybl", "sp_ieee14_sc.xiidm")
       demo_bundle, _ = build_net_from_powsybl(SparlectraAdapters.read_iidm_tables(shipped), PowsyblAdapterOptions())
       _, demo_erg = runpf!(demo_bundle, 40, 1e-10, 0; method = :rectangular)
       @test demo_erg == 0

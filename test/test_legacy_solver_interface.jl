@@ -237,7 +237,8 @@ function run_legacy_solver_interface_tests()
     # Kesselau_110: both clamped (report 9.645 and -30.325 MVAr before), and
     # Fennwiese_110, the reference island 2 promotes for want of one, clamped
     # at its Qmax of 30 MVAr with the reference moved to Dornberg_110
-    # (report 41.80 MVAr before).
+    # (report 41.80 MVAr before). The line Oberfeld_Bornried of sp_case60
+    # (branch 75) is open here, the voltages above belong to that state.
     @testset "Q-limit outcome of a merged or island-wise solve reaches the net" begin (function ()
       scf = joinpath(dirname(@__DIR__), "data", "scf")
       # generator Q of every bus from the solved voltages of a net without
@@ -253,6 +254,7 @@ function run_legacy_solver_interface_tests()
       end
       narrow = function (resolved::Bool)
         n = redirect_stdout(() -> Sparlectra.importSCF(joinpath(scf, "sp_case60.scf.json")), devnull)
+        setNetBranchStatus!(net = n, branchNr = 75, status = 0)
         setQLimits!(net = n, qmin_MVar = 4.0, qmax_MVar = 5.5, busName = ["Birkkamp_110", "Westtal_110"])
         l = only(n.linkVec)
         member = l.toBus

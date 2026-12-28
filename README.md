@@ -1,11 +1,5 @@
 # Sparlectra.jl
 
-> **Note on version 2.0:** Sparlectra 2.0 is split into packages: the core `Sparlectra`,
-> the formats `SparlectraAdapters` (MATPOWER, CGMES, PowSyBl, DTF, UCTE), the Web UI
-> `SparlectraApp` and `SparlectraWorkshops`. All four are registered; the section
-> Installation below names the one to add. Changes for 1.x users:
-> [Moving from 1.x to 2.0](docs/src/migration_2_0.md).
-
 Power-system analysis in Julia: AC and DC power flow, quasi-static time series, WLS state estimation with tap estimation, IEC 60909 short circuit, scenarios and N-1 contingency; import of CGMES, MATPOWER, PowSyBl IIDM, DTF, UCTE and SCF, export of CGMES, MATPOWER and SCF.
 
 [![Documentation](https://github.com/Welthulk/Sparlectra.jl/actions/workflows/jekyll-gh-pages.yml/badge.svg)](https://welthulk.github.io/Sparlectra.jl/)
@@ -17,11 +11,11 @@ Power-system analysis in Julia: AC and DC power flow, quasi-static time series, 
 <a href="https://github.com/Welthulk/Sparlectra.jl/tree/main/"><img align="left" width="100" src="docs/src/assets/logo.png" style="margin-right: 20px" /></a>
 
 
-Nothing in Sparlectra is a black box: model construction, Jacobian assembly,
-PV/PQ switching and convergence are visible at runtime. Besides the rectangular
-Newton-Raphson solver there is a DC power flow and the analytic APSLF backend
-(AnalyticLoadFlow.jl). Runs are deterministic, configuration-driven and
-machine-readable. Suited for grid studies, solver development and teaching.
+The main solver is a Newton-Raphson power flow in rectangular coordinates; a DC
+power flow and the analytic solver APSLF (AnalyticLoadFlow.jl) come with it. A
+run is set up in a YAML file and writes its log and its results to files. Y-bus,
+Jacobian and PV/PQ switching can be inspected along the way. Sparlectra is meant
+for grid studies, for work on solvers and in teaching.
 
 The full capability list is in the [feature matrix](docs/src/feature_matrix.md).
 
@@ -29,12 +23,13 @@ The full capability list is in the [feature matrix](docs/src/feature_matrix.md).
 
 ## Workshops
 
-Fifteen workshops as Jupyter notebooks, from a first network to state
+Sixteen workshops as Jupyter notebooks, from a first network to state
 estimation, QSTS and APSLF, and the example programs make up the package
 [SparlectraWorkshops.jl](https://github.com/Welthulk/SparlectraWorkshops.jl).
 One command sets up a workshop folder with Julia, the packages and the
 notebooks; that command and the list of notebooks are in its
-[README](https://github.com/Welthulk/SparlectraWorkshops.jl#readme). Every
+[README](https://github.com/Welthulk/SparlectraWorkshops.jl#readme). The
+**Workshops** page of the Web UI does the same with a click. Every
 workshop is also a page of the
 [documentation](https://welthulk.github.io/Sparlectra.jl/workshops/).
 
@@ -42,7 +37,8 @@ workshop is also a page of the
 
 ## Installation
 
-Sparlectra is four registered packages:
+Since version 2.0 the file formats, the Web UI and the workshops are packages of
+their own ([moving from 1.x](docs/src/migration_2_0.md)):
 
 | Package | Content | Repository |
 |---|---|---|

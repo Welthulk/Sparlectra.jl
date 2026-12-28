@@ -656,17 +656,17 @@ validate_scenarios(set::ScenarioSet, index::ScenarioIndex, net::Net)::ScenarioSe
 # and nothing moves the tap away from it.
 function _validate_scenarios_net(set::ScenarioSet, index::ScenarioIndex, net::Net, regulated::Bool)::ScenarioSet
   validate_scenarios(set, index)
-  for s in set.scenarios
+  for (what, list) in (("scenario", set.scenarios), ("remedial action", set.actions)), s in list
     for (i, op) in enumerate(s.ops)
       (op.op === :set && op.field === :tap_pos) || continue
       internal = get(index.internal_by_id, op.id, nothing)
       internal === nothing && continue
       (1 <= internal <= length(net.branchVec)) || continue
       br = net.branchVec[internal]
-      br.has_ratio_tap || _scenario_error(s.name, i, string("branch ", internal, " has no ratio tap changer"))
+      br.has_ratio_tap || _scenario_error(s.name, i, string("branch ", internal, " has no ratio tap changer"); what = what)
       regulated || continue
       ctrl = _scenario_branch_tap_controller(net, internal)
-      ctrl === nothing || _scenario_error(s.name, i, string("transformer ", internal, " is regulated by controller ", _scenario_controller_name(ctrl), "; a tap_pos patch would fight it"))
+      ctrl === nothing || _scenario_error(s.name, i, string("transformer ", internal, " is regulated by controller ", _scenario_controller_name(ctrl), "; a tap_pos patch would fight it"); what = what)
     end
   end
   return set

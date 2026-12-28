@@ -1,26 +1,26 @@
 # PowSyBl networks
 
-Example networks of the PowSyBl framework as IIDM files (`.xiidm`).
+Example networks of the PowSyBl framework as IIDM files (`.xiidm`), with
+`sp_` in front of the PowSyBl name like every case Sparlectra ships.
 Sparlectra reads the file itself, in Julia; no Python is needed:
 
 ```julia
-using Sparlectra
-run_sparlectra(casefile = "data/powsybl/ieee14.xiidm")
+using Sparlectra, SparlectraAdapters
+run_sparlectra(casefile = joinpath(pkgdir(SparlectraAdapters), "data", "powsybl", "sp_ieee14.xiidm"))
 ```
 
 | File | Network | What it exercises |
 |---|---|---|
-| `ieee14.xiidm` | IEEE 14-bus case | lines between voltage levels with unequal `b1`/`b2`, the Y-bus identity with MATPOWER `case14` |
-| `four_substations.xiidm` | four substations in node-breaker topology | retained switches as links, two synchronous components, an HVDC link, a phase-shifting transformer, an SVC |
-| `micro_grid_be.xiidm` | CGMES MicroGrid BE | a three-winding transformer, dangling lines, remote voltage regulation, a file state solved at other tap positions (the import starts flat and says so) |
-| `ieee14_sc.xiidm` | the IEEE 14-bus case with short-circuit data | the short-circuit run on a PowSyBl case: rated powers and the extension `generatorShortCircuit` on every generator |
+| `sp_ieee14.xiidm` | IEEE 14-bus case | lines between voltage levels with unequal `b1`/`b2`, the Y-bus identity with MATPOWER `case14` |
+| `sp_micro_grid_be.xiidm` | CGMES MicroGrid BE | a three-winding transformer, dangling lines, remote voltage regulation, a file state solved at other tap positions (the import starts flat and says so) |
+| `sp_ieee14_sc.xiidm` | the IEEE 14-bus case with short-circuit data | the short-circuit run on a PowSyBl case: rated powers and the extension `generatorShortCircuit` on every generator |
 
-`ieee14_sc.xiidm` is built by `tools/build_powsybl_sc_demo.jl` from
-`ieee14.xiidm`, which stays as it is. The IEEE case defines neither rated
+`sp_ieee14_sc.xiidm` is built by `tools/build_powsybl_sc_demo.jl` from
+`sp_ieee14.xiidm`, which stays as it is. The IEEE case defines neither rated
 powers nor reactances; the values are assumed for demonstration
 (`x''_d = 0.2` pu on the machine base; 300, 80, 60, 40 and 40 MVA).
 
-The Web UI case selector offers the four files.
+The Web UI case selector offers the three files.
 
 ## Your own `.xiidm` file
 
@@ -34,7 +34,7 @@ first (`bzip2 -d`). See the documentation page
 
 ## Conventions the importer settled
 
-The importer reproduces the OpenLoadFlow solution of the first three
+The importer reproduces the OpenLoadFlow solution of the first two
 files; the reference voltages are frozen in the test suite
 (`test/fixtures/powsybl`). The transformer ratio is
 `vn_to / (rho * vn_from)`, the phase shift `-alpha`, a transformer's

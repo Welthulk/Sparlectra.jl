@@ -380,6 +380,7 @@ makedocs(
       "N-1 Contingency Analysis" => "contingency.md",
       "QSTS: Snapshot Series" => "qsts.md",
       "Short-Circuit Compendium" => "short_circuit.md",
+      "Published Studies" => "published_studies.md",
     ],
     "Tests" => "tests.md",
     # pages of SparlectraWorkshops.jl, copied by copy_workshops_pages; a

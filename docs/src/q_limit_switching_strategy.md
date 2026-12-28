@@ -7,7 +7,8 @@ of the solution. When it leaves the generator's admissible range, the bus
 becomes a PQ bus with reactive power fixed at the violated limit. On
 networks with many PV buses and narrow or nearly identical Q ranges, how
 and when that conversion happens decides whether the case converges or
-enters a switching cascade. Two strategies:
+enters a switching cascade. It can also decide which solution the case ends
+on, see the [published study](published_studies.md). Two strategies:
 
 - The **active-set strategy** switches during the Newton iteration. With
   many generators of narrow or nearly identical Q ranges, many PV-to-PQ and
@@ -184,7 +185,7 @@ reaches `max_iter` has no type change of its own and ends as
 last iteration is never accepted as converged (table above), so the
 identification divergence appears only as a stop at `max_iter`.
 
-On `case14_zeng_p306_activeSet_A` with Q-limit switching held back to a
+On the 14-bus case of Zeng and Chiang (`test/fixtures/scf/case14_zeng.scf.json`) with Q-limit switching held back to a
 converged iterate (`qlimits.start_mode: iteration`, `start_iter: 99`),
 `max_iter: 3` stops at a mismatch of 7.5e-3 that is still falling
 (`iteration_limit`); with `max_iter: 5` the run converges in iteration 5,

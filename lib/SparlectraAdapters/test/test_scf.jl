@@ -550,7 +550,7 @@ function run_scf_tests()
     # power flow is bit identical to the same export at 50 Hz (b in pu does
     # not depend on f; c1 = b/(2*pi*f) and back). sp_case14 has no line
     # charging; the Zeng case14 has six lines with c1 > 0.
-    zeng = abspath(joinpath(pkgdir(Sparlectra), "data", "scf", "case14_zeng_p306_activeSet_A.scf.json"))
+    zeng = abspath(joinpath(pkgdir(Sparlectra), "test", "fixtures", "scf", "case14_zeng.scf.json"))
     f60 = ""
     net60 = nothing
     for (tag, file) in (("sp14", sp14), ("zeng", zeng))
