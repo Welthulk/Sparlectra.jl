@@ -18,17 +18,17 @@ N = \frac{n_1}{n_2} = \frac{U_{r,1}}{U_{r,2}}, \qquad
 \lvert \tau \rvert = \frac{N}{U_{b,1} / U_{b,2}} \, k_{tap}
 ```
 
-- $N$ is the nominal ratio of the windings, real, from the rated winding
+- The value $N$ is the nominal ratio of the windings, real, from the rated winding
   voltages $U_{r,1}$, $U_{r,2}$ of the from and to winding. It does not
   enter the stamp directly, only through $\lvert \tau \rvert$.
-- $\tau$ is the complex ratio in per unit. Its magnitude $\lvert \tau \rvert$
+- The value $\tau$ is the complex ratio in per unit. Its magnitude $\lvert \tau \rvert$
   is the off-nominal ratio on the bus base voltages $U_{b,1}$, $U_{b,2}$
   times the correction $k_{tap}$ of a ratio tap changer at its step (1 at
   the neutral step), stored as `Branch.tap_ratio` (MATPOWER `TAP`). Its
   angle $\varphi$ is the phase shift, stored as `Branch.phase_shift_deg`
   (MATPOWER `SHIFT`). `calcBranchRatio` returns
   $\tau$; a line has $\tau = 1$.
-- $y_s = 1/(r + jx)$ is the series admittance from the series resistance
+- The value $y_s = 1/(r + jx)$ is the series admittance from the series resistance
   $r$ and reactance $x$ in per unit on the to-side base.
 
 The CGMES importer sets $\lvert \tau \rvert = (U_{r,f}/U_{r,t}) /
@@ -75,7 +75,7 @@ $\varphi$, a combined regulator (German *Schrägregler*) both.
 
 ![Equivalent circuit of a branch: ideal transformer at the from terminal, then the pi section with the series admittance and the two shunt arms](assets/branch_pi_model.svg)
 
-### Which side carries the tap
+### [Which side carries the tap](@id tap_side)
 
 The ideal transformer, and with it every tap changer of the branch, sits
 at the **from** terminal, ahead of the series impedance; $r$, $x$ and the
@@ -90,10 +90,48 @@ level:
   the end-2 correction enters the same ratio and the import writes a
   notice. A three-winding leg with a tap changer runs from its bus to the
   star point.
+- UCTE: node 2 carries the regulation by the format's definition and becomes
+  the from side; the branch runs from node 2 to node 1.
+- DTF: the from node of the branch card.
 - Typed models (`addPIModelTrafo!`, SCF `tap_changer_models`): the
   resolver writes the ratio of the model winding onto the branch, which
   applies it at the from terminal; `fromBus` of the builder decides the
   side.
+
+![The same transformer from the high voltage side, impedance z behind the tap, and from the low voltage side, impedance z times the square of the ratio](assets/branch_tap_side.svg)
+
+**What follows from it.** Both pictures are the same transformer and give the
+same voltages and flows, but only when the impedance is converted along with
+the ratio:
+
+```math
+\tau' = \frac{1}{\tau}, \qquad z' = \lvert \tau \rvert^2 z
+```
+
+The importers do this. It matters when you turn a branch around by hand or
+compare with another program:
+
+- **Impedance.** Taking $z$ over unchanged makes the impedance wrong by
+  $\lvert \tau \rvert^2$, at a ratio of 1.1 by 21 %. Voltage drop, losses and
+  short-circuit current are then wrong as well. At $\tau = 1$ nobody notices.
+- **Direction of the tap.** A larger $\lvert \tau \rvert$ lowers the to
+  voltage. With the tap on the high voltage side it lowers the low voltage, with
+  the tap on the low voltage side it raises it.
+- **Phase shift.** Turning the branch flips the sign of $\varphi$.
+- **Results.** `from` and `to` swap in the result tables. A CGMES transformer
+  with its tap changer on end 2 shows the flow of end 2 under `from`, a UCTE
+  transformer always shows node 2 there.
+- **Shunt arm.** The from arm lies behind the tap, the bus sees it divided by
+  $\lvert \tau \rvert^2$.
+
+The low voltage of a 110/20 kV transformer (40 MVA, $u_k$ = 12 %) with
+32 MW and 16 MVAr, the high voltage held at 1.0 pu:
+
+| $\tau$ on the high voltage side | Either side, $z$ converted | Turned around, $z$ not converted |
+|---|---|---|
+| 0.9 | 1.0584 pu | 1.0441 pu |
+| 1.0 | 0.9396 pu | 0.9396 pu |
+| 1.1 | 0.8403 pu | 0.8542 pu |
 
 ### Sign and conjugation convention
 
@@ -159,29 +197,50 @@ terminal values `g_from_pu`, `b_from_pu`, `g_to_pu`, `b_to_pu` are given
 
 ### [Where the magnetizing admittance sits](@id magnetizing_placement)
 
-A transformer's magnetizing branch ($G$, $B$ of the no-load test) is a
-one-sided quantity. PowSyBl and OpenLoadFlow put it wholly on side 1,
-behind the ideal transformer (`twtSplitShuntAdmittance = false`), and the
-PowSyBl importer keeps it there as the from arm with the to arm zero. A
-CGMES `PowerTransformerEnd` carries `g`, `b` per end; the importer refers both
-ends to the to-side base, sums them and puts half of the total on each
-terminal (since 0.41.0), the from half behind the tap. The SV of the
-ENTSO-E test configurations is computed this way: on SmallGrid and
-MicroGrid BE and NL the units at the transformer ends match it exactly,
-with the per-end placement they missed it by up to 3.6 MVAr. A
-three-winding leg puts the admittance of its end at the star point (since
-0.42.0), the arm at the leg's bus is zero: a leg without a tap changer runs
-from the star point to its bus and carries it as the from arm behind the
-ratio, a leg with a tap changer runs from its bus to the star point and
-carries it as the to arm on the star base. With the admittance at the star
-the 3W terminal flows match the SV of the ENTSO-E sets; on MicroGrid BE the
-largest voltage deviation after the power flow drops from 1.13e-4 to
-8.1e-5 pu. MATPOWER has no place for the split: its reader produces the
-symmetric half, its writer puts the symmetric part on the branch and the
-excess on a bus shunt named after the branch (see
-[MATPOWER](matpower.md)).
+The no-load test of a transformer gives one admittance $y_m = G + jB$. The
+file formats put it at different places, and each importer keeps the place
+of its format.
 
-### Bus-shunt modeling modes
+**Two windings**
+
+![Two-winding transformer: IIDM puts the whole magnetizing admittance behind the tap, UCTE at node 1, CGMES and the imports of MATPOWER and DTF put half on each terminal, the exports write a one-sided part as a bus shunt](assets/magnetizing_two_winding.svg)
+
+- IIDM: all of it in the from arm, the to arm is zero.
+- UCTE: all of it at node 1, the winding without regulation. That is the to
+  arm, the from arm is zero.
+- CGMES: `g` and `b` of both ends are added up and split in half. The SV files
+  of the ENTSO-E test configurations are computed this way.
+- MATPOWER knows only equal halves, and the DTF import splits the same way.
+  The MATPOWER and the CGMES export write the equal part on the branch and the
+  rest as a shunt at the bus, named after the branch (see
+  [MATPOWER](matpower.md)).
+
+**Three windings**
+
+![Three-winding transformer: IIDM puts the magnetizing admittance of each leg at the bus of the leg, CGMES puts all three at the star point](assets/magnetizing_three_winding.svg)
+
+- IIDM: each leg carries its admittance at its own bus, behind the tap.
+- CGMES: each leg carries it at the star point, as in the SV files of the
+  ENTSO-E test configurations.
+
+**Does the place change the result?** Only a little. With the short-circuit
+voltage $u_k$ and the no-load current $i_0$, both in pu of the rated power
+$S_r$, equal halves instead of one side move
+
+- the voltage at the loaded side by about $u_k \, i_0 / 2$,
+- the reactive power at each side by $i_0 S_r / 2$ where both sides hold their
+  voltage.
+
+| Transformer | $u_k$ | $i_0$ | Voltage | Reactive power |
+|---|---|---|---|---|
+| 380/110 kV | 12 % | 0.1 % | 0.00006 pu | 0.05 % of $S_r$ |
+| 110/20 kV | 12 % | 0.3 % | 0.00018 pu | 0.15 % of $S_r$ |
+| 20/0.4 kV | 6 % | 1.5 % | 0.00045 pu | 0.75 % of $S_r$ |
+
+So the place matters when results are compared digit by digit with those of
+another program, not for the operation of a network.
+
+### [Bus-shunt modeling modes](@id bus_shunts)
 
 Bus shunts from sources such as the MATPOWER `Gs`/`Bs` columns enter in
 one of two ways:
@@ -204,6 +263,45 @@ follows the conjugate of the shunt admittance. The rectangular mismatch uses
 specified net injection. Both modes give the same solution and never
 double-count: each shunt is either stamped into Y-bus or an injection term.
 
+![A bus shunt as a UCTE file writes it, as an admittance and as a constant injection](assets/bus_shunt_models.svg)
+
+**Shunts in UCTE files.** The UCTE format has no shunt element. A reactor or
+a capacitor is written as a line with $R = X = 0$, and only its susceptance B
+counts: negative for a reactor, positive for a capacitor. Such a line has no
+series admittance, $1/(R + jX)$ does not exist. Sparlectra therefore joins the
+two nodes with a bus link and puts B as a shunt at node 1. A CGMES file
+converted from UCTE has the same lines and is read the same way. Raising X to a
+small value instead would keep the B, but adds a branch with a very large
+admittance, which makes the equations badly conditioned.
+
+**Constant injection.** Some programs and data exports treat a shunt as a unit
+or a negative load with fixed reactive power. That is right at one voltage only.
+A real shunt gives $Q = \lvert V \rvert^2 B$, at 0.9 pu 81 % of its rated
+power and at 1.1 pu 121 %. Sparlectra keeps every shunt as an admittance. It
+cannot tell that a unit or a load in a file is meant as a shunt, so enter it as
+a shunt.
+
+A load of 1200 MW and 300 MVAr behind two 380 kV circuits (3 + j30 Ω each), with
+a capacitor of 300 MVAr at the load:
+
+| | Admittance | Constant injection |
+|---|---|---|
+| both circuits | 0.9777 pu, 287 MVAr | 0.9791 pu, 300 MVAr |
+| one circuit out | 0.9271 pu, 258 MVAr | 0.9374 pu, 300 MVAr |
+
+In normal operation the difference is small. After an outage the constant
+injection looks better than the network is: the capacitor gives less exactly
+when the voltage is low. N-1 results and voltage limits are then too optimistic.
+
+**Short circuit.** At the fault the voltage is close to zero, and so is the
+reactive power of a shunt. IEC 60909 leaves shunts out of the calculation, the
+voltage factor c covers them, and [Short circuit](short_circuit.md) does the
+same. A fixed Q has no meaning there, its current $Q/V$ would grow without
+limit. If the program takes the injection for a generating unit, it adds a fault
+current that does not exist. This happens here too when a file carries the
+shunt as a synchronous machine: without $x''_d$ the machine gets the default of
+0.2 pu, and 100 MVA then add about 500 MVA of short-circuit power.
+
 ## 3. One-sided open branches
 
 A branch carries two terminal flags `from_status`/`to_status` next to the
@@ -213,6 +311,8 @@ closed); `setBranchTerminalStatus!(br; from =, to =)` opens or closes
 single terminals. The terminal state is one of `:closed`, `:open_from`,
 `:open_to`, `:open`.
 
+![The four terminal states of a branch: closed, open at the from end, open at the to end, open at both ends](assets/open_branch_states.svg)
+
 ### The pi reduction
 
 Take the pi model with series admittance $y_s = 1/(r + jx)$ and the shunt
@@ -220,6 +320,8 @@ arms $y_{0,f}$ at the closed and $y_{0,t}$ at the open terminal (both
 $(g + jb)/2$ for the symmetric split), terminal `to` open, `from` closed,
 no load at the open end. Seen from the closed bus the branch collapses
 exactly to the input admittance
+
+![A branch open at the to terminal: both shunt arms are fed from the closed end, the closed bus sees one admittance](assets/open_branch_reduction.svg)
 
 ```math
 y_{in} = y_{0,f} + \frac{y_s y_{0,t}}{y_s + y_{0,t}}
@@ -245,11 +347,35 @@ reported as a branch result (`open_end_vm_pu` / `open_end_va_deg`) without
 adding a node to the solved system; the open bus itself is isolated unless
 other branches feed it.
 
+![Voltage at both ends of the closed and the open line, and the phasors of the open line](assets/open_branch_voltage.svg)
+
+**Reading the phasor diagram.** It starts at the open end, because nothing but
+the charging current $I$ of the far arm flows through the series impedance:
+$V_f = V_{open} + (r + jx)\,I$.
+
+1. The voltage $V_{open}$ lies flat. The current $I$ is almost purely
+   capacitive and leads it by about 90°.
+2. The drop $r\,I$ has the direction of $I$. It only turns $V_f$ a little.
+3. The drop $jx\,I$ is another 90° ahead and points against $V_{open}$. This
+   makes $V_f$ the shorter of the two.
+
+The dashed arc carries the length of $V_f$ over to $V_{open}$, what is left is
+the voltage rise. It grows with $x$ and $b$, about $x b / 2$, and so with the
+square of the line length. In the example that is 0.072 pu, the exact value is
+0.0775 pu.
+
 The closed terminal carries $S = |V|^2 \cdot \overline{y_{in}}$: the
-imaginary part is the charging reactive power, the real part the power
-absorbed by $g$ plus the ohmic loss of the charging current in $r$, small
-but not zero. The open terminal carries $S = 0$, and the branch loss equals
-the closed-terminal power.
+imaginary part is the charging reactive power, negative because the line
+feeds it into the bus. The real part is the power absorbed by $g$ plus the
+ohmic loss of the charging current in $r$, small but not zero. The open
+terminal carries $S = 0$, and the branch loss equals the active power at the
+closed terminal.
+
+The 380 kV line in the picture has $r$ = 0.02, $x$ = 0.16, $g$ = 0.004 and
+$b$ = 0.9 pu on 100 MVA. Opened at the to end it feeds 93.5 MVAr into the
+closed bus and loses 0.9 MW. That is a little more than $b$ alone (90 MVAr),
+because the far arm sits at 1.0775 pu, and twice what the near arm would give
+(45 MVAr).
 
 ### The equivalent dangling-node formulation
 
@@ -260,17 +386,29 @@ would change bus counts, island reports, result tables and the CGMES
 roundtrip identity. Equipment at the open end (a shunt, a load) would need
 it and is out of scope.
 
-In the solvers the Y-bus stamps only $Y_{in}$ on the diagonal of the closed
-bus, the DC power flow ignores the branch ($B'$ carries no shunts), and the
-short-circuit matrix drops it like the charging arms of closed branches.
-Results mark partial rows `open@to`/`open@from`, count them under
-`Open terminals` in the header, and carry `terminal_state` plus the open-end
-voltage in `ACPFlowReport.branches` and the detailed CSV. In the bus table
-an isolated open-end bus shows the Ferranti voltage in its V/phi columns,
-flagged `open-end` in the Control column (skipped when several
-one-sided-open branches end at the bus; an energized bus keeps its solved
-voltage). Example: `exp_open_terminal_line.jl`; the basic workshop tour
-shows it in chapter 2.
+![What the branch enters into the Y-bus: four entries when closed, a third bus with the auxiliary bus, one diagonal entry in Sparlectra](assets/open_branch_ybus.svg)
+
+What each calculation does with the branch:
+
+- **AC power flow:** the Y-bus gets only $y_{in}$ on the diagonal of the
+  closed bus.
+- **DC power flow:** the branch is ignored, $B'$ carries no shunts.
+- **Short circuit:** the branch is dropped like the charging arms of closed
+  branches.
+
+In the results:
+
+- Partial rows are marked `open@to` or `open@from` and counted under
+  `Open terminals` in the header.
+- `ACPFlowReport.branches` and the detailed CSV carry `terminal_state` and the
+  open-end voltage.
+- In the bus table an isolated open-end bus shows the Ferranti voltage in its
+  V/phi columns, flagged `open-end` in the Control column. This is skipped when
+  several one-sided-open branches end at the bus; an energized bus keeps its
+  solved voltage.
+
+Example: `exp_open_terminal_line.jl`; the basic workshop tour shows it in
+chapter 2.
 
 ## 4. Tap-changer modelling layers
 
@@ -484,6 +622,9 @@ the regulating vector from the stored degrees.
 - MATPOWER keeps the direct `TAP`/`SHIFT` path, the CGMES "General Case"
   (raw values), without a model struct; shift unit, shift sign and ratio
   convention are import options ([MATPOWER](matpower.md)).
+- UCTE builds a `PowerTransformerTaps` from the phase regulation and a
+  `PhaseTapChangerModel(kind = :tabular)` from the angle regulation or the
+  `##TT` table ([UCTE](ucte_format.md)).
 
 ### Tap-impedance correction
 
@@ -502,6 +643,7 @@ The switch per path:
 | SCF | per transformer, the key `tap_changer_model` of its `tap_changer_models` entry, written by the export; `model.tap_changer_model` does not change it |
 | CGMES | not applied; the impedance per step comes from the data (tap tables, `xMin`/`xMax`, `TapStepImpedance`) |
 | PowSyBl | not applied; the impedance at the import step comes from the r, x, g, b of that tap changer step, and the state estimation takes the step rows as its table |
+| UCTE | not applied; with a `##TT` table X follows the step and R is the value at the position of the file, without one R and X of `##T` hold at every position |
 
 In the state estimation,
 `state_estimation.tap_estimation.impedance_correction` (`auto`, `off`)
@@ -513,11 +655,11 @@ under both values. A typed model follows the power flow: its `x_min`/`x_max`
 curve or x table follows the step under both values, and the correction
 factor on R that the power flow applies next to the curve under
 `impedance_correction` is taken under `auto` only. A typed x curve or x
-table (SCF `tap_changer_models`, `addPIModelTrafo!`) counts as a step
-table like the CGMES tables. Without per-step data `auto` applies the correction of a typed
-asymmetrical model built with `impedance_correction`
-(`Branch.tap_correction`), and `off` keeps the impedance of the start
-position (see
+table (SCF `tap_changer_models`, `addPIModelTrafo!`, a UCTE `##TT` table)
+counts as a step table like the CGMES tables. Without per-step data `auto`
+applies the correction of a typed asymmetrical model built with
+`impedance_correction` (`Branch.tap_correction`), and `off` keeps the
+impedance of the start position (see
 [State estimation extensions](state_estimation_extensions.md)).
 
 The factor $|1 + f e^{j\psi}|^2$ is defined for the convention

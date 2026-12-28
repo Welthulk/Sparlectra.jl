@@ -311,7 +311,7 @@ equality constraints $c(x) = 0$, solved in an extended system with Lagrange mult
 \begin{bmatrix} H_M^T W H_M & C^T \\ C & 0 \end{bmatrix} \begin{bmatrix} \Delta x \\ \lambda \end{bmatrix} = \begin{bmatrix} H_M^T W r_M \\ -c(x) \end{bmatrix}, \qquad C = \partial c / \partial x
 ```
 
-$\lambda_k$ is the force of the measurements against the balance at bus $k$; a large value means a
+The multiplier $\lambda_k$ is the force of the measurements against the balance at bus $k$; a large value means a
 measurement error nearby. A small sigma makes the gain matrix ill-conditioned. The KKT system scales
 the constraint rows by $a = \max \operatorname{diag}(G) / \max |C|$ with $G = H_M^T W H_M$, so both blocks are of the same
 order; the solution does not depend on $a$, the condition number does. `SEResult.conditioning` gives the

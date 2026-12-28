@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 270" font-family="DejaVu Sans, Arial, sans-serif" font-size="14">
+  <!-- file: docs/src/assets/branch_tap_side.svg -->
+  <!-- purpose: the same transformer built from the high and from the low voltage side (docs/src/branchmodel.md); symbols as in branch_pi_model.svg -->
+  <rect x="0" y="0" width="780" height="270" fill="#ffffff"/>
+  <rect x="8" y="10" width="377" height="250" rx="6" fill="#f7f4ec"/>
+  <text x="196.5" y="32" text-anchor="middle" font-size="14" fill="#2c3e50" font-weight="bold">from = high voltage side</text>
+  <text x="196.5" y="247" text-anchor="middle" font-size="12" fill="#5d6d7e">impedance on the low voltage base</text>
+  <line x1="32" y1="95" x2="98" y2="95" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="32" y1="195" x2="98" y2="195" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="129" y1="195" x2="361" y2="195" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="264" y1="95" x2="361" y2="95" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="129" y1="95" x2="222" y2="95" stroke="#2c3e50" stroke-width="2"/>
+  <path d="M98,95 V109.0 a9,9 0 0 1 0,18 a9,9 0 0 1 0,18 a9,9 0 0 1 0,18 a9,9 0 0 1 0,18 V195" stroke="#2c3e50" stroke-width="2" fill="none"/>
+  <path d="M129,95 V109.0 a9,9 0 0 0 0,18 a9,9 0 0 0 0,18 a9,9 0 0 0 0,18 a9,9 0 0 0 0,18 V195" stroke="#2c3e50" stroke-width="2" fill="none"/>
+  <line x1="110.5" y1="105.0" x2="110.5" y2="185.0" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="116.5" y1="105.0" x2="116.5" y2="185.0" stroke="#2c3e50" stroke-width="2"/>
+  <rect x="222.0" y="85" width="42" height="20" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  <text x="243" y="78" text-anchor="middle" font-size="14" fill="#2c3e50"><tspan font-style="italic">z</tspan></text>
+  <text x="113.5" y="83" text-anchor="middle" font-size="12" fill="#2c3e50" font-style="italic">τ : 1</text>
+  <text x="26" y="78" text-anchor="start" font-size="12" fill="#2c3e50" font-weight="bold">HV, from</text>
+  <text x="367" y="78" text-anchor="end" font-size="12" fill="#2c3e50" font-weight="bold">LV, to</text>
+  <circle cx="32" cy="95" r="5" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  <circle cx="32" cy="195" r="5" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  <circle cx="361" cy="95" r="5" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  <circle cx="361" cy="195" r="5" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  <rect x="395" y="10" width="377" height="250" rx="6" fill="#f7f4ec"/>
+  <text x="583.5" y="32" text-anchor="middle" font-size="14" fill="#2c3e50" font-weight="bold">from = low voltage side</text>
+  <text x="583.5" y="247" text-anchor="middle" font-size="12" fill="#5d6d7e">impedance on the high voltage base</text>
+  <line x1="419" y1="95" x2="514" y2="95" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="419" y1="195" x2="652" y2="195" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="683" y1="195" x2="748" y2="195" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="683" y1="95" x2="748" y2="95" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="556" y1="95" x2="652" y2="95" stroke="#2c3e50" stroke-width="2"/>
+  <path d="M652,95 V109.0 a9,9 0 0 1 0,18 a9,9 0 0 1 0,18 a9,9 0 0 1 0,18 a9,9 0 0 1 0,18 V195" stroke="#2c3e50" stroke-width="2" fill="none"/>
+  <path d="M683,95 V109.0 a9,9 0 0 0 0,18 a9,9 0 0 0 0,18 a9,9 0 0 0 0,18 a9,9 0 0 0 0,18 V195" stroke="#2c3e50" stroke-width="2" fill="none"/>
+  <line x1="664.5" y1="105.0" x2="664.5" y2="185.0" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="670.5" y1="105.0" x2="670.5" y2="185.0" stroke="#2c3e50" stroke-width="2"/>
+  <rect x="514.0" y="85" width="42" height="20" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  <text x="535" y="78" text-anchor="middle" font-size="14" fill="#2c3e50"><tspan font-style="italic">z</tspan>′ = |τ|² <tspan font-style="italic">z</tspan></text>
+  <text x="667.5" y="83" text-anchor="middle" font-size="12" fill="#2c3e50" font-style="italic">1 : τ′</text>
+  <text x="667.5" y="213" text-anchor="middle" font-size="12" fill="#2c3e50" font-style="italic">τ′ = 1/τ</text>
+  <text x="413" y="78" text-anchor="start" font-size="12" fill="#2c3e50" font-weight="bold">HV, to</text>
+  <text x="754" y="78" text-anchor="end" font-size="12" fill="#2c3e50" font-weight="bold">LV, from</text>
+  <circle cx="419" cy="95" r="5" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  <circle cx="419" cy="195" r="5" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  <circle cx="748" cy="95" r="5" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  <circle cx="748" cy="195" r="5" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+</svg>

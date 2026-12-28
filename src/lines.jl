@@ -137,12 +137,12 @@ function isLinePIModel(line::ACLineSegment)
 end
 
 function getLineBusID(Vn::Float64, from::Int, to::Int)
-  name = "ACL_$(string(round(Vn,digits=1)))"
-  id = "#$name\\_$from\\_$to"
+  name = _join_name("ACL_", _tenth_string(Vn))
+  id = _join_name("#", name, "\\_", from, "\\_", to)
   return name, id
 end
 
 function getLineImpPGMComp(Vn::Float64, from::Int, to::Int)
   cName, cID = getLineBusID(Vn, from, to)
-  return ImpPGMComp(cID, cName, toComponentTyp("ACLINESEGMENT"), Vn, from, to)
+  return ImpPGMComp(cID, cName, LineC, Vn, from, to)
 end

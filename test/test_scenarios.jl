@@ -811,6 +811,11 @@ function run_injection_batch_tests()
     @test first(Sparlectra.Batch._resolve_batch_executor(:auto, 8, 9241; max_processes = 4)) === (warm4 ? :processes : thr)
     @test first(Sparlectra.Batch._resolve_batch_executor(:auto, 4000, 999; max_processes = 4)) === thr
     @test first(Sparlectra.Batch._resolve_batch_executor(:auto, 8, 14)) === thr
+    # outages on arrays stay on threads; with one thread they take the
+    # processes for a much larger batch only
+    arrays(n, buses) = first(Sparlectra.Batch._resolve_batch_executor(:auto, n, buses; max_processes = 4, on_arrays = true))
+    @test arrays(400, 9241) === (Threads.nthreads() > 1 ? :threads : warm4 ? :processes : :serial)
+    @test arrays(40000, 9241) === (Threads.nthreads() > 1 ? :threads : :processes)
     @test Sparlectra.Batch._resolve_batch_executor(:processes, 8, 14; parallel_enabled = false) == (:serial, 1)
     @test Sparlectra.Batch._resolve_batch_executor(:processes, 3, 14; max_processes = 8, parallel_min_work_items = 1) == (:processes, 3)
     # a net too large for two workers in the free memory: auto falls back

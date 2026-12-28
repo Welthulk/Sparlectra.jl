@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 265" font-family="DejaVu Sans, Arial, sans-serif" font-size="14">
+  <!-- file: docs/src/assets/sc_equivalent_source.svg -->
+  <!-- purpose: the example network, its equivalent circuit with the voltage source at the fault, and the short-circuit impedance (docs/src/short_circuit.md); symbols as in branch_pi_model.svg -->
+  <rect x="0" y="0" width="780" height="265" fill="#ffffff"/>
+  <rect x="8" y="10" width="290" height="245" rx="6" fill="#f7f4ec"/>
+  <text x="153.0" y="32" text-anchor="middle" font-size="14" fill="#2c3e50" font-weight="bold">Network</text>
+  <text x="153.0" y="242" text-anchor="middle" font-size="12" fill="#5d6d7e">fault at bus C</text>
+  <line x1="46" y1="105" x2="96" y2="105" stroke="#2c3e50" stroke-width="2"/>
+  <rect x="22" y="91" width="28" height="28" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  <text x="36" y="110" text-anchor="middle" font-size="13" fill="#2c3e50" font-weight="bold">Q</text>
+  <line x1="70" y1="81" x2="70" y2="129" stroke="#2c3e50" stroke-width="5"/>
+  <circle cx="106" cy="105" r="10" fill="none" stroke="#2c3e50" stroke-width="2"/>
+  <circle cx="118" cy="105" r="10" fill="none" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="128" y1="105" x2="270" y2="105" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="154" y1="81" x2="154" y2="129" stroke="#2c3e50" stroke-width="5"/>
+  <rect x="196.0" y="95" width="36" height="20" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="270" y1="81" x2="270" y2="129" stroke="#2c3e50" stroke-width="5"/>
+  <text x="70" y="73" text-anchor="middle" font-size="12" fill="#2c3e50" font-weight="bold">A</text>
+  <text x="154" y="73" text-anchor="middle" font-size="12" fill="#2c3e50" font-weight="bold">B</text>
+  <text x="270" y="73" text-anchor="middle" font-size="12" fill="#2c3e50" font-weight="bold">C</text>
+  <text x="112" y="87" text-anchor="middle" font-size="12" fill="#2c3e50">T</text>
+  <text x="214" y="87" text-anchor="middle" font-size="12" fill="#2c3e50">L</text>
+  <line x1="154" y1="123" x2="154" y2="123" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="90" y1="141" x2="90" y2="161" stroke="#2c3e50" stroke-width="2"/>
+  <circle cx="90" cy="175" r="14" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  <text x="90" y="180" text-anchor="middle" font-size="13" fill="#2c3e50" font-weight="bold">G</text>
+  <line x1="154" y1="141" x2="154" y2="161" stroke="#2c3e50" stroke-width="2"/>
+  <circle cx="154" cy="175" r="14" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  <text x="154" y="180" text-anchor="middle" font-size="13" fill="#2c3e50" font-weight="bold">M</text>
+  <line x1="218" y1="141" x2="218" y2="161" stroke="#2c3e50" stroke-width="2"/>
+  <rect x="204" y="161" width="28" height="28" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="204" y1="189" x2="232" y2="161" stroke="#2c3e50" stroke-width="1.5"/>
+  <text x="212" y="174" text-anchor="middle" font-size="12" fill="#2c3e50" font-weight="bold">=</text>
+  <text x="224" y="186" text-anchor="middle" font-size="13" fill="#2c3e50" font-weight="bold">~</text>
+  <line x1="90" y1="141" x2="218" y2="141" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="154" y1="129" x2="154" y2="141" stroke="#2c3e50" stroke-width="2"/>
+  <text x="90" y="205" text-anchor="middle" font-size="11" fill="#5d6d7e">generator</text>
+  <text x="154" y="205" text-anchor="middle" font-size="11" fill="#5d6d7e">motor</text>
+  <text x="218" y="205" text-anchor="middle" font-size="11" fill="#5d6d7e">converter</text>
+  <text x="36" y="137" text-anchor="middle" font-size="11" fill="#5d6d7e">feeder</text>
+  <path d="M287,80 l-11,13 h7 l-9,13 l17,-16 h-7 l10,-10 z" fill="#c0392b"/>
+  <line x1="270" y1="121" x2="284" y2="121" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="284" y1="121" x2="284" y2="139" stroke="#2c3e50" stroke-width="2"/>
+  <path d="M278,137 h12 l-6,10 z" fill="#2c3e50"/>
+  <text x="274" y="161" text-anchor="middle" font-size="11" fill="#5d6d7e">load</text>
+  <rect x="304" y="10" width="286" height="245" rx="6" fill="#f7f4ec"/>
+  <text x="447.0" y="32" text-anchor="middle" font-size="14" fill="#2c3e50" font-weight="bold">Equivalent voltage source</text>
+  <text x="447.0" y="242" text-anchor="middle" font-size="12" fill="#5d6d7e">other voltage sources shorted, load left out</text>
+  <line x1="328" y1="105" x2="558" y2="105" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="328" y1="105" x2="328" y2="195" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="318" y1="195" x2="338" y2="195" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="322" y1="199" x2="334" y2="199" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="325.5" y1="203" x2="330.5" y2="203" stroke="#2c3e50" stroke-width="2"/>
+  <rect x="345.0" y="95" width="34" height="20" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  <text x="362" y="88" text-anchor="middle" font-size="14" fill="#2c3e50"><tspan font-style="italic">Z</tspan><tspan font-size="10" dy="4">Q</tspan><tspan dy="-4">​</tspan></text>
+  <rect x="399.0" y="95" width="34" height="20" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  <text x="416" y="88" text-anchor="middle" font-size="14" fill="#2c3e50"><tspan font-style="italic">Z</tspan><tspan font-size="10" dy="4">T</tspan><tspan dy="-4">​</tspan></text>
+  <circle cx="462" cy="105" r="3.5" fill="#2c3e50"/>
+  <rect x="493.0" y="95" width="34" height="20" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  <text x="510" y="88" text-anchor="middle" font-size="14" fill="#2c3e50"><tspan font-style="italic">Z</tspan><tspan font-size="10" dy="4">L</tspan><tspan dy="-4">​</tspan></text>
+  <text x="462" y="73" text-anchor="middle" font-size="12" fill="#2c3e50" font-weight="bold">B</text>
+  <text x="558" y="73" text-anchor="middle" font-size="12" fill="#2c3e50" font-weight="bold">C</text>
+  <line x1="462" y1="105" x2="462" y2="123" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="430" y1="123" x2="494" y2="123" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="430" y1="123" x2="430" y2="195" stroke="#2c3e50" stroke-width="2"/>
+  <rect x="421" y="140.0" width="18" height="38" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  <text x="416" y="164.0" text-anchor="end" font-size="14" fill="#2c3e50"><tspan font-style="italic">Z</tspan><tspan font-size="10" dy="4">G</tspan><tspan dy="-4">​</tspan></text>
+  <line x1="420" y1="195" x2="440" y2="195" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="424" y1="199" x2="436" y2="199" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="427.5" y1="203" x2="432.5" y2="203" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="494" y1="123" x2="494" y2="195" stroke="#2c3e50" stroke-width="2"/>
+  <rect x="485" y="140.0" width="18" height="38" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  <text x="480" y="164.0" text-anchor="end" font-size="14" fill="#2c3e50"><tspan font-style="italic">Z</tspan><tspan font-size="10" dy="4">M</tspan><tspan dy="-4">​</tspan></text>
+  <line x1="484" y1="195" x2="504" y2="195" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="488" y1="199" x2="500" y2="199" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="491.5" y1="203" x2="496.5" y2="203" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="558" y1="105" x2="558" y2="195" stroke="#2c3e50" stroke-width="2"/>
+  <circle cx="558" cy="157" r="15" fill="#fdebd0" stroke="#e67e22" stroke-width="2"/>
+  <path d="M550,157 q4,-9 8,0 t8,0" fill="none" stroke="#e67e22" stroke-width="2"/>
+  <line x1="548" y1="195" x2="568" y2="195" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="552" y1="199" x2="564" y2="199" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="555.5" y1="203" x2="560.5" y2="203" stroke="#2c3e50" stroke-width="2"/>
+  <path d="M577,80 l-11,13 h7 l-9,13 l17,-16 h-7 l10,-10 z" fill="#c0392b"/>
+  <text x="562" y="223" text-anchor="middle" font-size="12" fill="#2c3e50"><tspan font-style="italic">c</tspan><tspan font-style="italic" dx="3">U</tspan><tspan font-size="10" dy="4">n</tspan><tspan dy="-4">/√3</tspan></text>
+  <rect x="596" y="10" width="176" height="245" rx="6" fill="#f7f4ec"/>
+  <text x="684.0" y="32" text-anchor="middle" font-size="14" fill="#2c3e50" font-weight="bold">One impedance</text>
+  <text x="684.0" y="242" text-anchor="middle" font-size="12" fill="#5d6d7e">what the fault sees</text>
+  <line x1="632" y1="105" x2="720" y2="105" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="632" y1="105" x2="632" y2="195" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="622" y1="195" x2="642" y2="195" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="626" y1="199" x2="638" y2="199" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="629.5" y1="203" x2="634.5" y2="203" stroke="#2c3e50" stroke-width="2"/>
+  <rect x="655.0" y="95" width="42" height="20" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  <text x="676" y="88" text-anchor="middle" font-size="14" fill="#2c3e50"><tspan font-style="italic">Z</tspan><tspan font-size="10" dy="4">k</tspan><tspan dy="-4">​</tspan></text>
+  <line x1="720" y1="105" x2="720" y2="195" stroke="#2c3e50" stroke-width="2"/>
+  <circle cx="720" cy="157" r="15" fill="#fdebd0" stroke="#e67e22" stroke-width="2"/>
+  <path d="M712,157 q4,-9 8,0 t8,0" fill="none" stroke="#e67e22" stroke-width="2"/>
+  <line x1="710" y1="195" x2="730" y2="195" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="714" y1="199" x2="726" y2="199" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="717.5" y1="203" x2="722.5" y2="203" stroke="#2c3e50" stroke-width="2"/>
+  <path d="M739,80 l-11,13 h7 l-9,13 l17,-16 h-7 l10,-10 z" fill="#c0392b"/>
+  <text x="720" y="73" text-anchor="middle" font-size="12" fill="#2c3e50" font-weight="bold">C</text>
+  <line x1="650" y1="125" x2="685.0" y2="125.0" stroke="#c0392b" stroke-width="2"/>
+  <path d="M694.0,125.0 L685.0,128.8 L685.0,121.2 z" fill="#c0392b"/>
+  <text x="670" y="145" text-anchor="middle" font-size="14" fill="#2c3e50"><tspan font-style="italic">I</tspan><tspan>″</tspan><tspan font-size="10" dy="4">k</tspan><tspan dy="-4">​</tspan></text>
+  <text x="716" y="223" text-anchor="middle" font-size="12" fill="#2c3e50"><tspan font-style="italic">c</tspan><tspan font-style="italic" dx="3">U</tspan><tspan font-size="10" dy="4">n</tspan><tspan dy="-4">/√3</tspan></text>
+</svg>

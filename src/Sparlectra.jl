@@ -859,6 +859,8 @@ include("shortcircuit/short_circuit.jl")
 # three-winding star points, start-value ladder check); the N-1 batch itself
 # lives in Sparlectra.Batch
 include("contingency_support.jl")
+# sparse LU in 2x2 blocks per bus, for the outage solver (Batch)
+include("block_lu.jl")
 # model flow at a branch terminal and per-island angle alignment against an
 # SV state: shared by compareWithSV and the QSTS snapshot comparison
 include("sv_compare_core.jl")

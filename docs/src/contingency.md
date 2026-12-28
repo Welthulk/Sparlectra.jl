@@ -4,9 +4,9 @@ Symbols and units follow the [Notation](notation.md) page.
 
 !!! note "Provisional submodule Sparlectra.Batch"
     N-1, the correlated events, the scenario engine and the injection and process batch live in the submodule `Sparlectra.Batch` since 2.0.0: load it
-    with `using Sparlectra.Batch` after `using Sparlectra`. The submodule is
-    provisional: in 2.1.0 it becomes the package SparlectraBatch.jl, loaded
-    with `using SparlectraBatch`; the names stay the same.
+    with `using Sparlectra.Batch` after `using Sparlectra`. The package SparlectraBatch.jl
+    exports the same names with `using SparlectraBatch`. The code moves there in
+    a later release; the names stay the same.
 
 The contingency batch API evaluates outages or scenarios on a solved base
 case: which line, transformer or generator outage, which group of elements
@@ -39,15 +39,18 @@ events and N-2 pairs on the shipped SCF cases.
 
 ## Execution model
 
-The base `net` is never mutated: the batch solves a template copy, and
-every case runs on a working copy reset to the template after each case.
-On networks from 1000 buses the cases run in worker processes of the
-batch pool when the pool already runs or the batch is large enough to pay
-its start, otherwise on threads (`runtime.parallel.executor` or the
-keyword `executor`, see [Batches in worker processes](@ref parallel_execution_processes)).
+The base `net` is never mutated: the batch solves a template copy. An
+outage is then solved on arrays taken from that solution, see
+[Outages on arrays](@ref contingency_arrays); every other case runs on a
+working copy that is reset to the template after each case. With more than
+one Julia thread a batch on arrays runs on threads. Otherwise the cases of a network from 1000
+buses run in worker processes of the batch pool when the pool already runs
+or the batch is large enough to pay its start, otherwise on threads
+(`runtime.parallel.executor` or the keyword `executor`, see
+[Batches in worker processes](@ref parallel_execution_processes)).
 On threads the case list fans out over `runtime.parallel.max_tasks`
-chunks, one working copy per chunk; in processes every worker holds one
-working copy and takes the next case when it is free. Both are gated by
+chunks; in processes every worker takes the next case when it is free.
+Both are gated by
 `runtime.parallel.enabled` and `min_work_items`, overridable per call
 with the `parallel_*` keywords; results come back in input order, bitwise
 identical to the serial run. A branch
@@ -77,8 +80,7 @@ Per case, `contingency.rescue_ladder`
 runs one bounded `runpf!` per stage until one converges; the winning
 stage is reported as `start_used`. All stages share `maxIte` and forward
 the extra `runpf!` keywords; the solver-config variants
-(`:settled_qlimits`, `:autodamp`) apply to the base case only, and the
-ladder cannot give a reference to a load-only island.
+(`:settled_qlimits`, `:autodamp`) apply to the base case only.
 
 | Ladder stage | Start values |
 |---|---|
@@ -88,20 +90,20 @@ ladder cannot give a reference to a load-only island.
 | `:flat` | `flatstart = true` |
 
 Failures are reported, never thrown: a case that does not converge, that
-islands without any reference or promotable generator, or whose element
+leaves no unit in the whole network, or whose element
 cannot be resolved comes back as a [`ContingencyResult`](@ref) with
 `converged = false` and an `error` line; `island_count` reports the
 post-outage island count either way.
 
-- An island without a reference, without a voltage-controlled unit and
-  without a generating unit that `auto_slack` may promote is not solved.
-  When it carries scheduled active generation (possible only with
-  `auto_slack = false`), the row reads
-  `"islanded without reference: X MW load, Y MW generation stranded (no voltage-controlled source)"`.
-  Otherwise it reads `"islanded: load-only, X MW load disconnected"`; a
-  static var compensator delivers no active power and is never promoted,
-  so an island with static compensation only and no voltage control is
-  reported this way. A static var compensator that controls the voltage
+- A part of the network that the outage leaves without a generating unit
+  goes without supply: its branches open, its buses are cut off like the
+  far bus of a radial branch below, and the rest of the network is solved.
+  A static var compensator delivers no active power and is no such unit.
+  When nothing but load is left behind the reference, there is no rest to
+  solve; the row then has `converged = false` and reads
+  `"islanded: load-only, X MW load disconnected"`, followed by the
+  generating units that are out of service with it. The same holds when the
+  base case itself did not solve. A static var compensator that controls the voltage
   of its bus can become the angle reference of an island whose only
   voltage-controlled unit it is
   ([Slack and External Grid Sources](slack_vs_source.md)).
@@ -113,14 +115,19 @@ post-outage island count either way.
   entries, the service and the Web UI solve with `auto_slack` (the
   default); `auto_slack = false` ends a case that lost the whole-network
   reference on the missing reference.
-- The outage of a radial branch cuts off its far bus. The result keeps
+- The outage of a radial branch cuts off its far bus, or the part of the
+  network behind it when that has load only. The result keeps
   four statements apart: `converged = true` says that the remaining
   network with a reference solved; the `error` line
   `"islanded: bus B cut off, X MW load disconnected, ..."` names the area
   cut off; `shed_load_mw` is the load no longer supplied; `island_count`
-  is the number of electrical islands after the outage. The case counts
-  as islanded. `converged = true` is no statement about supply: a case
-  can converge and still leave load unsupplied. Buses joined by closed
+  is the number of electrical islands after the outage, a part of two or
+  more buses without supply included. The case counts as islanded and has
+  the severity of its overloads; at equal severity the printed table puts the
+  larger `shed_load_mw` first. `converged = true` is no statement about supply: a case
+  can converge and still leave load unsupplied. When the remaining network
+  does not solve either, the row has `converged = false`, the solver message
+  comes first and the area cut off with its load follows. Buses joined by closed
   links count as one node, as in the power flow: a bus that hangs on B
   through a closed link alone is cut off with B, and in service as long
   as B is.
@@ -132,6 +139,33 @@ post-outage island count either way.
   `"<name>#<branchIdx>"`; a scenario file or block addresses components
   by SCF ids.
 
+## [Outages on arrays](@id contingency_arrays)
+
+One outage changes a few entries of the admittance matrix and leaves the
+rest of the network as it was. A batch of four or more outages therefore
+copies the solved base case once into arrays per island (admittances,
+injections, setpoints, Q bands, elimination order) and solves each outage
+there: it takes the admittances of the outaged branches out, runs Newton
+steps from the base voltages and puts them back. The Jacobian is
+factorized in 2x2 blocks, one per bus; the first step of an outage
+refactorizes only the blocks that depend on the changed buses. Newton
+steps, Q-limit switching and acceptance follow the rules of
+[`runpf!`](@ref), so a case ends on the same iteration count and the same
+voltages up to rounding.
+
+| Solved on arrays | Solved on the working copy |
+|---|---|
+| branch, transformer and generator outages, events and pairs of them | an open bus link, the outage of the slack unit, patch scenarios |
+| a bus or a group of buses the outage separates: with its own reference if it has a generating unit, otherwise without supply | a separated group that loses a unit with the same outage |
+| Q limits with guard and lock list, warm and cold start, distributed slack | `:classic_*` Q-limit modes, merit function, trust region, start projection |
+| Q(U) and P(U) units at a bus without voltage control | such a unit at a voltage-controlled bus, or with `autodamp` |
+| the start stage `:warm` | the later stages of `contingency.rescue_ladder` |
+
+The choice is made per case and changes only the run time.
+`compact_outages = false` on `runContingencies!` or `runScenarios!` sends
+every case to the working copy, which takes many times longer on a large
+network.
+
 ## Evaluation per case
 
 Every case is checked against the voltage band and the branch ratings of
@@ -142,9 +176,9 @@ year, or an importance rating by voltage level.
 
 | Criterion | Keyword or config key | Result field |
 |---|---|---|
-| Voltage band | `vm_min_pu`, `vm_max_pu` (defaults 0.9/1.1) | `voltage_violations`; `min_vm_pu`, `max_vm_pu` over the non-isolated buses (a three-winding star point never counts) |
+| Voltage band | `vm_min_pu`, `vm_max_pu` (defaults 0.9/1.1); a bus held exactly at a limit is inside (tolerance 1e-8 pu) | `voltage_violations`; `min_vm_pu`, `max_vm_pu` over the non-isolated buses (a three-winding star point never counts) |
 | Branch loading | `sn_MVA` rating (MATPOWER `RATE_A`, CGMES `ratedS`); loading is `100 · max(\|S_from\|, \|S_to\|) / sn_MVA` | `max_branch_loading_pct` (`NaN` without any rated branch); `overloads` as [`OverloadRecord`](@ref)s (name, loading, base-case loading, `delta_pct`, `s_MVA`, `sn_MVA`, worst first) |
-| Severity | `severity = weight · max(0, max loading - 100)` | `severity` (`NaN` for a failed case; the table ranks by it, failures first) |
+| Severity | `severity = weight · max(0, max loading - 100)` | `severity` (`NaN` for a failed case; the table ranks by it, failures first, then by `shed_load_mw`) |
 | Convergence | `maxIte`, `contingency.rescue_ladder` | `converged`, `iterations`, `start_used` |
 | Islands | reference policy `matpower_like` | `island_count`, `shed_load_mw`, `error` |
 | Weight | `weight` on [`ContingencyCase`](@ref) (default `1.0`); `applyContingencyWeights(cases, weights)` attaches rates in bulk, `readContingencyWeightsCSV` reads a two-column CSV | `weight`, carried into result, table and CSV |
@@ -289,10 +323,7 @@ the N-1 answer that this unit is critical. With `auto_slack = true` the
 strongest surviving generator is promoted to the slack reference: this
 restores an angle reference and a unit that balances the active power,
 a mechanism of the steady-state power flow, not a model of frequency
-control (no droop, no primary control, no dynamics). An island that keeps
-injection but loses its only regulating unit reports
-`islanded without reference: X MW load, Y MW generation stranded (no voltage-controlled source)`
-when `auto_slack` is off.
+control (no droop, no primary control, no dynamics).
 
 ## [Correlated events](@id contingency_events)
 
@@ -324,9 +355,8 @@ cuts off (`shed_load_mw`, stranded units, or an island with its own
 reference), as for a radial outage. Opening a coupler splits the station:
 the two sections run as separate buses.
 
-Name groups need the file names of an SCF case. A MATPOWER, CGMES or
-PowSyBl case keeps its generated names, so `generateNameGroups` returns an
-empty list there.
+Name groups need the file names of an SCF case. For every other format
+`generateNameGroups` returns an empty list.
 
 ```julia
 case = read_scf_json(joinpath(pkgdir(Sparlectra), "data", "scf", "sp_case60.scf.json"))
@@ -369,7 +399,8 @@ passed with the N-1 cases, is solved in every run.
 
 Contingency output names elements by [`contingency_names`](@ref): for an
 SCF case the file names (`sparlectra.extra[<id>].name`), for every other
-case the generated component names. A name shared by several elements
+case the component names of the network: the ids of the file for an IIDM
+case, mostly generated names for the other formats. A name shared by several elements
 (parallel circuits, two legs named alike) carries `#<index>`. The case
 names, the `elements` of a row, the overloaded branches, the report and the
 Web UI table use these names; the network's own component names are not

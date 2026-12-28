@@ -666,9 +666,9 @@ Whether the prosumer carries a P(U) controller.
 @inline has_pu_controller(ps::ProSumer)::Bool = !isnothing(ps.puController)
 
 function getProSumPGMComp(Vn::Float64, from::Int, isGen::Bool, id::Int)
-  cTyp = isGen ? toComponentTyp("GENERATOR") : toComponentTyp("LOAD")
-  cName = isGen ? "Gen_$(string(convert(Int,trunc(Vn))))" : "Ld_$(string(round(Vn,digits=1)))"
-  cID = "#$cName\\_$from\\_#$(string(id))"
+  cTyp = isGen ? Generator : Load
+  cName = isGen ? _join_name("Gen_", convert(Int, trunc(Vn))) : _join_name("Ld_", _tenth_string(Vn))
+  cID = _join_name("#", cName, "\\_", from, "\\_#", id)
   return ImpPGMComp(cID, cName, cTyp, Vn, from, from)
 end
 
@@ -746,7 +746,11 @@ function toProSumptionType(o::ComponentTyp)::ProSumptionType
 end
 
 function toProSumptionType(o::String)::ProSumptionType
-  val = uppercase(o)
+  t = _prosumption_type(o)
+  return t == UnknownP ? _prosumption_type(uppercase(o)) : t
+end
+
+function _prosumption_type(val::String)::ProSumptionType
   if val == "GENERATOR" || val == "EXTERNALNETWORKINJECTION" || val == "SYNCHRONOUSMACHINE" || val == "STATICVARCOMPENSATOR" || val == "POWERELECTRONICSCONNECTION"
     return Injection
   elseif val == "ASYNCHRONOUSMACHINE" || val == "LOAD" || val == "ENERGYCONSUMER"

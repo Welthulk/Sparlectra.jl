@@ -3191,9 +3191,10 @@ where `status == 0` indicates convergence.
         inet = _prepare_island_net(wnet, row; base = island_base)
         island_lu_memo === nothing || _share_power_mode_lu_memo!(inet, island_lu_memo, minimum(row.buses))
         local_locks = _island_local_buses(row, lock_pv_to_pq_buses)
+        local_weights = _island_dslack_weights(wnet, inet, row, distributed_slack_weights)
         memory_key = zero(UInt64)
         if memory !== nothing
-          memory_key = _island_input_hash(inet, _content_hash(local_locks, memory_options, 0))
+          memory_key = _island_input_hash(inet, _content_hash((local_locks, local_weights), memory_options, 0))
           known = _island_memory_take!(memory, memory_key)
           known === nothing || return known
         end
@@ -3210,6 +3211,7 @@ where `status == 0` indicates convergence.
           # internal positions of the whole net -> positions in this island
           # (the island renumbers its buses 1..n_island)
           lock_pv_to_pq_buses = local_locks,
+          distributed_slack_weights = local_weights,
           performance_profile = worker_profile,
         )
         if status == 0

@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 300" font-family="DejaVu Sans, Arial, sans-serif" font-size="14">
+  <!-- file: docs/src/assets/open_branch_voltage.svg -->
+  <!-- purpose: voltage at both ends of a line, closed and open, and the phasors of the open line (docs/src/branchmodel.md); symbols as in branch_pi_model.svg -->
+  <rect x="0" y="0" width="780" height="300" fill="#ffffff"/>
+  <rect x="8" y="10" width="377" height="280" rx="6" fill="#f7f4ec"/>
+  <text x="196.5" y="32" text-anchor="middle" font-size="14" fill="#2c3e50" font-weight="bold">Voltage at the two ends</text>
+  <text x="196.5" y="277" text-anchor="middle" font-size="12" fill="#5d6d7e">closed with 120 MW and 30 MVAr, open without load</text>
+  <line x1="78" y1="220.0" x2="270" y2="220.0" stroke="#d5d8dc" stroke-width="1"/>
+  <text x="68" y="224.0" text-anchor="end" font-size="11" fill="#5d6d7e">0.95</text>
+  <line x1="78" y1="170.0" x2="270" y2="170.0" stroke="#d5d8dc" stroke-width="1"/>
+  <text x="68" y="174.0" text-anchor="end" font-size="11" fill="#5d6d7e">1.00</text>
+  <line x1="78" y1="120.0" x2="270" y2="120.0" stroke="#d5d8dc" stroke-width="1"/>
+  <text x="68" y="124.0" text-anchor="end" font-size="11" fill="#5d6d7e">1.05</text>
+  <line x1="78" y1="70.0" x2="270" y2="70.0" stroke="#d5d8dc" stroke-width="1"/>
+  <text x="68" y="74.0" text-anchor="end" font-size="11" fill="#5d6d7e">1.10</text>
+  <text x="68" y="54" text-anchor="end" font-size="11" fill="#5d6d7e">pu</text>
+  <text x="78" y="240" text-anchor="middle" font-size="12" fill="#2c3e50" font-weight="bold">from</text>
+  <text x="270" y="240" text-anchor="middle" font-size="12" fill="#2c3e50" font-weight="bold">to</text>
+  <line x1="78" y1="170.0" x2="270" y2="193.6" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="78" y1="170.0" x2="270" y2="92.5" stroke="#e67e22" stroke-width="2"/>
+  <circle cx="78" cy="170.0" r="4.5" fill="#2c3e50"/>
+  <circle cx="270" cy="193.6" r="4.5" fill="#2c3e50"/>
+  <circle cx="270" cy="92.5" r="4.5" fill="#e67e22"/>
+  <text x="281" y="96.5" text-anchor="start" font-size="12" fill="#e67e22" font-weight="bold">open 1.0775</text>
+  <text x="281" y="197.6" text-anchor="start" font-size="12" fill="#2c3e50" font-weight="bold">closed 0.9764</text>
+  <rect x="395" y="10" width="377" height="280" rx="6" fill="#f7f4ec"/>
+  <text x="583.5" y="32" text-anchor="middle" font-size="14" fill="#2c3e50" font-weight="bold">Why it rises</text>
+  <text x="583.5" y="277" text-anchor="middle" font-size="12" fill="#5d6d7e">voltage drops drawn larger than they are</text>
+  <path d="M449,195 v-12 h-12" fill="none" stroke="#5d6d7e" stroke-width="1"/>
+  <line x1="437" y1="195" x2="437.0" y2="99.0" stroke="#e67e22" stroke-width="2"/>
+  <path d="M437.0,90.0 L440.8,99.0 L433.2,99.0 z" fill="#e67e22"/>
+  <line x1="437" y1="195" x2="703.0" y2="195.0" stroke="#2c3e50" stroke-width="2.5"/>
+  <path d="M712.0,195.0 L703.0,198.8 L703.0,191.2 z" fill="#2c3e50"/>
+  <line x1="437" y1="195" x2="615.1" y2="166.4" stroke="#2c3e50" stroke-width="2.5"/>
+  <path d="M624.0,165.0 L615.7,170.2 L614.5,162.7 z" fill="#2c3e50"/>
+  <line x1="712" y1="195" x2="712.0" y2="173.0" stroke="#e67e22" stroke-width="2"/>
+  <path d="M712.0,165.0 L715.4,173.0 L708.6,173.0 z" fill="#e67e22"/>
+  <line x1="712" y1="165" x2="636.0" y2="165.0" stroke="#e67e22" stroke-width="2"/>
+  <path d="M627.0,165.0 L636.0,161.2 L636.0,168.8 z" fill="#e67e22"/>
+  <path d="M624,165 A189.4,189.4 0 0 1 626.4,195" fill="none" stroke="#5d6d7e" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <line x1="626.4" y1="211" x2="712" y2="211" stroke="#5d6d7e" stroke-width="1.5"/>
+  <line x1="626.4" y1="206" x2="626.4" y2="216" stroke="#5d6d7e" stroke-width="1.5"/>
+  <line x1="712" y1="206" x2="712" y2="216" stroke="#5d6d7e" stroke-width="1.5"/>
+  <text x="669.2" y="229" text-anchor="middle" font-size="12" fill="#5d6d7e">voltage rise</text>
+  <text x="447" y="100" text-anchor="start" font-size="12" fill="#e67e22"><tspan font-style="italic">I</tspan>, charging current</text>
+  <text x="537" y="217" text-anchor="middle" font-size="14" fill="#2c3e50"><tspan font-style="italic">V</tspan><tspan font-size="10" dy="4">open</tspan></text>
+  <text x="549" y="169" text-anchor="middle" font-size="14" fill="#2c3e50"><tspan font-style="italic">V</tspan><tspan font-size="10" dy="4">f</tspan></text>
+  <text x="672.0" y="156" text-anchor="middle" font-size="14" fill="#e67e22"><tspan font-style="italic">jx I</tspan></text>
+  <text x="720" y="185.0" text-anchor="start" font-size="14" fill="#e67e22"><tspan font-style="italic">r I</tspan></text>
+</svg>

@@ -263,8 +263,10 @@ EQ profile. A CGMES ZIP may hold nested ZIPs.
 
 Importing is copy-only: no run, no parsing of `.m` code; files land in
 the case directory the form shows. Limits: 100 MiB per file, 250 MiB per
-request. An existing file is never overwritten (`already exists`, the
-other files still import); names outside the case directory are refused.
+request. A file that is in the case directory already is selected, not
+copied again. A file of the same name with other content is refused
+(`already exists`, the other files still import), as are names outside
+the case directory.
 Enter in **Case file** resolves a typed value the same way: a bare case
 name via [`ensure_casefile`](@ref), `cgmes:<alias>` as below, or a full
 local path. Re-importing a saved set brings the `.config.yaml` sidecar (a
@@ -450,7 +452,8 @@ Conventions: [PowSyBl Import](powsybl_import.md).
 
 `cgmes:<alias>` typed into **Case file** downloads the official ENTSO-E
 test-configuration package once (about 22 MB) into the CGMES cache
-(`data/CGMES`, overridable with `SPARLECTRA_CGMES_CACHE`) and packs the
+(the scratch space `cgmes` of SparlectraAdapters, overridable with
+`SPARLECTRA_CGMES_CACHE`) and packs the
 requested configuration with its boundary set into `cgmes_<alias>.zip` in
 the case directory. Aliases: `microgrid_be`, `microgrid_nl`,
 `microgrid_assembled`, `smallgrid`, `smallgrid_nb`, `fullgrid`,

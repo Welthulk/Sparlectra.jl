@@ -976,5 +976,5 @@ and bus numbers; `aux` marks a three-winding star leg).
 """
 function getTrafoImpPGMComp(aux::Bool, Vn::Float64, from::Int, to::Int, to3::Union{Nothing,Int} = nothing)
   cName, cID = aux ? getWT3AuxBusID(Vn, from, to, to3) : isnothing(to3) ? getWT2BusID(Vn, from, to) : getWT3BusID(Vn, from, to, to3)
-  return aux ? ImpPGMComp3WT(cID, cName, toComponentTyp("POWERTRANSFORMER"), Vn, from, to, to3) : ImpPGMComp(cID, cName, toComponentTyp("POWERTRANSFORMER"), Vn, from, to)
+  return aux ? ImpPGMComp3WT(cID, cName, Trafo, Vn, from, to, to3) : ImpPGMComp(cID, cName, Trafo, Vn, from, to)
 end

@@ -141,7 +141,7 @@ const TEST_GROUPS = TestGroup[
     TestGroup("auto_powerflow", ["test_auto_powerflow.jl"], [:run_auto_powerflow_tests, :run_auto_powerflow_ladder_tests]),
     TestGroup("short_circuit", ["test_short_circuit.jl"], [:run_short_circuit_tests]),
     TestGroup("parallel_foundation", ["test_parallel_foundation.jl"], [:run_parallel_foundation_tests]),
-    TestGroup("contingency", ["test_contingency.jl"], [:run_contingency_tests, :run_contingency_case_tests]),
+    TestGroup("contingency", ["test_contingency.jl"], [:run_contingency_tests, :run_contingency_case_tests, :run_outage_solver_tests]),
     TestGroup("scenarios", ["test_scenarios.jl"], [:run_scenario_patch_tests]),
     TestGroup("controls", ["test_voltage_dependent_control.jl", "test_transformer_phase_shift.jl", "test_tap_controller.jl", "test_series_reactance_control.jl", "test_upfc_control.jl", "test_hvdc_pair_control.jl", "test_tap_changer_model.jl", "test_phase_tap_changer_model.jl", "test_phase_tap_table.jl"],
         [:run_voltage_dependent_control_tests, :run_transformer_phase_shift_tests, :run_tap_controller_tests, :run_series_reactance_control_tests, :run_upfc_control_tests, :run_hvdc_pair_control_tests, :run_tap_changer_model_tests, :run_phase_tap_changer_model_tests, :run_phase_tap_table_tests]),

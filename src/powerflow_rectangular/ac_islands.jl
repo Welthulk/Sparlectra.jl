@@ -490,10 +490,15 @@ function _prepare_island_net(net::Net, row; base::Union{Nothing,Net} = nothing)
   empty!(inet.busDict)
   empty!(inet.busOrigIdxDict)
   empty!(inet.busOriginalNameDict)
+  # The names of busDict, not those of the components: a case file can name
+  # both differently, and options that address a bus by name (the clamps of
+  # the warm active set, the weights of the distributed slack) use busDict.
+  same_name(old) = get(net.busDict, getCompName(net.nodeVec[old].comp), 0) == old
+  name_of = all(same_name, row.buses) ? nothing : bus_name_by_idx(net)
   for (new, old) in enumerate(row.buses)
     node = inet.nodeVec[new]
     node.busIdx = new
-    inet.busDict[getCompName(node.comp)] = new
+    inet.busDict[name_of === nothing ? getCompName(node.comp) : get(name_of, old, getCompName(node.comp))] = new
     inet.busOrigIdxDict[new] = get(net.busOrigIdxDict, old, old)
     if haskey(net.busOriginalNameDict, old)
       inet.busOriginalNameDict[new] = net.busOriginalNameDict[old]
@@ -634,6 +639,15 @@ function _island_local_buses(row, buses::AbstractVector{<:Integer})::Vector{Int}
   isempty(buses) && return Int[]
   local_of = Dict(old => new for (new, old) in enumerate(row.buses))
   return Int[local_of[Int(b)] for b in buses if haskey(local_of, Int(b))]
+end
+
+# The explicit weights of the distributed slack for one island net, keyed by
+# bus name. A key is resolved on the undivided net: read against the island
+# net, a bus index would hit the bus with that number in the island.
+function _island_dslack_weights(net::Net, inet::Net, row, weights::AbstractDict{String,Float64})::Dict{String,Float64}
+  isempty(weights) && return Dict{String,Float64}()
+  by_bus = _dslack_weights_by_bus(net, weights)
+  return Dict{String,Float64}(name => by_bus[row.buses[new]] for (name, new) in inet.busDict if haskey(by_bus, row.buses[new]))
 end
 
 # Write one island's solution back into the full net. The inverse of the

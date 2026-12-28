@@ -462,8 +462,8 @@ function _qsts_seq_step(sctx::_QstsSeqContext, T0::Net, k::Int, carry::_QstsCarr
     stepv[_QS_MAX_DP_STEP] = _qsts_max_change(q_p, carry.prev_p)
   end
   rep_bus = sctx.bus_reported
-  stepv[_QS_N_VM_LOW] = count(i -> rep_bus[i] && !isnan(q_vm[i]) && q_vm[i] < q.vm_min_pu, eachindex(q_vm))
-  stepv[_QS_N_VM_HIGH] = count(i -> rep_bus[i] && !isnan(q_vm[i]) && q_vm[i] > q.vm_max_pu, eachindex(q_vm))
+  stepv[_QS_N_VM_LOW] = count(i -> rep_bus[i] && !isnan(q_vm[i]) && _below_voltage_band(q_vm[i], q.vm_min_pu), eachindex(q_vm))
+  stepv[_QS_N_VM_HIGH] = count(i -> rep_bus[i] && !isnan(q_vm[i]) && _above_voltage_band(q_vm[i], q.vm_max_pu), eachindex(q_vm))
   loading = out.branch[:, _QR_LOADING]
   stepv[_QS_N_OVERLOAD] = count(v -> !isnan(v) && v > q.loading_max_pct, loading)
   vm, va = _snapshot_start_voltages(work)

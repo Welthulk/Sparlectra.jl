@@ -113,8 +113,8 @@ Prefer the nested keys of the template.
 
 `model.tap_changer_model` decides for every transformer of a MATPOWER or
 DTF case whether a tap step changes the winding ratio alone or also the
-series impedance. SCF keeps the setting stored per transformer, CGMES and
-PowSyBl take the impedance per step from their data
+series impedance. SCF keeps the setting stored per transformer; CGMES,
+PowSyBl and UCTE take the impedance per step from their data
 ([branch model](branchmodel.md)):
 
 ```yaml

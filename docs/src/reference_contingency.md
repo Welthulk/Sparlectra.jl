@@ -2,9 +2,9 @@
 
 !!! note "Provisional submodule Sparlectra.Batch"
     The batch names on this page live in the submodule `Sparlectra.Batch` since 2.0.0: load it
-    with `using Sparlectra.Batch` after `using Sparlectra`. The submodule is
-    provisional: in 2.1.0 it becomes the package SparlectraBatch.jl, loaded
-    with `using SparlectraBatch`; the names stay the same.
+    with `using Sparlectra.Batch` after `using Sparlectra`. The package SparlectraBatch.jl
+    exports the same names with `using SparlectraBatch`. The code moves there in
+    a later release; the names stay the same.
 
 ## Public API
 
@@ -17,6 +17,8 @@ Pages = [
   "src/batch/contingency/contingency.jl",
   "src/batch/contingency/events.jl",
   "src/scenario/apply.jl",
+  "src/block_lu.jl",
+  "src/batch/scenario/outage_solver.jl",
   "src/batch/scenario/engine.jl",
   "src/batch/scenario/injection_batch.jl",
   "src/scenario/injection_batch_gpu.jl",
@@ -40,6 +42,8 @@ Pages = [
   "src/batch/contingency/contingency.jl",
   "src/batch/contingency/events.jl",
   "src/scenario/apply.jl",
+  "src/block_lu.jl",
+  "src/batch/scenario/outage_solver.jl",
   "src/batch/scenario/engine.jl",
   "src/batch/scenario/injection_batch.jl",
   "src/scenario/injection_batch_gpu.jl",

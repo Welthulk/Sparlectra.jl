@@ -191,13 +191,53 @@ mutable struct ImpPGMComp3WT <: AbstractComponent
 end
 
 # helper
+
+# The parts of a generated component name ("B_ACL_380_12_34#7") joined into
+# one string: every element of a network gets one or two of these, and
+# string interpolation costs more than the rest of the element.
+function _join_name(parts::Vararg{Union{String,Int},N})::String where {N}
+  bytes = Base.StringVector(sum(_name_length, parts))
+  _write_name!(bytes, 1, parts...)
+  return String(bytes)
+end
+_name_length(s::String)::Int = ncodeunits(s)
+_name_length(n::Int)::Int = ndigits(n) + (n < 0)
+_write_name!(::Vector{UInt8}, ::Int) = nothing
+function _write_name!(bytes::Vector{UInt8}, i::Int, s::String, rest...)
+  n = ncodeunits(s)
+  copyto!(bytes, i, codeunits(s), 1, n)
+  return _write_name!(bytes, i + n, rest...)
+end
+function _write_name!(bytes::Vector{UInt8}, i::Int, k::Int, rest...)
+  n = _name_length(k)
+  k < 0 && (bytes[i] = UInt8('-'))
+  u = unsigned(abs(k))
+  for j in i+n-1:-1:i+(k<0)
+    u, d = divrem(u, UInt(10))
+    bytes[j] = UInt8('0') + (d % UInt8)
+  end
+  return _write_name!(bytes, i + n, rest...)
+end
+
+# string(round(x, digits = 1)), the voltage in a generated name.
+function _tenth_string(x::Float64)::String
+  0.1 <= x < 1.0e5 || return string(round(x, digits = 1))
+  t = round(Int, x * 10.0)
+  return _join_name(t ÷ 10, ".", t % 10)
+end
+
 """
     toComponentTyp(s) -> ComponentTyp
 
 Map a component-type name (case insensitive) onto the enum.
 """
 function toComponentTyp(o::String)::ComponentTyp
-  val = uppercase(o)
+  # the callers write the names in capitals, only another spelling is converted
+  t = _component_typ(o)
+  return t == UnknownC ? _component_typ(uppercase(o)) : t
+end
+
+function _component_typ(val::String)::ComponentTyp
   if val == "ACLINESEGMENT"
     return LineC
   elseif val == "BUS" || val == "BUSBARSECTION"

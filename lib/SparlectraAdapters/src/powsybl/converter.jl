@@ -61,6 +61,7 @@ end
 
 include("powsybl_tables.jl")
 include("powsybl_csv.jl")
+include("iidm_xml.jl")
 include("iidm_reader.jl")
 include("powsybl_report.jl")
 include("powsybl_mapping.jl")

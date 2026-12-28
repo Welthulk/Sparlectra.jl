@@ -81,7 +81,9 @@ a setpoint becomes PQ.
 R and X are in ohm, B in µS for the whole line, half at each end. The
 format permits no reactance below 0.05 ohm: a smaller one is raised to
 0.05 ohm, and a line whose impedance is below 0.05 ohm becomes a bus link,
-each with a notice. The current limit gives the rating $\sqrt{3}\,U_n I$.
+each with a notice. The format has no shunt element, so reactors and
+capacitors are written as lines with $R = X = 0$: their B becomes a shunt at
+node 1 ([Bus shunts](@ref bus_shunts)). The current limit gives the rating $\sqrt{3}\,U_n I$.
 
 ## Transformers
 
@@ -113,9 +115,12 @@ The phase regulation becomes a ratio tap changer on the regulated winding,
 the angle regulation a tabular phase tap changer over the positions
 $-n \ldots n$, both at the position of the file. A `##TT` table replaces
 the formulas: it gives the additional voltage, the angle, R and X of every
-position it lists. The voltage target of a phase regulation and the power
-target of an angle regulation are read and kept, no controller is built
-from them.
+position it lists. When a run moves the tap, X follows the table and R stays
+at the value of the position in the file. `model.tap_changer_model` does not
+act on UCTE transformers.
+
+The voltage target of a phase regulation and the power target of an angle
+regulation are read and kept, no controller is built from them.
 
 ## [Run kinds](@id ucte_run_kinds)
 

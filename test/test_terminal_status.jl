@@ -144,6 +144,17 @@ function run_terminal_status_tests()
     @test Ya == Yb
   end)() end
 
+  @testset "a branch opened after a run keeps no flow of it" begin (function ()
+    for solve! in (net -> rundcpf!(net), net -> (runpf!(net, 30, 1e-10, 0); calcNetLosses!(net)))
+      net = load_fixture_net("sp_case5")
+      solve!(net)
+      @test abs(net.branchVec[1].fBranchFlow.pFlow) > 1.0
+      setBranchStatus!(net.branchVec[1], false)
+      solve!(net)
+      @test net.branchVec[1].fBranchFlow === nothing && net.branchVec[1].tBranchFlow === nothing
+    end
+  end)() end
+
   @testset "terminal toggle between two solves (reuse-backend pattern invalidation)" begin (function ()
     # three buses so the net stays solvable with the branch open: A - B
     # (under test) and A - C carrying a load

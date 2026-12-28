@@ -1,3 +1,16 @@
+# Version 2.2.0 - 2026-12-28
+
+Faster N-1, IIDM files of every schema version, faster IIDM import.
+
+- **Added:** IIDM files of the schema versions 1.0 to 1.19 can be read. See [IIDM versions](@ref iidm_versions).
+- **Changed:** N-1 is many times faster on large networks, the IIDM import several times.
+- **Changed:** An IIDM case uses the slack bus and the element names of its file.
+- **Changed:** An outage that only cuts off load counts as solved and shows the lost load. See [N-1](contingency.md).
+- **Fixed:** A UCTE line with R = X = 0 keeps its susceptance as a shunt. See [Bus shunts](@ref bus_shunts).
+- **Fixed:** Nonlinear shunts, HVDC losses and remote voltage control in IIDM files were read wrongly.
+- **Fixed:** With several islands, distributed slack weights given by bus index went to the wrong buses.
+- **Fixed:** A voltage exactly at its limit no longer counts as a violation.
+
 # Version 2.1.2 - 2026-12-25
 
 Limits and branch parameters on the line diagram.

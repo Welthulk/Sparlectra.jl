@@ -30,38 +30,57 @@ network from them. It resolves:
   three-winding transformers; a changer without `tapPosition` sits at its
   middle position, the middle of its step list (IIDM has no neutral step),
   and the import report names it;
-- the reactive limits of a generator or VSC station at its active
+- the reactive limits of a generator, battery or VSC station at its active
   setpoint, interpolated on a capability curve as powsybl interpolates;
+  capability planes (`reactiveCapabilityShape`) are taken at the nominal
+  voltage;
 - the operational limits per side and limits group, permanent and
-  temporary;
+  temporary; only the selected groups rate a branch, the smallest limit
+  wins where several are selected;
 - dangling and tie lines, HVDC lines with their converter stations,
-  static var compensators, linear and non-linear shunts.
+  static var compensators, batteries, linear and non-linear shunts;
+- subnetworks, which are read as part of the network, and the fictitious
+  injections of buses and nodes, which become loads.
 
-Areas and properties are ignored; of the extensions only the
+Areas, properties and aliases are ignored; of the extensions the
 short-circuit data of a generator (`generatorShortCircuit`, see
-[Run kinds](@ref powsybl_run_kinds)) is read. Two constructs are refused
-with a message naming them: a compressed file (`.xiidm.bz2`, `.gz`: unpack
-it first) and the tie-line form of IIDM versions before 1.10 (the two
-half lines inline). The bus state written in the file seeds the start
-voltages, unless a tap changer or shunt was solved at another position
-than the one the file carries (`solvedTapPosition`, `solvedSectionCount`);
-the import then starts flat and says so in the report.
+[Run kinds](@ref powsybl_run_kinds)), the voltage regulation of a
+battery and the slack bus of a voltage level (`slackTerminal`) are read.
+Voltage angle limits and overload management systems are ignored. Load
+models (`zipModel`, `exponentialModel`) and HVDC lines whose power follows
+the angle difference are read as constant power, with a notice. The detailed DC model (`dcNode`, `dcLine`, the
+line-commutated and voltage-source converters on it) is not read: the
+import report names every element kind left out with its number. An
+attribute that should be a number and is none stops the import. A
+compressed file (`.xiidm.bz2`, `.gz`) is refused, unpack it first. The bus
+state written in the file seeds the start voltages, unless a tap changer or
+shunt was solved at another position than the one the file carries
+(`solvedTapPosition`, `solvedSectionCount`); the import then starts flat
+and says so in the report.
 
-### IIDM versions
+### [IIDM versions](@id iidm_versions)
 
-The reader takes the IIDM XML schema versions 1.0 to 1.17 (the namespace
-`http://www.powsybl.org/schema/iidm/1_<n>`). It is verified against files
-of version 1.17 (what pypowsybl 1.16 writes); for older files it knows
-the element forms that changed on the way: the linear shunt model on the
-element itself (before 1.3), `danglingLine` with `ucteXnodeCode` (before
-1.17, `boundaryLine` with `pairingKey` since), tie lines by
-`danglingLineId1`/`2` (1.10 to 1.16) and `boundaryLineId1`/`2` (1.17),
-`currentLimits1`/`2` on the element (before 1.12) next to the limits
-groups, a static var compensator without the `regulating` attribute
-(mode `OFF` then means not regulating), `targetV` on a ratio tap changer
-(before 1.12) next to `regulationValue`. A construct of a newer schema
-that the reader does not know is ignored, never guessed; a construct it
-cannot map is refused with its name.
+The reader takes the IIDM XML schema versions 1.0 to 1.19 (the namespace
+`http://www.powsybl.org/schema/iidm/1_<n>`, also with `equipment/` before
+the version). A newer version is refused with the version in the message.
+Forms that changed over the versions are read in each of them:
+
+| Construct | Forms |
+|---|---|
+| voltage regulation | attributes of the element (`voltageRegulatorOn`, `targetV`) up to 1.17, the child `voltageRegulation` with `localTargetV` and `localTargetQ` on the element from 1.18 |
+| shunt | `shunt` up to 1.15, `shuntCompensator` since; the linear model on the element before 1.3, as a child since |
+| static var compensator | `voltageSetPoint`, `reactivePowerSetPoint` up to 1.2, `voltageSetpoint`, `reactivePowerSetpoint` up to 1.17; without `regulating` the mode `OFF` means not regulating |
+| boundary line | `danglingLine` up to 1.15, `boundaryLine` since; the key is `ucteXnodeCode` up to 1.10, `pairingKey` since |
+| tie line | two halves inline before 1.10, two paired boundary lines since |
+| limits | on the element before 1.12, in groups since; one selected group up to 1.15, a list since |
+| battery | set points `p0`, `q0` before 1.8, `targetP`, `targetQ` since |
+| ratio tap changer | `targetV` before 1.12, `regulationMode` with `regulationValue` up to 1.17, `voltageRegulation` since |
+| bus state | on the busbar sections in 1.0, on the buses since |
+
+A generator that regulates the reactive power at a remote terminal is an
+injection at its own `targetQ`. The generation of a boundary line is
+subtracted from its `p0` and `q0`; where it regulates the voltage of the
+boundary, the import report says that it is mapped as a fixed injection.
 
 ## Source
 
@@ -76,9 +95,13 @@ results join back to the OpenLoadFlow bus table. Retained switches become
 links (closed or open), non-retained switches never appear (PowSyBl
 already contracted them), and the nominal voltage comes from the voltage
 level. Three-winding transformers get a star bus `<id>_star` at
-`rated_u0`; a dangling line runs to a boundary bus `<id>_boundary` that
-carries its `p0`/`q0` as a load, and the two dangling lines of a tie line
-meet at `<pairing_key>_xnode`.
+`rated_u0`. A battery is an injection at its set point, or PV where it
+regulates the voltage; it never carries the slack. A dangling line runs to
+a boundary bus `<id>_boundary` that carries its `p0`/`q0` as a load, and
+the two dangling lines of a tie line meet at `<pairing_key>_xnode`; a second
+tie line with the same key gets a boundary bus of its own,
+`<tie line id>_xnode`. The `p0`/`q0` of the two halves is not used there, with
+a notice: it stands for the network the other half brings.
 
 ## Example files
 
@@ -124,24 +147,30 @@ Settled against the OpenLoadFlow voltages of the example files:
   for generation, the result columns `p`, `q` of injections are in load
   convention.
 - **HVDC.** Fixed injections by default: the rectifier station draws
-  `target_p / (1 - loss_factor / 100)`, the inverter delivers
-  `target_p * (1 - loss_factor / 100)`, as OpenLoadFlow reports them; a
-  VSC that regulates voltage is PV at its bus, an LCC absorbs
+  `target_p`; the inverter delivers what is left after the loss factor of
+  the rectifier, the loss `r * (P / nominal_v)^2` of the DC line and the loss
+  factor of the inverter, as OpenLoadFlow reports them; a VSC that regulates voltage is PV at its bus, an LCC absorbs
   `P * tan(acos(power_factor))`.
 - **Active power balance.** OpenLoadFlow distributes the mismatch over the
   generators with a nonzero target proportionally to `max_p`; the importer
   carries that rule as participation factors, so
   `power_flow.distributed_slack.enabled = true` with `p_mode = imported`
   reproduces OpenLoadFlow's balance (a unit takes part wherever it sits,
-  also as PQ). Without it the slack generator of each component absorbs
+  also as PQ). A unit at its power limit takes its share as well, with a
+  warning, where OpenLoadFlow leaves it out. Without it the slack generator of each component absorbs
   the whole mismatch.
 - **Slack choice.** Per synchronous component a regulating unit, by the
   ranking every reference choice uses ([`reference_candidate_rank`](@ref)):
   a unit whose setpoint applies to its own bus before one that regulates a
   remote bus (a remotely regulating slack would leave its own bus at the
   file's start voltage), then the largest unit, by rated power where the
-  file states one and by `max_p` otherwise; `slack_ids` overrides the
-  choice.
+  file states one and by `max_p` otherwise. An `.xiidm` file that names a
+  slack bus (extension `slackTerminal`) goes before this ranking: the unit
+  that holds the voltage of that bus gets the reference; without such a
+  unit the ranking stays and a notice says so. `slack_ids` overrides both.
+- **Names.** Every branch, unit, load, shunt and switch carries its id of
+  the file as name, the legs of a three-winding transformer `<id>_leg1` to
+  `<id>_leg3`. Results, N-1 lists and exports show these names.
 - **Reactive limits.** OpenLoadFlow switches a unit at its limit without
   hysteresis; Sparlectra's `power_flow.qlimits.hysteresis_pu` (default
   0.01) keeps a unit PV inside the band. Set it small to match

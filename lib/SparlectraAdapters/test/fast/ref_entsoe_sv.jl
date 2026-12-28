@@ -58,7 +58,7 @@ function run_ref_entsoe_sv_tests()
   end)() end
 
   # MicroGrid (BE and NL) is not part of the repository: it is read from the
-  # ENTSO-E package in the CGMES cache (data/CGMES or SPARLECTRA_CGMES_CACHE)
+  # ENTSO-E package in the CGMES cache (scratch space `cgmes` or SPARLECTRA_CGMES_CACHE)
   micro = [
     (alias = "microgrid_be", bands = (n = 11, dvm = 5e-4, dva = 0.05, dp = 0.1, dq = 0.7, units = 7)),
     (alias = "microgrid_nl", bands = (n = 10, dvm = 5e-4, dva = 0.05, dp = 2.5, dq = 2.5, units = 7)),

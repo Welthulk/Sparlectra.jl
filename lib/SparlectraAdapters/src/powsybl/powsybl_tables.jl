@@ -76,7 +76,8 @@ end
 The bundle schema, keyed by the manifest table name (the pypowsybl getter
 name without `get_`): the columns the reader knows, in pypowsybl order,
 with type, index flag and required flag. Every table listed here must be
-present in a bundle, with at least its header line. Columns of a bundle
+present in a bundle, with at least its header line, except those of
+[`POWSYBL_OPTIONAL_TABLES`](@ref), which read as empty. Columns of a bundle
 that the schema does not list are read as `String` and carried along
 unchanged, so a newer pypowsybl adds nothing that breaks a read.
 """
@@ -128,6 +129,17 @@ const POWSYBL_SCHEMA = Dict{String,Vector{PowsyblColumn}}(
     # generator's voltage level); NaN where a generator carries none
     _pc(:direct_subtrans_x, Float64; required = false), _pc(:direct_trans_x, Float64; required = false), _pc(:step_up_transformer_x, Float64; required = false),
   ],
+  # the voltage regulation columns are not in the getter: the IIDM reader
+  # fills them, a bundle without them has batteries at a fixed set point
+  "batteries" => [
+    _pc(:id, String; index = true), _pc(:name, String; required = false),
+    _pc(:max_p, Float64), _pc(:min_p, Float64), _pc(:min_q, Float64), _pc(:max_q, Float64),
+    _pc(:min_q_at_target_p, Float64), _pc(:max_q_at_target_p, Float64), _pc(:min_q_at_p, Float64; required = false), _pc(:max_q_at_p, Float64; required = false),
+    _pc(:reactive_limits_kind, String), _pc(:target_p, Float64), _pc(:target_q, Float64),
+    _POWSYBL_RESULT_PQI..., _POWSYBL_BUS_ATTACHMENT..., _POWSYBL_FICTITIOUS...,
+    _pc(:target_v, Float64; required = false), _pc(:voltage_regulator_on, Bool; required = false),
+    _pc(:regulated_element_id, String; required = false), _pc(:regulated_bus_id, String; required = false), _pc(:regulated_bus_breaker_bus_id, String; required = false),
+  ],
   "reactive_capability_curve_points" => [_pc(:id, String; index = true), _pc(:num, Int; index = true), _pc(:p, Float64; required = false), _pc(:min_q, Float64; required = false), _pc(:max_q, Float64; required = false)],
   "loads" => [_pc(:id, String; index = true), _pc(:name, String; required = false), _pc(:type, String), _pc(:p0, Float64), _pc(:q0, Float64), _POWSYBL_RESULT_PQI..., _POWSYBL_BUS_ATTACHMENT..., _POWSYBL_FICTITIOUS...],
   "shunt_compensators" => [
@@ -168,8 +180,8 @@ const POWSYBL_SCHEMA = Dict{String,Vector{PowsyblColumn}}(
     POWSYBL_TABLE_NAMES
 
 The manifest table names in the order of the pypowsybl getters (and of
-the bundle files). `tie_lines` closes the list: the getter exists in
-pypowsybl 1.16.1 and pairs the dangling lines of a tie line.
+the bundle files). `tie_lines` is the getter of pypowsybl 1.16.1 that pairs
+the dangling lines of a tie line.
 """
 const POWSYBL_TABLE_NAMES = String[
   "substations", "voltage_levels", "buses", "bus_breaker_view_buses", "switches", "busbar_sections",
@@ -178,7 +190,16 @@ const POWSYBL_TABLE_NAMES = String[
   "generators", "reactive_capability_curve_points", "loads", "shunt_compensators", "linear_shunt_compensator_sections",
   "dangling_lines", "tie_lines", "hvdc_lines", "vsc_converter_stations", "lcc_converter_stations", "static_var_compensators",
   "operational_limits",
+  "batteries",
 ]
+
+"""
+    POWSYBL_OPTIONAL_TABLES
+
+Tables a bundle may leave out: bundles written before the table was part of
+the schema stay readable. A missing one reads as an empty table.
+"""
+const POWSYBL_OPTIONAL_TABLES = String["batteries"]
 
 # Two manifest names start with a digit and cannot be Julia field names;
 # every other field name equals its manifest name.
@@ -251,6 +272,7 @@ struct PowsyblTables
   lcc_converter_stations::NamedTuple
   static_var_compensators::NamedTuple
   operational_limits::NamedTuple
+  batteries::NamedTuple
 end
 
 function PowsyblTables(; manifest::AbstractDict = Dict{String,Any}(), kwargs...)

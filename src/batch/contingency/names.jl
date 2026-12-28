@@ -82,8 +82,8 @@ end
     contingency_names(net, case::SCFCase) -> ContingencyNames
 
 The display names of the outage elements of `net`. Without a case the
-generated component names are used (MATPOWER, CGMES and PowSyBl cases,
-programmatic nets). With the [`ScenarioIndex`](@ref) or the `SCFCase` the
+component names of the net are used, which an import takes from its file or
+generates. With the [`ScenarioIndex`](@ref) or the `SCFCase` the
 net was built from, every component the file names gets its file name
 (`sparlectra.extra[<id>].name`); the rest keep the generated name. Element
 strings that are not unique carry `#<index>`. Every case generator, both

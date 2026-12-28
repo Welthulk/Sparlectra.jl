@@ -44,7 +44,7 @@ Base.@kwdef struct PowsyblImportReport
 end
 
 # The order the console block lists the element kinds in.
-const _POWSYBL_REPORT_KINDS = String["bus", "switch", "line", "2wt", "3wt", "generator", "load", "shunt", "svc", "dangling_line", "tie_line", "hvdc"]
+const _POWSYBL_REPORT_KINDS = String["bus", "switch", "line", "2wt", "3wt", "generator", "battery", "load", "shunt", "svc", "dangling_line", "tie_line", "hvdc"]
 
 function _powsybl_count!(report::PowsyblImportReport, kind::AbstractString; read::Int = 0, built::Int = 0, skipped::Int = 0)
   c = get(report.counts, String(kind), (read = 0, built = 0, skipped = 0))

@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 310" font-family="DejaVu Sans, Arial, sans-serif" font-size="14">
+  <!-- file: docs/src/assets/open_branch_ybus.svg -->
+  <!-- purpose: entries of one branch in the Y-bus: closed, with an auxiliary bus, reduced (docs/src/branchmodel.md); symbols as in branch_pi_model.svg -->
+  <rect x="0" y="0" width="780" height="310" fill="#ffffff"/>
+  <rect x="8" y="10" width="248" height="290" rx="6" fill="#f7f4ec"/>
+  <text x="132.0" y="32" text-anchor="middle" font-size="14" fill="#2c3e50" font-weight="bold">Both ends closed</text>
+  <text x="132.0" y="287" text-anchor="middle" font-size="12" fill="#5d6d7e">four entries</text>
+  <line x1="42" y1="75" x2="42" y2="115" stroke="#2c3e50" stroke-width="5"/>
+  <line x1="222" y1="75" x2="222" y2="115" stroke="#2c3e50" stroke-width="5"/>
+  <text x="42" y="68" text-anchor="middle" font-size="12" fill="#2c3e50" font-weight="bold">f</text>
+  <text x="222" y="68" text-anchor="middle" font-size="12" fill="#2c3e50" font-weight="bold">t</text>
+  <line x1="42" y1="95" x2="111" y2="95" stroke="#2c3e50" stroke-width="2"/>
+  <rect x="111.0" y="85" width="42" height="20" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  <text x="132" y="78" text-anchor="middle" font-size="14" fill="#2c3e50"></text>
+  <line x1="153" y1="95" x2="222" y2="95" stroke="#2c3e50" stroke-width="2"/>
+  <text x="122.0" y="170" text-anchor="middle" font-size="11" fill="#5d6d7e">f</text>
+  <text x="166.0" y="170" text-anchor="middle" font-size="11" fill="#5d6d7e">t</text>
+  <text x="86.0" y="196" text-anchor="end" font-size="11" fill="#5d6d7e">f</text>
+  <text x="122.0" y="196" text-anchor="middle" font-size="14" fill="#e67e22"><tspan font-style="italic">Y</tspan><tspan font-size="10" dy="4">ff</tspan></text>
+  <text x="166.0" y="196" text-anchor="middle" font-size="14" fill="#e67e22"><tspan font-style="italic">Y</tspan><tspan font-size="10" dy="4">ft</tspan></text>
+  <text x="86.0" y="222" text-anchor="end" font-size="11" fill="#5d6d7e">t</text>
+  <text x="122.0" y="222" text-anchor="middle" font-size="14" fill="#e67e22"><tspan font-style="italic">Y</tspan><tspan font-size="10" dy="4">tf</tspan></text>
+  <text x="166.0" y="222" text-anchor="middle" font-size="14" fill="#e67e22"><tspan font-style="italic">Y</tspan><tspan font-size="10" dy="4">tt</tspan></text>
+  <path d="M102.0,178 h-8 v52 h8 M186.0,178 h8 v52 h-8" stroke="#2c3e50" stroke-width="2" fill="none"/>
+  <rect x="266" y="10" width="248" height="290" rx="6" fill="#f7f4ec"/>
+  <text x="390.0" y="32" text-anchor="middle" font-size="14" fill="#2c3e50" font-weight="bold">Auxiliary bus</text>
+  <text x="390.0" y="287" text-anchor="middle" font-size="12" fill="#5d6d7e">exact, but one bus more</text>
+  <line x1="300" y1="75" x2="300" y2="115" stroke="#2c3e50" stroke-width="5"/>
+  <line x1="480" y1="75" x2="480" y2="115" stroke="#2c3e50" stroke-width="5"/>
+  <text x="300" y="68" text-anchor="middle" font-size="12" fill="#2c3e50" font-weight="bold">f</text>
+  <text x="480" y="68" text-anchor="middle" font-size="12" fill="#2c3e50" font-weight="bold">t</text>
+  <line x1="300" y1="95" x2="334" y2="95" stroke="#2c3e50" stroke-width="2"/>
+  <rect x="334.0" y="85" width="42" height="20" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  <text x="355" y="78" text-anchor="middle" font-size="14" fill="#2c3e50"></text>
+  <line x1="376" y1="95" x2="412" y2="95" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="412" y1="75" x2="412" y2="115" stroke="#e67e22" stroke-width="5"/>
+  <text x="412" y="68" text-anchor="middle" font-size="12" fill="#e67e22" font-weight="bold">a</text>
+  <line x1="412" y1="95" x2="433" y2="95" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="433.0" y1="95" x2="455.0" y2="80" stroke="#2c3e50" stroke-width="2"/>
+  <circle cx="433.0" cy="95" r="3" fill="#2c3e50"/>
+  <circle cx="459.0" cy="95" r="3" fill="#2c3e50"/>
+  <line x1="459" y1="95" x2="480" y2="95" stroke="#2c3e50" stroke-width="2"/>
+  <text x="412" y="132" text-anchor="middle" font-size="12" fill="#2c3e50"><tspan font-style="italic">P</tspan> = <tspan font-style="italic">Q</tspan> = 0</text>
+  <text x="358.0" y="170" text-anchor="middle" font-size="11" fill="#5d6d7e">f</text>
+  <text x="402.0" y="170" text-anchor="middle" font-size="11" fill="#5d6d7e">t</text>
+  <text x="446.0" y="170" text-anchor="middle" font-size="11" fill="#5d6d7e">a</text>
+  <text x="322.0" y="196" text-anchor="end" font-size="11" fill="#5d6d7e">f</text>
+  <text x="358.0" y="196" text-anchor="middle" font-size="14" fill="#e67e22"><tspan font-style="italic">Y</tspan><tspan font-size="10" dy="4">ff</tspan></text>
+  <text x="402.0" y="196" text-anchor="middle" font-size="14" fill="#5d6d7e">0</text>
+  <text x="446.0" y="196" text-anchor="middle" font-size="14" fill="#e67e22"><tspan font-style="italic">Y</tspan><tspan font-size="10" dy="4">ft</tspan></text>
+  <text x="322.0" y="222" text-anchor="end" font-size="11" fill="#5d6d7e">t</text>
+  <text x="358.0" y="222" text-anchor="middle" font-size="14" fill="#5d6d7e">0</text>
+  <text x="402.0" y="222" text-anchor="middle" font-size="14" fill="#5d6d7e">0</text>
+  <text x="446.0" y="222" text-anchor="middle" font-size="14" fill="#5d6d7e">0</text>
+  <text x="322.0" y="248" text-anchor="end" font-size="11" fill="#5d6d7e">a</text>
+  <text x="358.0" y="248" text-anchor="middle" font-size="14" fill="#e67e22"><tspan font-style="italic">Y</tspan><tspan font-size="10" dy="4">tf</tspan></text>
+  <text x="402.0" y="248" text-anchor="middle" font-size="14" fill="#5d6d7e">0</text>
+  <text x="446.0" y="248" text-anchor="middle" font-size="14" fill="#e67e22"><tspan font-style="italic">Y</tspan><tspan font-size="10" dy="4">tt</tspan></text>
+  <path d="M338.0,178 h-8 v78 h8 M466.0,178 h8 v78 h-8" stroke="#2c3e50" stroke-width="2" fill="none"/>
+  <rect x="524" y="10" width="248" height="290" rx="6" fill="#f7f4ec"/>
+  <text x="648.0" y="32" text-anchor="middle" font-size="14" fill="#2c3e50" font-weight="bold">Sparlectra</text>
+  <text x="648.0" y="287" text-anchor="middle" font-size="12" fill="#5d6d7e">same result, no extra bus</text>
+  <line x1="558" y1="75" x2="558" y2="115" stroke="#2c3e50" stroke-width="5"/>
+  <line x1="738" y1="75" x2="738" y2="115" stroke="#2c3e50" stroke-width="5"/>
+  <text x="558" y="68" text-anchor="middle" font-size="12" fill="#2c3e50" font-weight="bold">f</text>
+  <text x="738" y="68" text-anchor="middle" font-size="12" fill="#2c3e50" font-weight="bold">t</text>
+  <line x1="558" y1="95" x2="608" y2="95" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="608" y1="95" x2="608" y2="102" stroke="#e67e22" stroke-width="2"/>
+  <rect x="599" y="102" width="18" height="26" fill="#fdebd0" stroke="#e67e22" stroke-width="2"/>
+  <line x1="608" y1="128" x2="608" y2="136" stroke="#e67e22" stroke-width="2"/>
+  <line x1="598" y1="136" x2="618" y2="136" stroke="#e67e22" stroke-width="2"/>
+  <line x1="602" y1="140" x2="614" y2="140" stroke="#e67e22" stroke-width="2"/>
+  <line x1="605.5" y1="144" x2="610.5" y2="144" stroke="#e67e22" stroke-width="2"/>
+  <circle cx="608" cy="95" r="3.5" fill="#2c3e50"/>
+  <text x="623" y="120" text-anchor="start" font-size="14" fill="#2c3e50"><tspan font-style="italic">y</tspan><tspan font-size="10" dy="4">in</tspan></text>
+  <text x="638.0" y="170" text-anchor="middle" font-size="11" fill="#5d6d7e">f</text>
+  <text x="682.0" y="170" text-anchor="middle" font-size="11" fill="#5d6d7e">t</text>
+  <text x="602.0" y="196" text-anchor="end" font-size="11" fill="#5d6d7e">f</text>
+  <text x="638.0" y="196" text-anchor="middle" font-size="14" fill="#e67e22"><tspan font-style="italic">y</tspan><tspan font-size="10" dy="4">in</tspan></text>
+  <text x="682.0" y="196" text-anchor="middle" font-size="14" fill="#5d6d7e">0</text>
+  <text x="602.0" y="222" text-anchor="end" font-size="11" fill="#5d6d7e">t</text>
+  <text x="638.0" y="222" text-anchor="middle" font-size="14" fill="#5d6d7e">0</text>
+  <text x="682.0" y="222" text-anchor="middle" font-size="14" fill="#5d6d7e">0</text>
+  <path d="M618.0,178 h-8 v52 h8 M702.0,178 h8 v52 h-8" stroke="#2c3e50" stroke-width="2" fill="none"/>
+</svg>

@@ -26,7 +26,7 @@ a symbol of its own defines it where it first appears.
 - Elements carry indices: $Y_{ik}$ is the entry in row $i$ and column $k$,
   $x_k$ the $k$-th state, $\Omega_{ii}$ a diagonal entry. Bus indices are
   $i$ and $k$; the slack bus is not a separate symbol.
-- $\mathrm{diag}(a_1, \ldots, a_m)$ is the diagonal matrix with these
+- The symbol $\mathrm{diag}(a_1, \ldots, a_m)$ is the diagonal matrix with these
   entries; $A^T$ the transpose.
 - Inline code (`x = [θ; Vm]`) shows the same quantities in the spelling of
   the source and of the result columns.
@@ -61,6 +61,26 @@ Lower-case $y$ is an element admittance, upper-case $Y$ an entry of an
 admittance matrix. The symbol $\alpha$ is also the reference-angle offset
 of the PMU measurements in the state estimation; the chapter says which
 one is meant.
+
+## Short circuit
+
+The [Short-Circuit Analysis](short_circuit.md) uses the letters of IEC 60909.
+Impedances of equipment and $Z_k$ are in ohm, the matrix $Y_{sc}$ is in per
+unit. In $I_k''$, $S_k''$ and $Z_k$ the index k means short circuit, in $U_r$
+and $S_r$ the index r means rated; neither is a bus number.
+
+| Symbol | Meaning |
+|---|---|
+| $I_k''$, $S_k''$ | initial symmetrical short-circuit current in kA and power in MVA |
+| $i_p$, $\kappa$ | peak current in kA and peak factor |
+| $c$ | voltage factor of the equivalent voltage source |
+| $Z_k$ | impedance seen from the fault, $Z_{ii}$ of the inverse of $Y_{sc}$ |
+| $Z_Q$, $Z_T$, $Z_L$, $Z_G$, $Z_M$ | impedance of feeder, transformer, line, generator and motor |
+| $x''_d$, $X''_d$ | subtransient reactance in per unit of the machine and in ohm |
+| $I_{sk}$, $k_c$ | fault current of a converter in kA and its multiple of the rated current |
+| $I_{LR}$, $I_{rM}$ | locked-rotor and rated current of a motor |
+| $R_G$ | resistance of a generator, a share of $X''_d$ set by the standard |
+| $U_r$, $S_r$ | rated voltage and power of a unit, with a letter for its kind ($S_{rM}$) |
 
 ## Per unit and physical quantities
 

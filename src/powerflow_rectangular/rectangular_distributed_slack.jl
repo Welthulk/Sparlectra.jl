@@ -70,6 +70,26 @@ end
   return nothing
 end
 
+# Explicit weights by bus index. A key is a bus name or a bus index written
+# as string; one that names no bus is left out.
+function _dslack_weights_by_bus(net::Net, weights::AbstractDict{String,Float64})::Dict{Int,Float64}
+  n = length(net.nodeVec)
+  by_bus = Dict{Int,Float64}()
+  for (k, w) in weights
+    idx = get(net.busDict, k, nothing)
+    if idx === nothing
+      parsed = tryparse(Int, k)
+      idx = (parsed !== nothing && 1 <= parsed <= n) ? parsed : nothing
+    end
+    if idx === nothing
+      @debug "distributed slack: explicit weight key does not resolve to a bus" key = k
+      continue
+    end
+    by_bus[idx] = get(by_bus, idx, 0.0) + w
+  end
+  return by_bus
+end
+
 """
     build_distributed_slack_state(net, bus_types;
                                   p_mode, fallback, weights,
@@ -101,22 +121,7 @@ function build_distributed_slack_state(
   island_label::AbstractString = "",
 )::Union{Nothing,DistributedSlackState}
   n = length(net.nodeVec)
-  # explicit weights are keyed by bus name or by bus index written as string
-  explicit_by_bus = Dict{Int,Float64}()
-  if p_mode === :explicit
-    for (k, w) in weights
-      idx = get(net.busDict, k, nothing)
-      if idx === nothing
-        parsed = tryparse(Int, k)
-        idx = (parsed !== nothing && 1 <= parsed <= n) ? parsed : nothing
-      end
-      if idx === nothing
-        @debug "distributed slack: explicit weight key does not resolve to a bus" key = k
-        continue
-      end
-      explicit_by_bus[idx] = get(explicit_by_bus, idx, 0.0) + w
-    end
-  end
+  explicit_by_bus = p_mode === :explicit ? _dslack_weights_by_bus(net, weights) : Dict{Int,Float64}()
 
   rows = NamedTuple{(:bus, :gen_index, :weight, :alpha),Tuple{Int,Int,Float64,Float64}}[]
   dropped = 0
@@ -180,6 +185,27 @@ function build_distributed_slack_state(
   return DistributedSlackState(alpha, p_mode, respect_p_limits, gen_table, dropped)
 end
 
+# Whether the unit leaves its P limits with its share `correction_mw` of the
+# distributed slack; the warning names it. The outage solver of the scenario
+# engine calls it as well.
+function _warn_participant_p_limits(ps::ProSumer, bus::AbstractString, gen_index::Int, correction_mw::Float64)::Bool
+  pg = something(ps.pVal, 0.0)
+  corrected = pg + correction_mw
+  pmax = ps.maxP
+  pmin = ps.minP
+  # Relative tolerance: an absolute 1e-6 MW fired ~20 warnings per RealGrid
+  # run for pure epsilon overshoots of participants scheduled exactly at
+  # Pg = maxP. A violation below 0.01 % of the limit (floor 1e-3 MW) is
+  # numerical noise, not a reportable limit breach.
+  tol_hi = pmax === nothing ? 0.0 : max(1e-3, 1e-4 * abs(pmax))
+  tol_lo = pmin === nothing ? 0.0 : max(1e-3, 1e-4 * abs(pmin))
+  hi = pmax !== nothing && corrected > pmax + tol_hi
+  lo = pmin !== nothing && corrected < pmin - tol_lo
+  (hi || lo) || return false
+  @warn "Distributed slack: corrected participant output leaves its P limits (stage 1 warns only, no clamping)." bus gen_index pg_mw = pg correction_mw corrected_mw = corrected minP = pmin maxP = pmax
+  return true
+end
+
 """
     _merge_distributed_slack_diagnostics(status_build, performance_profile, net, dslack, Sbase, verbose) -> status_build
 
@@ -205,23 +231,7 @@ function _merge_distributed_slack_diagnostics(status_build, performance_profile,
   p_limit_violations = 0
   if active && dslack.respect_p_limits
     for r in dslack.gen_table
-      ps = net.prosumpsVec[r.gen_index]
-      pg = something(ps.pVal, 0.0)
-      corrected = pg + r.alpha * lambda_mw
-      pmax = ps.maxP
-      pmin = ps.minP
-      # Relative tolerance: an absolute 1e-6 MW fired ~20 warnings per RealGrid
-      # run for pure epsilon overshoots of participants scheduled exactly at
-      # Pg = maxP. A violation below 0.01 % of the limit (floor 1e-3 MW) is
-      # numerical noise, not a reportable limit breach.
-      tol_hi = pmax === nothing ? 0.0 : max(1e-3, 1e-4 * abs(pmax))
-      tol_lo = pmin === nothing ? 0.0 : max(1e-3, 1e-4 * abs(pmin))
-      hi = pmax !== nothing && corrected > pmax + tol_hi
-      lo = pmin !== nothing && corrected < pmin - tol_lo
-      if hi || lo
-        p_limit_violations += 1
-        @warn "Distributed slack: corrected participant output leaves its P limits (stage 1 warns only, no clamping)." bus = getCompName(net.nodeVec[r.bus].comp) gen_index = r.gen_index pg_mw = pg correction_mw = r.alpha * lambda_mw corrected_mw = corrected minP = pmin maxP = pmax
-      end
+      _warn_participant_p_limits(net.prosumpsVec[r.gen_index], getCompName(net.nodeVec[r.bus].comp), r.gen_index, r.alpha * lambda_mw) && (p_limit_violations += 1)
     end
   end
 
