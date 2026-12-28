@@ -722,6 +722,34 @@ function run_scenario_engine_extended_tests()
     println("      scenario engine sp_case60: RAN (", length(cases), " cases, ", count(r -> r.screened, flagged), " screened, 0 false negatives, ds ", count(r -> r.screened, ds_flagged), " screened, one branch at 95 percent ", count(r -> r.screened, hot_flagged), " screened)")
   end)() end
 
+  @testset "screening sees the voltage control a unit outage takes away" begin (function ()
+    # the unit holds B at 1.0 pu against 150 MVAr load, its schedule is 0 MVAr
+    net = Net(name = "last_control", baseMVA = 100.0)
+    addBus!(net = net, busName = "A", vn_kV = 110.0)
+    addBus!(net = net, busName = "B", vn_kV = 110.0)
+    addACLine!(net = net, fromBus = "A", toBus = "B", r_ohm = 1.0, x_ohm = 8.0, ratedS = 300.0)
+    addProsumer!(net = net, busName = "A", type = "EXTERNALNETWORKINJECTION", vm_pu = 1.0, va_deg = 0.0, referencePri = "A")
+    addProsumer!(net = net, busName = "B", type = "ENERGYCONSUMER", p = 10.0, q = 150.0)
+    addProsumer!(net = net, busName = "B", type = "SYNCHRONOUSMACHINE", p = 1.0, q = 0.0, vm_pu = 1.0, qMin = -300.0, qMax = 300.0)
+    @test validate!(net = net)[1]
+    cases = [last(generateN1Generators(net))]
+    full = only(Sparlectra.Batch.runContingencies!(net, cases))
+    flag = only(Sparlectra.Batch.runContingencies!(net, cases; screening_mode = :flag))
+    estimate = only(Sparlectra.Batch.runContingencies!(net, cases; screening_mode = :only))
+    @test !isempty(full.voltage_violations)
+    @test !flag.screened
+    @test flag.voltage_violations == full.voltage_violations
+    @test isapprox(flag.min_vm_pu, full.min_vm_pu; atol = 1e-8)
+    @test estimate.screened && isapprox(estimate.min_vm_pu, full.min_vm_pu; atol = 0.03)
+    # many units that hold their bus alone: an estimate that stays misses nothing
+    big = load_fixture_net("sp_case118")
+    units = generateN1Generators(big)
+    solved = Sparlectra.Batch.runContingencies!(big, units; vm_min_pu = 0.95)
+    quick = Sparlectra.Batch.runContingencies!(big, units; vm_min_pu = 0.95, screening_mode = :flag)
+    @test count(r -> r.screened, quick) > 0
+    @test all(!q.screened || (f.converged && isempty(f.voltage_violations) && isempty(f.overloads)) for (f, q) in zip(solved, quick))
+  end)() end
+
 
   return nothing
 end

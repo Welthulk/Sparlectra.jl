@@ -1,3 +1,10 @@
+# Version 2.3.1 - 2026-12-28
+
+Screening in N-1 corrected, short N-1 page.
+
+- **Fixed:** Screening estimated the outage of a unit too well when it was the only one that controls the voltage of its bus, and could miss an undervoltage. Screening is off by default. See [Screening](@ref contingency_screening).
+- **Changed:** The N-1 page is short and has pictures; the background is on [How N-1 Is Solved](contingency_details.md) and [Injection Batch](injection_batch.md).
+
 # Version 2.3.0 - 2026-12-28
 
 Remedial actions in N-1, workshops in the Web UI.

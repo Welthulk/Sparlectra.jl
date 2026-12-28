@@ -214,9 +214,6 @@ into its Q limit. Compare it with a full run on your own network first. Rows
 that show the estimate have `screened = true`.
 [Which outages are always solved in full](@ref contingency_screening_details)
 
-In 2.3.0 the outage of the only unit that controls the voltage of its bus is
-estimated too well. Run unit outages without screening.
-
 ### [Warm active set](@id contingency_warm_active_set)
 
 Units that sit at a Q limit in the base case start there in every outage too.
