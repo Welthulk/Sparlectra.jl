@@ -42,10 +42,10 @@ What Sparlectra can do. Details are on the linked pages.
 | Events, N-2 pairs | ✅ | | [Contingency](contingency.md) |
 | Case lists, weights | ✅ | | [Contingency](contingency.md) |
 | Failures per case | ✅ | | [Contingency](contingency.md) |
-| Parallel execution | ✅ | | [Parallel execution](@ref parallel_execution_processes) |
-| Injection batches | ✅ | `runInjectionBatch` | [Injection batch](@ref contingency_injection_batch) |
-| Remedial actions after an outage | ✅ | `runRemedialActions`, `actions` in the case file, **Scenarios** in the Web UI | [Remedial actions](@ref contingency_remedial) |
-| Search for the best remedial action | ❌ | open, planned in [issue 630](https://github.com/Welthulk/Sparlectra.jl/issues/630) | [Remedial actions](@ref contingency_remedial) |
+| Parallel execution | ✅ | | [Parallel execution](parallel_execution.md#parallel_execution_processes) |
+| Injection batches | ✅ | `runInjectionBatch` | [Injection batch](contingency.md#contingency_injection_batch) |
+| Remedial actions after an outage | ✅ | `runRemedialActions`, `actions` in the case file, **Scenarios** in the Web UI | [Remedial actions](contingency.md#contingency_remedial) |
+| Search for the best remedial action | ❌ | open, planned in [issue 630](https://github.com/Welthulk/Sparlectra.jl/issues/630) | [Remedial actions](contingency.md#contingency_remedial) |
 | Results, report | ✅ | | [Contingency](contingency.md) |
 | Web UI | ✅ | | [Web UI](webui.md) |
 
@@ -58,12 +58,12 @@ What Sparlectra can do. Details are on the linked pages.
 | Measurement table | ✅ | | [Measurement table](state_estimation_measurement_table.md) |
 | Sigmas, synthetic sets | ✅ | | [State estimation](state_estimation.md) |
 | Tap, shunt estimation | ✅ | | [State estimation](state_estimation.md) |
-| Zero injections | ✅ | | [Zero injections](@ref se_zero_injection) |
+| Zero injections | ✅ | | [Zero injections](state_estimation.md#se_zero_injection) |
 | Observability | ✅ | | [Observability](observability.md) |
-| Meter placement | ◐ | flows not optimal | [Observability gaps](@ref se_observability_gaps) |
-| Bad data | ✅ | | [Bad data](@ref se-bad-data) |
+| Meter placement | ◐ | flows not optimal | [Observability gaps](observability.md#se_observability_gaps) |
+| Bad data | ✅ | | [Bad data](state_estimation.md#se-bad-data) |
 | Topology validation | ✅ | | [State estimation](state_estimation.md) |
-| Multi-area | ✅ | experimental | [Multi-area](@ref se_multi_area) |
+| Multi-area | ✅ | experimental | [Multi-area](state_estimation_extensions.md#se_multi_area) |
 | Links, FACTS in SE | ✅ | | [SE extensions](state_estimation_extensions.md) |
 
 ## Controllers and FACTS (power flow)
@@ -98,12 +98,12 @@ What Sparlectra can do. Details are on the linked pages.
 | Physical units, 50/60 Hz | ✅ | | [Component types](component_types.md) |
 | Branch model | ✅ | | [Branch model](branchmodel.md) |
 | Bus links | ✅ | `addLink!` | [Links](links.md) |
-| Switching | ✅ | `setSwitchStatus!`, `cgmes_import.switch_positions`, `model.switch_positions`, a click on the Web UI line diagram | [Retained switches](@ref cgmes_retained_switches) |
-| Tap changers set by hand | ✅ | `model.tap_positions`, `tap_changer_positions`, the box of a transformer on the Web UI line diagram | [Tap positions](@ref tap_positions) |
-| Branch impedances and ratings set by hand | ✅ | `model.branch_parameters`, `branch_parameters`, the box of a branch on the Web UI line diagram | [Branch parameters](@ref branch_parameters) |
-| Loads, infeeds, voltage setpoints and Q limits set by hand | ✅ | `model.unit_setpoints`, `unit_setpoints`, the box of a unit on the Web UI line diagram | [Loads and infeeds](@ref unit_setpoints) |
+| Switching | ✅ | `setSwitchStatus!`, `cgmes_import.switch_positions`, `model.switch_positions`, a click on the Web UI line diagram | [Retained switches](cgmes_import.md#cgmes_retained_switches) |
+| Tap changers set by hand | ✅ | `model.tap_positions`, `tap_changer_positions`, the box of a transformer on the Web UI line diagram | [Tap positions](configuration.md#tap_positions) |
+| Branch impedances and ratings set by hand | ✅ | `model.branch_parameters`, `branch_parameters`, the box of a branch on the Web UI line diagram | [Branch parameters](configuration.md#branch_parameters) |
+| Loads, infeeds, voltage setpoints and Q limits set by hand | ✅ | `model.unit_setpoints`, `unit_setpoints`, the box of a unit on the Web UI line diagram | [Loads and infeeds](configuration.md#unit_setpoints) |
 | Bus shunt models | ✅ | | [Branch model](branchmodel.md) |
-| Dynamic unit data | ✅ | | [Dynamic data](@ref dynamic_data) |
+| Dynamic unit data | ✅ | | [Dynamic data](dynamic_data.md#dynamic_data) |
 | Synthetic grids | ✅ | | [Synthetic grids](synthetic_grids.md) |
 
 ## Data exchange
@@ -113,11 +113,11 @@ What Sparlectra can do. Details are on the linked pages.
 | CGMES import | ✅ | `importCGMES` | [CGMES import](cgmes_import.md) |
 | Node-breaker | ✅ | | [CGMES import](cgmes_import.md) |
 | Import analysis | ✅ | `analyzeCGMES` | [CGMES import](cgmes_import.md) |
-| Deliveries converted from UCTE | ✅ | detected, UCTE rules for nominal voltage and island references | [CGMES import](@ref cgmes_ucte_origin) |
+| Deliveries converted from UCTE | ✅ | detected, UCTE rules for nominal voltage and island references | [CGMES import](cgmes_import.md#cgmes_ucte_origin) |
 | CGMES export | ✅ | | [CGMES export](cgmes_export.md) |
-| State of an imported net (SSH, SV, TP, DL) | ✅ | `writeCGMESStateProfiles` | [CGMES export](@ref cgmes_state_export) |
+| State of an imported net (SSH, SV, TP, DL) | ✅ | `writeCGMESStateProfiles` | [CGMES export](cgmes_export.md#cgmes_state_export) |
 | SCF format | ✅ | | [SCF](scf.md) |
-| Diagram layout | ✅ | DL, `sparlectra.layout`, `register_layout_renderer!` | [Diagram layout](@ref cgmes_layout) |
+| Diagram layout | ✅ | DL, `sparlectra.layout`, `register_layout_renderer!` | [Diagram layout](cgmes_import.md#cgmes_layout) |
 | PowSyBl import | ✅ | IIDM 1.0 to 1.19, table bundle | [PowSyBl import](powsybl_import.md) |
 | MATPOWER | ✅ | | [MATPOWER](matpower.md) |
 | DTF import | ✅ | | [DTF format](dtf_format.md) |
@@ -134,4 +134,4 @@ What Sparlectra can do. Details are on the linked pages.
 | Run API | ✅ | | [Programmatic API](programmatic_api.md) |
 | Service | ✅ | | [Service](powerflow_service.md) |
 | Web UI | ✅ | | [Web UI](webui.md) |
-| Workshops in Jupyter | ✅ | page **Workshops** in the Web UI | [Workshops page](@ref webui_workshops) |
+| Workshops in Jupyter | ✅ | page **Workshops** in the Web UI | [Workshops page](webui_reference.md#webui_workshops) |
