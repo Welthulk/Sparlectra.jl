@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 102" font-family="DejaVu Sans, Arial, sans-serif" font-size="14">
+  <!-- file: docs/src/assets/injection_batch.svg -->
+  <!-- purpose: many load sets on one network (docs/src/injection_batch.md) -->
+  <rect x="0" y="0" width="780" height="102" fill="#ffffff"/>
+  <rect x="24" y="8" width="150" height="66" rx="6" fill="#f7f4ec" stroke="#2c3e50" stroke-width="2"/>
+  <rect x="16" y="18" width="150" height="66" rx="6" fill="#f7f4ec" stroke="#2c3e50" stroke-width="2"/>
+  <rect x="8" y="28" width="150" height="66" rx="6" fill="#f7f4ec" stroke="#2c3e50" stroke-width="2"/>
+  <text x="83" y="58" text-anchor="middle" font-size="14" fill="#2c3e50" font-weight="bold">load sets</text>
+  <text x="83" y="78" text-anchor="middle" font-size="12" fill="#5d6d7e">a factor per bus</text>
+  <line x1="176" y1="52" x2="247.0" y2="52.0" stroke="#2c3e50" stroke-width="2"/>
+  <path d="M256,52 L246.0,56.5 L246.0,47.5 z" fill="#2c3e50"/>
+  <rect x="258" y="18" width="190" height="68" rx="6" fill="#f7f4ec" stroke="#2c3e50" stroke-width="2"/>
+  <text x="353.0" y="48.0" text-anchor="middle" font-size="12" fill="#2c3e50" font-weight="bold">one network</text>
+  <text x="353.0" y="65.0" text-anchor="middle" font-size="12" fill="#5d6d7e">N power flows</text>
+  <line x1="448" y1="52" x2="519.0" y2="52.0" stroke="#2c3e50" stroke-width="2"/>
+  <path d="M528,52 L518.0,56.5 L518.0,47.5 z" fill="#2c3e50"/>
+  <rect x="546" y="8" width="226" height="66" rx="6" fill="#f7f4ec" stroke="#2c3e50" stroke-width="2"/>
+  <rect x="538" y="18" width="226" height="66" rx="6" fill="#f7f4ec" stroke="#2c3e50" stroke-width="2"/>
+  <rect x="530" y="28" width="226" height="66" rx="6" fill="#f7f4ec" stroke="#2c3e50" stroke-width="2"/>
+  <text x="643" y="58" text-anchor="middle" font-size="14" fill="#2c3e50" font-weight="bold">N results</text>
+  <text x="643" y="78" text-anchor="middle" font-size="12" fill="#5d6d7e">voltages, Q limit violations</text>
+</svg>

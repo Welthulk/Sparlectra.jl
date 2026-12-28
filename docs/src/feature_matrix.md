@@ -43,7 +43,7 @@ What Sparlectra can do. Details are on the linked pages.
 | Case lists, weights | ✅ | | [Contingency](contingency.md) |
 | Failures per case | ✅ | | [Contingency](contingency.md) |
 | Parallel execution | ✅ | | [Parallel execution](parallel_execution.md#parallel_execution_processes) |
-| Injection batches | ✅ | `runInjectionBatch` | [Injection batch](contingency.md#contingency_injection_batch) |
+| Injection batches | ✅ | `runInjectionBatch` | [Injection batch](injection_batch.md#contingency_injection_batch) |
 | Remedial actions after an outage | ✅ | `runRemedialActions`, `actions` in the case file, **Scenarios** in the Web UI | [Remedial actions](contingency.md#contingency_remedial) |
 | Search for the best remedial action | ❌ | open, planned in [issue 630](https://github.com/Welthulk/Sparlectra.jl/issues/630) | [Remedial actions](contingency.md#contingency_remedial) |
 | Results, report | ✅ | | [Contingency](contingency.md) |

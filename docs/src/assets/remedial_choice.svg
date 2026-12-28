@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 186" font-family="DejaVu Sans, Arial, sans-serif" font-size="14">
+  <!-- file: docs/src/assets/remedial_choice.svg -->
+  <!-- purpose: two outages of sp_case60 and the action chosen (docs/src/contingency.md) -->
+  <rect x="0" y="0" width="780" height="186" fill="#ffffff"/>
+  <rect x="8" y="10" width="378" height="166" rx="6" fill="#f7f4ec" stroke="none" stroke-width="2"/>
+  <text x="197" y="33" text-anchor="middle" font-size="14" fill="#2c3e50" font-weight="bold">Westtal_Nordsee is out</text>
+  <text x="197" y="54" text-anchor="middle" font-size="12" fill="#c0392b">0.871 pu, 7 violations</text>
+  <rect x="23" y="74" width="166" height="84" rx="6" fill="#ffffff" stroke="#1e8449" stroke-width="2.5"/>
+  <text x="106" y="95" text-anchor="middle" font-size="12" fill="#2c3e50" font-weight="bold">tap at Waldhof</text>
+  <text x="106" y="114" text-anchor="middle" font-size="12" fill="#2c3e50">0.913 pu, none left</text>
+  <text x="106" y="130" text-anchor="middle" font-size="12" fill="#5d6d7e">no load lost</text>
+  <text x="106" y="149" text-anchor="middle" font-size="12" fill="#1e8449" font-weight="bold">chosen</text>
+  <rect x="205" y="74" width="166" height="84" rx="6" fill="#ffffff" stroke="#5d6d7e" stroke-width="2.5"/>
+  <text x="288" y="95" text-anchor="middle" font-size="12" fill="#2c3e50" font-weight="bold">half load at Ostdorf</text>
+  <text x="288" y="114" text-anchor="middle" font-size="12" fill="#2c3e50">0.908 pu, none left</text>
+  <text x="288" y="130" text-anchor="middle" font-size="12" fill="#5d6d7e">12.5 MW load lost</text>
+  <text x="288" y="149" text-anchor="middle" font-size="12" fill="#5d6d7e" font-weight="bold">helps, but larger</text>
+  <rect x="394" y="10" width="378" height="166" rx="6" fill="#f7f4ec" stroke="none" stroke-width="2"/>
+  <text x="583" y="33" text-anchor="middle" font-size="14" fill="#2c3e50" font-weight="bold">Ostdorf_Westtal is out</text>
+  <text x="583" y="54" text-anchor="middle" font-size="12" fill="#c0392b">0.814 pu, 20 violations</text>
+  <rect x="409" y="74" width="166" height="84" rx="6" fill="#ffffff" stroke="#c0392b" stroke-width="2.5"/>
+  <text x="492" y="95" text-anchor="middle" font-size="12" fill="#2c3e50" font-weight="bold">tap at Waldhof</text>
+  <text x="492" y="114" text-anchor="middle" font-size="12" fill="#2c3e50">0.818 pu, 14 left</text>
+  <text x="492" y="130" text-anchor="middle" font-size="12" fill="#5d6d7e">no load lost</text>
+  <text x="492" y="149" text-anchor="middle" font-size="12" fill="#c0392b" font-weight="bold">does not help</text>
+  <rect x="591" y="74" width="166" height="84" rx="6" fill="#ffffff" stroke="#1e8449" stroke-width="2.5"/>
+  <text x="674" y="95" text-anchor="middle" font-size="12" fill="#2c3e50" font-weight="bold">half load at Ostdorf</text>
+  <text x="674" y="114" text-anchor="middle" font-size="12" fill="#2c3e50">0.939 pu, none left</text>
+  <text x="674" y="130" text-anchor="middle" font-size="12" fill="#5d6d7e">12.5 MW load lost</text>
+  <text x="674" y="149" text-anchor="middle" font-size="12" fill="#1e8449" font-weight="bold">chosen</text>
+</svg>

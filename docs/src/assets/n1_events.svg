@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 226" font-family="DejaVu Sans, Arial, sans-serif" font-size="14">
+  <!-- file: docs/src/assets/n1_events.svg -->
+  <!-- purpose: four events with several elements (docs/src/contingency.md) -->
+  <rect x="0" y="0" width="780" height="226" fill="#ffffff"/>
+  <rect x="8" y="10" width="185" height="206" rx="6" fill="#f7f4ec" stroke="none" stroke-width="2"/>
+  <text x="100.5" y="33" text-anchor="middle" font-size="14" fill="#2c3e50" font-weight="bold">double circuit</text>
+  <text x="100.5" y="203" text-anchor="middle" font-size="12" fill="#5d6d7e">both branches</text>
+  <line x1="36" y1="62" x2="96" y2="62" stroke="#2c3e50" stroke-width="5"/>
+  <line x1="120" y1="62" x2="172" y2="62" stroke="#2c3e50" stroke-width="5"/>
+  <line x1="52" y1="62" x2="52" y2="150" stroke="#c0392b" stroke-width="2" stroke-dasharray="5,4"/>
+  <line x1="45" y1="99" x2="59" y2="113" stroke="#c0392b" stroke-width="2.5"/>
+  <line x1="45" y1="113" x2="59" y2="99" stroke="#c0392b" stroke-width="2.5"/>
+  <line x1="80" y1="62" x2="80" y2="150" stroke="#c0392b" stroke-width="2" stroke-dasharray="5,4"/>
+  <line x1="73" y1="99" x2="87" y2="113" stroke="#c0392b" stroke-width="2.5"/>
+  <line x1="73" y1="113" x2="87" y2="99" stroke="#c0392b" stroke-width="2.5"/>
+  <line x1="146" y1="62" x2="146" y2="150" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="94" y1="150" x2="116" y2="150" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="32" y1="150" x2="94" y2="150" stroke="#2c3e50" stroke-width="5"/>
+  <line x1="116" y1="150" x2="174" y2="150" stroke="#2c3e50" stroke-width="5"/>
+  <rect x="100" y="145" width="10" height="10" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  <text x="63" y="172" text-anchor="middle" font-size="11" fill="#5d6d7e">section 1</text>
+  <text x="145" y="172" text-anchor="middle" font-size="11" fill="#5d6d7e">section 2</text>
+  <rect x="201" y="10" width="185" height="206" rx="6" fill="#f7f4ec" stroke="none" stroke-width="2"/>
+  <text x="293.5" y="33" text-anchor="middle" font-size="14" fill="#2c3e50" font-weight="bold">busbar</text>
+  <text x="293.5" y="203" text-anchor="middle" font-size="12" fill="#5d6d7e">one section, its branches</text>
+  <line x1="229" y1="62" x2="289" y2="62" stroke="#2c3e50" stroke-width="5"/>
+  <line x1="313" y1="62" x2="365" y2="62" stroke="#2c3e50" stroke-width="5"/>
+  <line x1="245" y1="62" x2="245" y2="150" stroke="#c0392b" stroke-width="2" stroke-dasharray="5,4"/>
+  <line x1="238" y1="99" x2="252" y2="113" stroke="#c0392b" stroke-width="2.5"/>
+  <line x1="238" y1="113" x2="252" y2="99" stroke="#c0392b" stroke-width="2.5"/>
+  <line x1="273" y1="62" x2="273" y2="150" stroke="#c0392b" stroke-width="2" stroke-dasharray="5,4"/>
+  <line x1="266" y1="99" x2="280" y2="113" stroke="#c0392b" stroke-width="2.5"/>
+  <line x1="266" y1="113" x2="280" y2="99" stroke="#c0392b" stroke-width="2.5"/>
+  <line x1="339" y1="62" x2="339" y2="150" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="287" y1="150" x2="309" y2="150" stroke="#c0392b" stroke-width="2" stroke-dasharray="4,3"/>
+  <line x1="225" y1="150" x2="287" y2="150" stroke="#2c3e50" stroke-width="5"/>
+  <line x1="309" y1="150" x2="367" y2="150" stroke="#2c3e50" stroke-width="5"/>
+  <line x1="292" y1="144" x2="304" y2="156" stroke="#c0392b" stroke-width="2.5"/>
+  <line x1="292" y1="156" x2="304" y2="144" stroke="#c0392b" stroke-width="2.5"/>
+  <text x="256" y="172" text-anchor="middle" font-size="11" fill="#5d6d7e">section 1</text>
+  <text x="338" y="172" text-anchor="middle" font-size="11" fill="#5d6d7e">section 2</text>
+  <rect x="394" y="10" width="185" height="206" rx="6" fill="#f7f4ec" stroke="none" stroke-width="2"/>
+  <text x="486.5" y="33" text-anchor="middle" font-size="14" fill="#2c3e50" font-weight="bold">station</text>
+  <text x="486.5" y="203" text-anchor="middle" font-size="12" fill="#5d6d7e">all branches</text>
+  <line x1="422" y1="62" x2="482" y2="62" stroke="#2c3e50" stroke-width="5"/>
+  <line x1="506" y1="62" x2="558" y2="62" stroke="#2c3e50" stroke-width="5"/>
+  <line x1="438" y1="62" x2="438" y2="150" stroke="#c0392b" stroke-width="2" stroke-dasharray="5,4"/>
+  <line x1="431" y1="99" x2="445" y2="113" stroke="#c0392b" stroke-width="2.5"/>
+  <line x1="431" y1="113" x2="445" y2="99" stroke="#c0392b" stroke-width="2.5"/>
+  <line x1="466" y1="62" x2="466" y2="150" stroke="#c0392b" stroke-width="2" stroke-dasharray="5,4"/>
+  <line x1="459" y1="99" x2="473" y2="113" stroke="#c0392b" stroke-width="2.5"/>
+  <line x1="459" y1="113" x2="473" y2="99" stroke="#c0392b" stroke-width="2.5"/>
+  <line x1="532" y1="62" x2="532" y2="150" stroke="#c0392b" stroke-width="2" stroke-dasharray="5,4"/>
+  <line x1="525" y1="99" x2="539" y2="113" stroke="#c0392b" stroke-width="2.5"/>
+  <line x1="525" y1="113" x2="539" y2="99" stroke="#c0392b" stroke-width="2.5"/>
+  <line x1="480" y1="150" x2="502" y2="150" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="418" y1="150" x2="480" y2="150" stroke="#2c3e50" stroke-width="5"/>
+  <line x1="502" y1="150" x2="560" y2="150" stroke="#2c3e50" stroke-width="5"/>
+  <rect x="486" y="145" width="10" height="10" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  <text x="449" y="172" text-anchor="middle" font-size="11" fill="#5d6d7e">section 1</text>
+  <text x="531" y="172" text-anchor="middle" font-size="11" fill="#5d6d7e">section 2</text>
+  <rect x="587" y="10" width="185" height="206" rx="6" fill="#f7f4ec" stroke="none" stroke-width="2"/>
+  <text x="679.5" y="33" text-anchor="middle" font-size="14" fill="#2c3e50" font-weight="bold">coupler</text>
+  <text x="679.5" y="203" text-anchor="middle" font-size="12" fill="#5d6d7e">two separate sections</text>
+  <line x1="615" y1="62" x2="675" y2="62" stroke="#2c3e50" stroke-width="5"/>
+  <line x1="699" y1="62" x2="751" y2="62" stroke="#2c3e50" stroke-width="5"/>
+  <line x1="631" y1="62" x2="631" y2="150" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="659" y1="62" x2="659" y2="150" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="725" y1="62" x2="725" y2="150" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="673" y1="150" x2="695" y2="150" stroke="#c0392b" stroke-width="2" stroke-dasharray="4,3"/>
+  <line x1="611" y1="150" x2="673" y2="150" stroke="#2c3e50" stroke-width="5"/>
+  <line x1="695" y1="150" x2="753" y2="150" stroke="#2c3e50" stroke-width="5"/>
+  <line x1="678" y1="144" x2="690" y2="156" stroke="#c0392b" stroke-width="2.5"/>
+  <line x1="678" y1="156" x2="690" y2="144" stroke="#c0392b" stroke-width="2.5"/>
+  <text x="642" y="172" text-anchor="middle" font-size="11" fill="#5d6d7e">section 1</text>
+  <text x="724" y="172" text-anchor="middle" font-size="11" fill="#5d6d7e">section 2</text>
+</svg>

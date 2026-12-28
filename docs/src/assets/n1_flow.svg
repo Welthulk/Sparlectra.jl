@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 212" font-family="DejaVu Sans, Arial, sans-serif" font-size="14">
+  <!-- file: docs/src/assets/n1_flow.svg -->
+  <!-- purpose: the steps of an N-1 run (docs/src/contingency.md) -->
+  <rect x="0" y="0" width="780" height="212" fill="#ffffff"/>
+  <rect x="8" y="62" width="150" height="72" rx="6" fill="#f7f4ec" stroke="#2c3e50" stroke-width="2"/>
+  <text x="83.0" y="87" text-anchor="middle" font-size="14" fill="#2c3e50" font-weight="bold">base case</text>
+  <text x="83.0" y="107" text-anchor="middle" font-size="12" fill="#5d6d7e">solved once</text>
+  <line x1="158" y1="98" x2="194.0" y2="98.0" stroke="#2c3e50" stroke-width="2"/>
+  <path d="M203,98 L193.0,102.5 L193.0,93.5 z" fill="#2c3e50"/>
+  <rect x="205" y="62" width="170" height="72" rx="6" fill="#f7f4ec" stroke="#2c3e50" stroke-width="2"/>
+  <text x="290.0" y="87" text-anchor="middle" font-size="14" fill="#2c3e50" font-weight="bold">outage</text>
+  <text x="290.0" y="107" text-anchor="middle" font-size="12" fill="#5d6d7e">one element out,</text>
+  <text x="290.0" y="123" text-anchor="middle" font-size="12" fill="#5d6d7e">solved again</text>
+  <line x1="375" y1="98" x2="411.0" y2="98.0" stroke="#2c3e50" stroke-width="2"/>
+  <path d="M420,98 L410.0,102.5 L410.0,93.5 z" fill="#2c3e50"/>
+  <rect x="422" y="62" width="150" height="72" rx="6" fill="#f7f4ec" stroke="#2c3e50" stroke-width="2"/>
+  <text x="497.0" y="87" text-anchor="middle" font-size="14" fill="#2c3e50" font-weight="bold">check</text>
+  <text x="497.0" y="107" text-anchor="middle" font-size="12" fill="#5d6d7e">voltage, loading,</text>
+  <text x="497.0" y="123" text-anchor="middle" font-size="12" fill="#5d6d7e">supply</text>
+  <line x1="572" y1="98" x2="608.0" y2="98.0" stroke="#2c3e50" stroke-width="2"/>
+  <path d="M617,98 L607.0,102.5 L607.0,93.5 z" fill="#2c3e50"/>
+  <rect x="619" y="62" width="153" height="72" rx="6" fill="#f7f4ec" stroke="#2c3e50" stroke-width="2"/>
+  <text x="695.5" y="87" text-anchor="middle" font-size="14" fill="#2c3e50" font-weight="bold">table</text>
+  <text x="695.5" y="107" text-anchor="middle" font-size="12" fill="#5d6d7e">worst first</text>
+  <line x1="497" y1="62" x2="497" y2="34" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="497" y1="34" x2="290" y2="34" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="290" y1="34" x2="290.0" y2="51.0" stroke="#2c3e50" stroke-width="2"/>
+  <path d="M290,60 L285.5,50.0 L294.5,50.0 z" fill="#2c3e50"/>
+  <text x="393" y="26" text-anchor="middle" font-size="12" fill="#5d6d7e">next outage</text>
+  <line x1="497" y1="134" x2="497" y2="178" stroke="#e67e22" stroke-width="2"/>
+  <rect x="560" y="154" width="212" height="48" rx="6" fill="#f7f4ec" stroke="#e67e22" stroke-width="2"/>
+  <text x="666" y="174" text-anchor="middle" font-size="14" fill="#e67e22" font-weight="bold">remedial actions</text>
+  <text x="666" y="192" text-anchor="middle" font-size="12" fill="#5d6d7e">tried if a limit is violated</text>
+  <line x1="497" y1="178" x2="549.0" y2="178.0" stroke="#e67e22" stroke-width="2"/>
+  <path d="M558,178 L548.0,182.5 L548.0,173.5 z" fill="#e67e22"/>
+  <line x1="695" y1="154" x2="695.0" y2="145.0" stroke="#e67e22" stroke-width="2"/>
+  <path d="M695,136 L699.5,146.0 L690.5,146.0 z" fill="#e67e22"/>
+</svg>
