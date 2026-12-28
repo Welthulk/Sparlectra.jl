@@ -567,6 +567,17 @@ end
 # the gate holds a factor of two below that.
 const _SCREENING_TRUST_MISMATCH_PU = 0.005
 
+# Scheduled reactive injection of a bus in pu without the units `removed`
+# (positions in prosumpsVec), as buildComplexSVec sums it.
+function _scheduled_q_pu(net::Net, bus::Int, removed)::Float64
+  q = 0.0
+  for (k, ps) in enumerate(net.prosumpsVec)
+    (k in removed || getPosumerBusIndex(ps) != bus) && continue
+    q += (isGenerator(ps) ? 1.0 : -1.0) * something(ps.qVal, 0.0)
+  end
+  return q / net.baseMVA
+end
+
 # the answer of _screen_outage for a scenario that CANNOT be estimated:
 # the reason names the category (the calibration report breaks the
 # screening share's denominator down by exactly these)
@@ -679,6 +690,9 @@ function _screen_outage(engine::ScenarioEngine, it::_ScenarioOutageItem)
       if !survivor
         types1 === sc.bus_types && (types1 = copy(sc.bus_types))
         types1[bus] = :PQ
+        # S0 carries the solved Q of the lost voltage control; what stays at
+        # the bus is the schedule of the remaining units and loads
+        S1[bus] = complex(real(S1[bus]), _scheduled_q_pu(template, bus, removed_units))
       end
     end
   end

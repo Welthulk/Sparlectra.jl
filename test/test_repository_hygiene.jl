@@ -259,6 +259,33 @@ function run_repository_hygiene_tests()
         @test sum(filesize(joinpath(scf_dir, f)) for f in filter(f -> startswith(f, "sp_case"), readdir(scf_dir))) < 1_500_000
     end)() end
 
+    @testset "citing names the newest version and its year" begin (function ()
+        root = Sparlectra.SPARLECTRA_ROOT
+        # the newest heading with a date, an unreleased version above it does not count
+        heading = match(r"^# Version (\S+) - (\d{4})-\d{2}-\d{2}$"m, read(joinpath(root, "docs", "src", "changelog.md"), String))
+        @test heading !== nothing
+        version, year = heading.captures
+        for file in ("README.md", joinpath("docs", "src", "index.md"))
+            text = read(joinpath(root, file), String)
+            @test occursin("Schmitz, U. ($year).", text)
+            @test occursin("(Version $version)", text)
+            @test occursin(Regex("year\\s*= \\{$year\\}"), text)
+            @test occursin("version = {$version}", text)
+        end
+    end)() end
+
+    @testset "readme and feature matrix have links that work on GitHub" begin (function ()
+        # GitHub does not resolve the cross references of the page sources
+        root = Sparlectra.SPARLECTRA_ROOT
+        @test !occursin(r"\]\(docs/src/[^)]*\.md", read(joinpath(root, "README.md"), String))
+        matrix = read(joinpath(root, "docs", "src", "feature_matrix.md"), String)
+        @test !occursin("(@ref", matrix)
+        for m in eachmatch(r"\]\(([A-Za-z0-9_]+\.md)#([^)]+)\)", matrix)
+            page = joinpath(root, "docs", "src", m[1])
+            @test isfile(page) && occursin("(@id $(m[2]))", read(page, String))
+        end
+    end)() end
+
     @testset "Gate script refuses a foreign repository" begin (function ()
         # run_gates.sh builds a work tree of the HEAD of the repository its
         # working directory belongs to; started from another checkout it would

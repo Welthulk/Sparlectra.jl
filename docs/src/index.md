@@ -198,7 +198,7 @@ Workshops and training are offered separately by the author.
 
 In a bachelor's or master's thesis, a report or a paper:
 
-> Schmitz, U. (2026). *Sparlectra.jl: A Power-Flow and State-Estimation Framework in Julia* (Version 2.3.0) [Computer software]. <https://github.com/Welthulk/Sparlectra.jl>
+> Schmitz, U. (2026). *Sparlectra.jl: A Power-Flow and State-Estimation Framework in Julia* (Version 2.3.1) [Computer software]. <https://github.com/Welthulk/Sparlectra.jl>
 
 In LaTeX:
 
@@ -207,7 +207,7 @@ In LaTeX:
   title   = {Sparlectra.jl: A Power-Flow and State-Estimation Framework in Julia},
   author  = {Schmitz, Udo},
   year    = {2026},
-  version = {2.3.0},
+  version = {2.3.1},
   url     = {https://github.com/Welthulk/Sparlectra.jl}
 }
 ```
