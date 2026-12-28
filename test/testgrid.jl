@@ -1975,7 +1975,7 @@ end
 function test_active_set_voltage_side_release()::Bool
   @testset "Active set re-enable on the voltage side (#375)" begin (function ()
     scf_dir = joinpath(dirname(@__DIR__), "data", "scf")
-    zeng = joinpath(scf_dir, "case14_zeng_p306_activeSet_A.scf.json")
+    zeng = joinpath(@__DIR__, "fixtures", "scf", "case14_zeng.scf.json")
     cfg = Sparlectra.resolve_config(Sparlectra.DEFAULT_SPARLECTRA_CONFIG_PATH, zeng).config
     @test cfg.powerflow.qlimits.enforcement_mode === :active_set
     r = run_sparlectra(casefile = zeng, config = cfg)
@@ -1994,7 +1994,7 @@ function test_active_set_voltage_side_release()::Bool
     @test [(row.bus, row.end_type, row.reached_limit, row.locked_by) for row in r.diagnostics.qlimit_stability_report] ==
           [(1, :PQ, :min, :none), (2, :PV, :none, :none), (3, :PQ, :max, :oscillation), (6, :PQ, :max, :oscillation)]
     # clamped at Qmax with the voltage below the setpoint: no release
-    feeder = joinpath(scf_dir, "feeder3_hardpv_A.scf.json")
+    feeder = joinpath(@__DIR__, "fixtures", "scf", "feeder3_hardpv_A.scf.json")
     fcfg = Sparlectra.resolve_config(Sparlectra.DEFAULT_SPARLECTRA_CONFIG_PATH, feeder).config
     rf = run_sparlectra(casefile = feeder, config = fcfg)
     @test rf.final_converged

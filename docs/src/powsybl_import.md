@@ -105,16 +105,15 @@ a notice: it stands for the network the other half brings.
 
 ## Example files
 
-`data/powsybl` ships three of PowSyBl's own example networks and a
+`data/powsybl` ships two of PowSyBl's own example networks and a
 short-circuit variant of the IEEE case; the Web UI case selector offers
 them, and the import reproduces the OpenLoadFlow voltages of each.
 
 | case | what it covers |
 |---|---|
-| `ieee14` | the IEEE 14-bus case: Y-bus identity with MATPOWER `case14` on every entry, including the two branches PowSyBl imports as lines between voltage levels (each keeps its one-sided shunt on its own terminal, see Conventions) |
-| `four_substations` | node-breaker topology with retained switches, a phase-shifting transformer, VSC and LCC HVDC links, an SVC, curve reactive limits, temporary limits, two synchronous components |
-| `micro_grid_be` | CGMES origin, a three-winding transformer with a ratio tap changer, remote voltage regulation, dangling lines |
-| `ieee14_sc` | the IEEE case with short-circuit data on its generators, see [Run kinds](@ref powsybl_run_kinds) |
+| `sp_ieee14` | the IEEE 14-bus case: Y-bus identity with MATPOWER `case14` on every entry, including the two branches PowSyBl imports as lines between voltage levels (each keeps its one-sided shunt on its own terminal, see Conventions) |
+| `sp_micro_grid_be` | CGMES origin, a three-winding transformer with a ratio tap changer, remote voltage regulation, dangling lines |
+| `sp_ieee14_sc` | the IEEE case with short-circuit data on its generators, see [Run kinds](@ref powsybl_run_kinds) |
 
 ## Conventions
 
@@ -226,9 +225,9 @@ extension is evaluated with the default `x''_d` of
 [Short-Circuit Analysis](short_circuit.md), and every row that depends on
 it carries the flag and the reason; the run status follows the rule of
 every format ([Source data and run status](@ref short_circuit_source_data)).
-Of the shipped files `ieee14.xiidm` carries neither reactances nor rated
-powers (the run is refused), `micro_grid_be.xiidm` carries rated powers
-only (defaults with a warning), and `ieee14_sc.xiidm` carries complete
+Of the shipped files `sp_ieee14.xiidm` carries neither reactances nor rated
+powers (the run is refused), `sp_micro_grid_be.xiidm` carries rated powers
+only (defaults with a warning), and `sp_ieee14_sc.xiidm` carries complete
 data: the same network with assumed ratings and `x''_d = 0.2` pu, built
 by `tools/build_powsybl_sc_demo.jl`.
 

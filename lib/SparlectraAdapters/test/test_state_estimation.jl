@@ -1025,7 +1025,7 @@ function test_tap_changer_data()::Bool
     # declared by their row (0.60.0): the changer list decides the release,
     # not psi (until 0.60.0 psi 0 kept them out). Every transformer of the
     # Zeng/Chiang case carries a ratio row and a degree row at alpha 0.
-    let net = importSCF(joinpath(pkgdir(Sparlectra), "data", "scf", "case14_zeng_p306_activeSet_A.scf.json"))
+    let net = importSCF(joinpath(pkgdir(Sparlectra), "test", "fixtures", "scf", "case14_zeng.scf.json"))
       trafos = [br for br in net.branchVec if br.ratio != 0.0]
       @test !isempty(trafos) && all(br -> br.tap_est_alpha_deg == 0.0 && br.phase_step_deg == 1.25, trafos)
       @test all(br -> S._tap_release_mode(br) === :both && [c.kind for c in S.effective_tap_changers(br).changers] == [:ratio, :linear], trafos)

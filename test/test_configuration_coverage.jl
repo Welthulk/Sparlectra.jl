@@ -308,11 +308,11 @@ power_flow:
     # 24 MVAr whatever hysteresis_pu said. With hysteresis_pu 0 the bus is
     # clamped: PQ at Qmax, voltage below its set point 1.07 pu. Reference
     # values: the same run with the four net fields set by hand to the
-    # configured values. The activeSet_A file is byte-identical to the C file.
+    # configured values.
     # cooldown_iters and reenable_v_hyst_pu are not read by the classic modes;
     # the third row shows they reach the net as well.
     quiet = Sparlectra.OutputConfig(logfile_results = :off, console_summary = false, startup_latency_hint = false)
-    zeng_a = joinpath(dirname(@__DIR__), "data", "scf", "case14_zeng_p306_activeSet_A.scf.json")
+    zeng_a = joinpath(@__DIR__, "fixtures", "scf", "case14_zeng.scf.json")
     for (extra, type6, q6, vm6) in (("", "PV", 24.678, 1.07), ("    hysteresis_pu: 0.0\n", "PQ", 24.0, 1.0687),
                                     ("    hysteresis_pu: 0.0\n    cooldown_iters: 4\n    reenable_v_hyst_pu: 0.002\n", "PQ", 24.0, 1.0687))
       cfgfile = test_scratch_path(".yaml")

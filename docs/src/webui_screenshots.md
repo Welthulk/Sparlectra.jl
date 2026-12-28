@@ -3,9 +3,10 @@
 The local Web UI of SparlectraApp; installation, start and operation:
 [Web UI](webui.md).
 
-Case, settings, runs and the result of a run:
+Case, runs, the result of a scenario run with a
+[remedial action](@ref contingency_remedial), and the workshops:
 
-![Sparlectra Web UI: case, settings, run and result](assets/webui_overview.png)
+![Sparlectra Web UI: case, runs, scenario result with a remedial action, workshops](assets/webui_overview.png)
 
 The line diagram of a run: changed switches and tap changers are collected and
 calculated together with Recompute.

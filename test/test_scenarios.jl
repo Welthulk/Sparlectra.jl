@@ -151,18 +151,20 @@ function run_scenario_patch_tests()
       case.sparlectra.scenarios = Dict{String,Any}()
     end)() end
 
-    @testset "every shipped SCF case resolves its components" begin (function ()
+    @testset "every shipped SCF case and the feeder cases resolve their components" begin (function ()
       # ScenarioIndex reads the internal indices from the build-order fields
       # of the extra block. Three hand-written feeder cases carried none, so
       # every op on them failed in apply! ("component id 6 has no internal
-      # index"), the scenarios shipped in feeder3_hardpv_vsPGM included. Each
+      # index"), the scenarios of feeder3_hardpv_vsPGM included. Each
       # index must exist and point at the element on the row's buses.
       local dir, c, idx, n, bus_of, undo
       at(vec, ix, id) = vec[ix.internal_by_id[id]]
       ends(x) = Set(Int.((x.fromBus, x.toBus)))
       dir = abspath(joinpath(dirname(@__DIR__), "data", "scf"))
-      for f in sort!(filter(name -> endswith(name, ".scf.json"), readdir(dir)))
-        c = read_scf_json(joinpath(dir, f))
+      feeders = filter(p -> startswith(basename(p), "feeder3_"), readdir(joinpath(@__DIR__, "fixtures", "scf"); join = true))
+      for path in filter(endswith(".scf.json"), vcat(readdir(dir; join = true), feeders))
+        f = basename(path)
+        c = read_scf_json(path)
         idx = ScenarioIndex(c)
         @test (f, sort!([id for id in keys(idx.kind_by_id) if !haskey(idx.internal_by_id, id)])) == (f, Int[])
         n = Sparlectra.build_net(c)
@@ -273,7 +275,7 @@ function run_scenario_patch_tests()
       # u_ref_angle; on the reference unit every bus angle of the island
       # moves by the same amount and the magnitudes stay.
       local fcase, fidx, src, ops, fbase, fwork, k, bus, undo
-      fcase = read_scf_json(abspath(joinpath(dirname(@__DIR__), "data", "scf", "feeder3_hardpv_A.scf.json")))
+      fcase = read_scf_json(joinpath(@__DIR__, "fixtures", "scf", "feeder3_hardpv_A.scf.json"))
       fidx = ScenarioIndex(fcase)
       src = only(fcase.data.source).id
       ops = [PatchOp(op = :set, target = :external_grid, id = src, field = :angle_deg, value = 10.0)]

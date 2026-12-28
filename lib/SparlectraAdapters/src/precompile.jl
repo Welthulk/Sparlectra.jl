@@ -26,7 +26,8 @@ using PrecompileTools: @setup_workload, @compile_workload
 # workload registers the importers itself.
 @setup_workload begin
   _pc_mpower = joinpath(MPOWER_DIR, "warmup_casePST.m")
-  _pc_iidm = filter(isfile, [joinpath(dirname(@__DIR__), "data", "powsybl", name * ".xiidm") for name in ("ieee14", "four_substations")])
+  # the shipped IEEE case and, for the node-breaker topology, a test file
+  _pc_iidm = filter(isfile, [joinpath(dirname(@__DIR__), "data", "powsybl", "sp_ieee14.xiidm"), joinpath(dirname(@__DIR__), "test", "fixtures", "powsybl", "four_substations.powsybl", "four_substations.xiidm")])
   @compile_workload begin
     for file in _pc_iidm
       build_net_from_powsybl(read_iidm_tables(file), PowsyblAdapterOptions())

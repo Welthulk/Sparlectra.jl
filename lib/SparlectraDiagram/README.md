@@ -108,7 +108,7 @@ and switch state of a drawn object, and registers itself with
 calculation from the net as well: the bus voltages, the branch flows and the
 branch losses, computed with `calcNetLosses!` on a copy. Some of these are
 fields of the net, not documented functions, so the package is tied to
-Sparlectra 2.1 or 2.2 (`~2.1, ~2.2` in its compat). Sparlectra does not depend on this
+Sparlectra 2.1 to 2.3 (`~2.1, ~2.2, ~2.3` in its compat). Sparlectra does not depend on this
 package.
 
 ## Sponsoring

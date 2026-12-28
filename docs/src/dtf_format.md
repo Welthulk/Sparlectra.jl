@@ -16,7 +16,8 @@ network (every card the size card counts is there, and one bus card is
 the slack bus) is a deck, whatever its name. No format has to be named:
 
 ```julia
-run_sparlectra(casefile = "data/dtf_demo/sp_dtf5.DAT")
+using Sparlectra, SparlectraAdapters
+run_sparlectra(casefile = joinpath(pkgdir(SparlectraAdapters), "data", "dtf_demo", "sp_dtf5.DAT"))
 ```
 
 A `.DAT` file the reader does not take (a FOR002 result report, an outage

@@ -245,6 +245,12 @@ edits the file as text and checks it before saving. See
 help** searches this page, the reference and the help of the controls,
 and the **?** next to a control opens its help.
 
+## Workshops
+
+The **Workshops** page opens the workshop notebooks in Jupyter. The first
+time it sets them up, with Jupyter if you have none. See
+[Workshops page](@ref webui_workshops).
+
 ## Limits
 
 No user accounts and no public-server mode: the remote mode is meant for

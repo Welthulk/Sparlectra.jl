@@ -381,7 +381,7 @@ conversion to MATPOWER, CGMES or PowSyBl does not carry them.
 
 [`generateBranchPairs`](@ref) lists every unordered pair of closed branches
 as a case of kind `:pair`, named `P <a> + <b>`. The count grows with the
-square of the branch count: 74 branches give 2701 pairs, 217 give 23436.
+square of the branch count: 75 branches give 2775 pairs, 217 give 23436.
 More than `max_pairs` pairs (default 50000) throw before anything is
 solved; the run never truncates silently. In the service,
 `contingency.pairs.enabled` adds the pairs to a branch N-1 of an SCF case;
@@ -394,6 +394,120 @@ only, and no pair is dropped, the critical ones included. A pair known to
 be critical can also be kept as a case of its own without the full pair
 list: a [`ContingencyCase`](@ref) of kind `:pair` with both branches,
 passed with the N-1 cases, is solved in every run.
+
+## [Remedial actions](@id contingency_remedial)
+
+Some outages violate a limit, and the control centre can act: switch a line or
+a coupler, move a tap, shift generation, take off load. You list these actions.
+Sparlectra tries them after every outage that violates a limit and names the
+smallest one that helps.
+
+![One outage in sp_case5, without and with an action](assets/remedial_action.svg)
+
+### In the Web UI
+
+The demo case `sp_case5` brings the action of the picture.
+
+1. Choose `sp_case5.scf.json` on the page **Case**.
+2. Press **Scenarios** on the page **Runs**.
+3. The result page has a table **Remedial actions**: loading, voltage and
+   violations without and with the chosen action. `remedial_actions.csv` has a
+   row for every outage, `run.log` every trial.
+
+For your own case write the actions into the
+[scenarios block](scf.md) of the case file:
+
+```json
+"scenarios": {
+  "mode": "n1_all",
+  "actions": [
+    {"name": "half the load at Lindhof_20",
+     "ops": [{"op": "scale", "target": "load", "id": 13, "factor": 0.5}]}
+  ]
+}
+```
+
+With `n1_all` they are tried on every single outage, with `explicit` on the
+scenarios of the block. The button **Contingency (N-1)** does not use them.
+
+An action is a name and one or more operations, written like those of a
+scenario. The `id` is the one in `data`, the names stand in
+`sparlectra.extra`.
+
+| Action | `target` | Operation |
+|:---|:---|:---|
+| open or close a line, a transformer, a coupler | `branch`, `transformer`, `link` | `status` with `value` 0 or 1 |
+| move a tap | `transformer` | `set`, `field` `tap_pos` |
+| shift generation | `generator` | `set`, `field` `p` |
+| change a voltage setpoint | `generator`, `external_grid` | `set`, `field` `vm_pu` |
+| take off load | `load` | `scale` with `factor` (P and Q), or `set`, `field` `p` (P only) |
+
+Here `p` is in MW, not in W as in `data`. `tap_pos` is the position to go to,
+not the number of steps.
+
+### In Julia
+
+`sp_case60` has no actions in its file, here they stand in the code:
+
+```julia
+using Sparlectra, Sparlectra.Batch
+
+case = read_scf_json(joinpath(pkgdir(Sparlectra), "data", "scf", "sp_case60.scf.json"))
+net = build_net(case)
+index = ScenarioIndex(case)
+
+tap = component_id(index, "Waldhof_110_20")   # the id by the name in the case file
+# load 142 is the one at Ostdorf_110; its name occurs eight times
+actions = [
+  RemedialAction("half the load at Ostdorf", [PatchOp(op = :scale, target = :load, id = 142, factor = 0.5)]),
+  RemedialAction("tap at Waldhof", [PatchOp(op = :set, target = :transformer, id = tap, field = :tap_pos, value = 6.0)]),
+]
+results = runRemedialActions(net, ScenarioSet(mode = :n1_all); index = index, actions = actions)
+printRemedialActions(results)                  # trials = true shows every trial
+writeRemedialActionsCSV("remedial_actions.csv", results)
+```
+
+Four of the 85 outages violate a limit:
+
+| Outage | Without action | Action | With action |
+|:---|:---|:---|:---|
+| Ostdorf_Westtal | 0.814 pu, 20 violations | half the load at Ostdorf | 0.939 pu, none |
+| Westtal_Nordsee | 0.871 pu, 7 violations | tap at Waldhof | 0.913 pu, none |
+| Nordsee_Waldhof | 0.871 pu, 7 violations | tap at Waldhof | 0.913 pu, none |
+| Gen_110#4 | no solution | none helps | |
+
+A case file with actions of its own needs no list:
+`runRemedialActions(net, scf_case_scenarios(case); index = index)`.
+
+The [workshop on remedial actions](https://welthulk.github.io/Sparlectra.jl/generated/workshop_remedial_actions/)
+goes on from here, with redispatch between two units among the examples.
+
+### How the choice is made
+
+An action helps when the power flow with outage and action converges, nothing
+is overloaded, every voltage is in the band and its switching cuts off no
+further load or generating unit. Of these the smallest is chosen:
+
+1. less changed load,
+2. then less changed generation,
+3. then fewer other operations (lines, couplers, taps, voltage setpoints),
+4. then the order of the list.
+
+Good to know:
+
+- Nothing is optimised. Only your list is tried, one action at a time, with
+  your values. Two measures together are one action with both operations.
+- The tap range and the MW limits of units are not checked. Write only what
+  the equipment can do.
+- Every trial is a full power flow: violated outages times actions.
+- The slack covers the difference when an action changes generation. To shift
+  power, name both units.
+- An action on an element that is out or cut off is not tried.
+- Load that the outage itself cuts off is no violation; see `shed_load_mw`.
+- When nothing helps, the status is `:not_remedied`. The action that comes
+  closest is named, or none if no action improves the case.
+- Clear the base case first. A limit it violates is violated after most outages
+  too.
 
 ## [Display names](@id contingency_names)
 
@@ -493,7 +607,8 @@ running out of GPU memory, runs the batch on the CPU, and the result's
 N-1 list, screening, weights editor), writes `contingency_n1.csv` and a
 `run.log` report, and names a generator outage that removes the only
 slack in its summary (rerun with `auto_slack = true`). For a case file
-with a scenarios block, **Scenarios** runs that block alone. Controls:
+with a scenarios block, **Scenarios** runs that block alone and tries its
+[remedial actions](@ref contingency_remedial). Controls:
 [Scenarios and N-1](webui_reference.md#Scenarios-and-N-1).
 
 ## API

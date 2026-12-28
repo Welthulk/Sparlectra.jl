@@ -1580,10 +1580,21 @@ change the result. `events` and `pairs` (a `ContingencyEventsConfig` and a
 classes of `set.events`. Result rows name the components by the file
 names of the case ([`contingency_names`](@ref)).
 """
-function runScenarios!(
+function runScenarios!(net::Net, set::ScenarioSet; index::ScenarioIndex, screening_mode::Symbol = :off, kwargs...)
+  batch = _scenario_batch(net, set, index; screening_mode = screening_mode, kwargs...)
+  isempty(batch.items) && return screening_mode === :off ? ContingencyResult[] : ScenarioResult[]
+  return batch.run(batch.engine, batch.items)
+end
+
+runScenarios!(net::Net, scenarios::Vector{Scenario}; kwargs...) = runScenarios!(net, ScenarioSet(scenarios = scenarios); kwargs...)
+
+# What runScenarios! and runRemedialActions share: the expanded scenarios
+# with their work items, the engine on the solved base case (`nothing` when
+# there is no scenario) and the call that runs items on an engine.
+function _scenario_batch(
   net::Net,
-  set::ScenarioSet;
-  index::ScenarioIndex,
+  set::ScenarioSet,
+  index::ScenarioIndex;
   vm_min_pu::Float64 = 0.9,
   vm_max_pu::Float64 = 1.1,
   maxIte::Int = 30,
@@ -1611,14 +1622,12 @@ function runScenarios!(
   validate_scenarios(set, index, net)
   scenarios = expand_scenarios(set, net, index; events = events, pairs = pairs)
   names = contingency_names(net, index)
-  isempty(scenarios) && return screening_mode === :off ? ContingencyResult[] : ScenarioResult[]
   ladder = _validate_contingency_ladder(rescue_ladder; context = "runScenarios!: rescue_ladder")
-  engine = ScenarioEngine(net; vm_min_pu = vm_min_pu, vm_max_pu = vm_max_pu, maxIte = maxIte, tol = tol, ladder = ladder, index = index, pf_kwargs = (; auto_slack = auto_slack, kwargs...), screening_mode = screening_mode, screening_margin_pct = screening_margin_pct, warm_active_set = warm_active_set, warm_note = warm_note, warm_cold_check = warm_cold_check, warm_cold_check_margin_pu = warm_cold_check_margin_pu, base_maxIte = base_maxIte, names = names)
+  engine = isempty(scenarios) ? nothing : ScenarioEngine(net; vm_min_pu = vm_min_pu, vm_max_pu = vm_max_pu, maxIte = maxIte, tol = tol, ladder = ladder, index = index, pf_kwargs = (; auto_slack = auto_slack, kwargs...), screening_mode = screening_mode, screening_margin_pct = screening_margin_pct, warm_active_set = warm_active_set, warm_note = warm_note, warm_cold_check = warm_cold_check, warm_cold_check_margin_pu = warm_cold_check_margin_pu, base_maxIte = base_maxIte, names = names)
   items = _ScenarioItem[_engine_item_from_scenario(s, index, names) for s in scenarios]
-  return _run_engine_batch(engine, items; parallel_enabled = parallel_enabled, parallel_max_tasks = parallel_max_tasks, parallel_min_work_items = parallel_min_work_items, progress = progress, executor = executor, max_processes = max_processes, compact_outages = compact_outages)
+  run(e, work) = _run_engine_batch(e, work; parallel_enabled = parallel_enabled, parallel_max_tasks = parallel_max_tasks, parallel_min_work_items = parallel_min_work_items, progress = progress, executor = executor, max_processes = max_processes, compact_outages = compact_outages)
+  return (; scenarios, items, engine, names, run)
 end
-
-runScenarios!(net::Net, scenarios::Vector{Scenario}; kwargs...) = runScenarios!(net, ScenarioSet(scenarios = scenarios); kwargs...)
 
 # Take the branch-derived parts of every bus shunt that stem from branch
 # `bidx` out of the shunt admittance of the working copy (0.20.0): the

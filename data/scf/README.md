@@ -127,14 +127,14 @@ spans the two busbar sections of station Neubach (`Neubach_110` and
 `Neubach_110b`, impedance-less coupler), and zone B
 hangs on a single bridge branch with its own 40 MW unit (the
 bridge-outage island solves via PV promotion). Base state keeps reserve
-(no branch above 80 percent, worst converged N-1 loading 72 percent):
-the intended screening fixture. All 74 N-1 cases converge: in 20 of
+(no branch above 80 percent, worst converged N-1 loading 65 percent):
+the intended screening fixture. All 75 N-1 cases converge: in 20 of
 them an island that lost its reference solves on its strongest unit, and
-the row names the bus; 4 cut off a part with load only and solve the rest.
-Reference: 11.1 MW losses, SE J 158.8
-at dof 209 with the taps at their file steps (`runse!`, the fixture). The
+the row names the bus; 10 cut off buses without a source and solve the rest.
+Reference: 11.1 MW losses, SE J 159.8
+at dof 211 with the taps at their file steps (`runse!`, the fixture). The
 SE service estimates the five released taps by default
-(`state_estimation.tap_estimation.enabled`) and ends at J 154.1, dof 207,
+(`state_estimation.tap_estimation.enabled`) and ends at J 155.0, dof 209,
 after the fixation. Three 20 kV lines (`Osttal_Westsee`,
 `Falkried_Bornwik`, `Ostsee_Westhof`) carry about 3 MW at a flow sigma of
 1 MW, below the 4 sigma the topology precheck needs before it reports a
@@ -197,38 +197,3 @@ Power flow only (no measurement rows); rectangular solver, 4 iterations. The
 apslf and dc solvers refuse it by name, as they refuse every network with
 voltage-dependent control. Built from `sp_case14` by a script that
 adds the machine and exports the file; rerunning it reproduces the file.
-
-## Feeder and Q-limit example cases
-
-Small cases built for demonstrations. Each ships as the case plus its
-case configuration sidecar (`<stem>.config.yaml`, the settings the Web
-UI saved for it: rectangular solver, `tol 1e-6`, `max_iter 80`,
-Q-limits on, no auto mode). They carry no measurements and no tracked
-fixture; they are operating examples, not regression fixtures.
-
-- `case14_zeng_p306_activeSet_A`, `case14_zeng_p306_simulatious_B`,
-  `case14_zeng_p306_one_at_a_time_C`: one and the same 14-bus network
-  (a MATPOWER-style case with the Q-limit situation of Zeng and Chiang,
-  p. 306, five machines with tight Q bands) under the three Q-limit
-  enforcement strategies. The three case files are byte-identical; only
-  the sidecar differs (`power_flow.qlimits.enforcement_mode`:
-  `active_set`, `classic_simultaneous`, `classic_one_at_a_time`). The
-  strategy decides which PV buses end as PQ*, so the three runs reach
-  different solutions of the same data.
-- `feeder3_hardpv_A`: the three-bus 110 kV feeder of the workshop tour of
-  SparlectraWorkshops.jl
-  (chapter 5, `build_qu(80.0, 25.0)`), machine at B2 as a PV bus with a
-  +-10 MVAr band that it cannot hold: B2 ends as PQ* at the upper limit
-  (0.994 pu), B3 at 0.963 pu.
-- `feeder3_remote_C`: the same feeder with the B2 machine as a PQ machine
-  under remote voltage control; converges in 3 iterations with the
-  machine pinned at 10 MVAr and B3 at 0.963 pu (`RVC` in the result).
-- `feeder3_qu_B`: the same feeder and load with a Q(U) machine at B2
-  (five points from 104.5 kV/+30 MVAr to 115.5 kV/-20 MVAr, polynomial,
-  saturation +-50 MVAr); the characteristic travels in the file.
-- `feeder3_hardpv_vsPGM`: the data part of `data/PGM/feeder3_hardpv_pgm.json`
-  plus everything the Sparlectra Case Format adds (roles, names, start
-  state, scenarios, contingencies, short-circuit study buses). Its
-  settings live in the case configuration `feeder3_hardpv_vsPGM.config.yaml`,
-  which enables the external-grid feeder (`power_flow.external_grid`) like
-  the PGM sidecar, so both files run the same study.

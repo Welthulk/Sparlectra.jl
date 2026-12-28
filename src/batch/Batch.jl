@@ -119,6 +119,13 @@ export
   runScenarios!,                          # Evaluate a scenario set on the engine; N-1 status ops match runContingencies! exactly.
   ScenarioResult,                         # ContingencyResult surface plus screened flag and screening estimate.
 
+  # remedial.jl (actions after an outage)
+  RemedialResult,                         # One outage with the action chosen for it and the state after it.
+  RemedialTrial,                          # One action tried after one outage.
+  runRemedialActions,                     # Try a list of actions on every outage that violates a limit.
+  printRemedialActions,                   # Table of the outages that needed an action.
+  writeRemedialActionsCSV,                # CSV writer, one row per outage (output.csv_format).
+
   # injection_batch.jl, process_pool.jl (injection batch, process batch)
   InjectionScenarios,                     # N load-scaling scenarios of one network (factor per bus and scenario).
   random_load_scenarios,                  # Seeded random load factors per bus, uniform in a band around 1.
@@ -146,6 +153,7 @@ include("scenario/patch_batch.jl")
 include("scenario/outage_solver.jl")
 include("scenario/engine.jl")
 include("scenario/process_pool.jl")
+include("scenario/remedial.jl")
 # the injection batch (load scaling scenarios, CPU and GPU path)
 include("scenario/injection_batch.jl")
 # QSTS mode A, the long result format, then mode B with its metrics, then the charts

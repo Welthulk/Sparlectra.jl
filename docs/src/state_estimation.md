@@ -792,7 +792,7 @@ factorizations:
 
 | Network | m × n | residual diagnostics | notes |
 |---|---|---|---|
-| sp_case60 (60 buses) | 326 × 117 | dense path (below the 200-state Takahashi threshold) | every diagnostic available |
+| sp_case60 (60 buses) | 328 × 117 | dense path (below the 200-state Takahashi threshold) | every diagnostic available |
 | sp_case188 (188 buses) | 562 × 373 | dense path (the correlation report needs the full `Ω`; Takahashi with `report_residual_correlation = false`) | every diagnostic available |
 | case1354pegase | 4062 × 2707 | Takahashi | every diagnostic available; criticality from `diag(Omega)` (no size budget) |
 | case13659pegase | 40977 × 27317 | Takahashi | criticality from `diag(Omega)`; K-matrix report skipped above 20000 rows |

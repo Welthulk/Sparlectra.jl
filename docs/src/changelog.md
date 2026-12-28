@@ -1,3 +1,16 @@
+# Version 2.3.0 - 2026-12-28
+
+Remedial actions in N-1, workshops in the Web UI.
+
+- **Added:** `runRemedialActions` tries a list of actions on every outage that violates a limit and names the smallest one that helps. The list can stand in the case file, as in the demo case `sp_case5`; the Web UI shows the result in a table. See [Remedial actions](@ref contingency_remedial).
+- **Added:** The Web UI has a page **Workshops** that sets up the notebooks and opens them in Jupyter. See [Workshops page](@ref webui_workshops).
+- **Changed:** The demo case `sp_case60` has a line Oberfeld_Bornried. Without it Falkloh_Bornried ended at a bus without load and carried no power. The element ids of the case from 101 on moved by one.
+- **Changed:** The feeder and Q-limit example cases and `four_substations.xiidm` no longer ship; they stay in the test data. The IIDM networks are called `sp_ieee14`, `sp_ieee14_sc` and `sp_micro_grid_be`. The Web UI takes unchanged copies of the old files out of its case list.
+- **Fixed:** **Export as SCF case file** and **Save case as** in the Web UI keep the scenarios of a case file.
+- **Fixed:** A scenario can take an external grid out of service.
+- **Fixed:** `SparlectraAdapters` precompiles with Julia 1.14.
+- **Fixed:** The tests of an installed package run without a git repository.
+
 # Version 2.2.0 - 2026-12-28
 
 Faster N-1, IIDM files of every schema version, faster IIDM import.

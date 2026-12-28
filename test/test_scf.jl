@@ -1033,14 +1033,14 @@ function run_scf_tests()
       @test all(isapprox(a[k], b[k]; atol = 1e-10) for (a, b) in zip(held, read_back) for k in 1:2)
     end
 
-    # sp_case60: 131 regulates its active power, 132 voltage and power. The
+    # sp_case60: 132 regulates its active power, 133 voltage and power. The
     # changer set by hand stays, the other one keeps its controller.
-    br(net, id) = net.branchVec[id - 59]
-    net = solved(f60, ["131.phase=4", "132.ratio=2"])
-    @test br(net, 131).phase_shift_deg == 4.0
-    @test br(net, 132).tap_ratio ≈ 1 / (1 + 2 * 0.0125)
+    br(net, id) = net.branchVec[id - 60]
+    net = solved(f60, ["132.phase=4", "133.ratio=2"])
+    @test br(net, 132).phase_shift_deg == 4.0
+    @test br(net, 133).tap_ratio ≈ 1 / (1 + 2 * 0.0125)
     @test [(c.enabled, c.mode, c.control_phase) for c in Sparlectra.tap_controllers(net)] == [(false, :branch_active_power, false), (true, :branch_active_power, true)]
-    @test br(solved(f60, String[]), 131).phase_shift_deg != 4.0
+    @test br(solved(f60, String[]), 132).phase_shift_deg != 4.0
 
     # what a page needs to offer the steps
     pst = only(tap_changer_positions(imported(fpst, String[]).net, 8; id = "17"))

@@ -452,6 +452,8 @@ export
   net_to_scfcase,                         # The typed case a Net exports as (same keywords as exportSCF).
   PatchOp,                                # One scenario patch operation on an SCF component id.
   Scenario,                               # Named, weighted, ordered patch list.
+  RemedialAction,                         # Named patch list to try after an outage.
+  component_id,                           # Component id of an element by its name in the case file.
   ScenarioSet,                            # Scenario vector plus N-1 mode, exclusions and event classes.
   ScenarioIndex,                          # SCF id to component class and internal index, from the typed case.
   validate_scenarios,                     # Load-time validation with scenario name and op index in every error.

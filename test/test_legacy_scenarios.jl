@@ -251,7 +251,7 @@ function run_legacy_scenarios_tests()
         # also a double circuit listed once (as the event), and the cap stops
         # before any case is built
         @test length(generateBranchPairs(n14; names = m14)) == 136
-        @test length(generateBranchPairs(n60; names = m60)) == 2701
+        @test length(generateBranchPairs(n60; names = m60)) == 2775
         with_pairs = generateCorrelatedEvents(n14; names = m14, pairs = true)
         @test count(c -> c.kind === :double_circuit, with_pairs) == 1
         @test count(c -> c.kind === :pair, with_pairs) == 135

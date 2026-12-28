@@ -485,7 +485,7 @@ function run_solver_interface_tests()
 
       # Q-limit stability check on sp_case60 with a 4.0 .. 5.5 MVAr band
       # (0.015 pu, below the guard threshold) at the regulated machines of
-      # Birkkamp_110 and Westtal_110 (generators 159 and 160 of the SCF
+      # Birkkamp_110 and Westtal_110 (generators 160 and 161 of the SCF
       # file). Birkkamp_110 needs 7.5 MVAr and ends at Qmax with U 1.0026
       # below U_set 1.01, (6) and (7) hold; Westtal_110 holds U_set at
       # 5.33 MVAr inside its band. With and without the guard the active
@@ -496,9 +496,12 @@ function run_solver_interface_tests()
       # voltages, and the result report gives the same
       # 5.500 MVAr under every mode (before 0.60.0 it gave 7.389 MVAr under
       # classic_simultaneous: the merged solve left the bus PV on the net).
+      # Branch 75, the line Oberfeld_Bornried, is open: with it Westtal_110
+      # needs more than 5.5 MVAr too, and no machine stays inside its band.
       c60 = joinpath(dirname(@__DIR__), "data", "scf", "sp_case60.scf.json")
       narrow_run(mode, guard; shunt_q = 0.0) = begin
         n = redirect_stdout(() -> Sparlectra.importSCF(c60), devnull)
+        setNetBranchStatus!(net = n, branchNr = 75, status = 0)
         setQLimits!(net = n, qmin_MVar = 4.0, qmax_MVar = 5.5, busName = ["Birkkamp_110", "Westtal_110"])
         shunt_q == 0.0 || addShunt!(net = n, busName = "Westtal_110", pShunt = 0.0, qShunt = shunt_q)
         cfg = Sparlectra.resolve_config(Sparlectra.DEFAULT_SPARLECTRA_CONFIG_PATH, c60, Dict{String,Any}("power_flow.qlimits.enforcement_mode" => mode, "power_flow.qlimits.guard.enabled" => guard)).config
@@ -567,7 +570,7 @@ function run_solver_interface_tests()
       end
       stop_run(net, cfg) = @test_logs min_level = Logging.Warn redirect_stdout(() -> run_sparlectra(net = net, config = cfg), devnull)
       scf = joinpath(dirname(@__DIR__), "data", "scf")
-      zeng() = redirect_stdout(() -> Sparlectra.importSCF(joinpath(scf, "case14_zeng_p306_activeSet_A.scf.json")), devnull)
+      zeng() = redirect_stdout(() -> Sparlectra.importSCF(joinpath(@__DIR__, "fixtures", "scf", "case14_zeng.scf.json")), devnull)
 
       # case14_zeng, active set switching only on a converged iterate
       # (start_iter 99): max_iter 3 stops at 7.5e-3 with the mismatch falling
@@ -610,7 +613,7 @@ function run_solver_interface_tests()
       end
 
       # sp_case60 with a -1.0 .. 0.5 MVAr band at Birkkamp_110 and
-      # Westtal_110 (generators 159 and 160): no strategy converges. The
+      # Westtal_110 (generators 160 and 161): no strategy converges. The
       # mismatch climbs to 1e+3 .. 1e+6 between the switches; a controlled
       # run keeps the solver's reason, and the net (it has a closed coupler,
       # the solve runs on a contracted copy) carries the Q-limit log of the
@@ -624,7 +627,7 @@ function run_solver_interface_tests()
       # diverging run, so the window is taken from the run itself and the
       # run is repeated with max_iter at its end.
       c60 = joinpath(scf, "sp_case60.scf.json")
-      c60_net() = (n = redirect_stdout(() -> Sparlectra.importSCF(c60), devnull); setQLimits!(net = n, qmin_MVar = -1.0, qmax_MVar = 0.5, busName = ["Birkkamp_110", "Westtal_110"]); n)
+      c60_net() = (n = redirect_stdout(() -> Sparlectra.importSCF(c60), devnull); setNetBranchStatus!(net = n, branchNr = 75, status = 0); setQLimits!(net = n, qmin_MVar = -1.0, qmax_MVar = 0.5, busName = ["Birkkamp_110", "Westtal_110"]); n)
       for (mode, guard) in (("active_set", true), ("active_set", false), ("classic_simultaneous", true), ("classic_one_at_a_time", true))
         r = stop_run(c60_net(), study_cfg(mode, 80; guard = guard))
         st = Sparlectra.rectangular_pf_status(r.net)
@@ -648,6 +651,7 @@ function run_solver_interface_tests()
       # state (vm = 1 pu), not the last iterate, so the stability check does
       # not run on it
       n = redirect_stdout(() -> Sparlectra.importSCF(c60), devnull)
+      setNetBranchStatus!(net = n, branchNr = 75, status = 0)
       setQLimits!(net = n, qmin_MVar = -1.0, qmax_MVar = 0.5, busName = ["Birkkamp_110", "Westtal_110"])
       r = stop_run(n, study_cfg("active_set", 80; guard = false, dc_fallback = true))
       st = Sparlectra.rectangular_pf_status(r.net)

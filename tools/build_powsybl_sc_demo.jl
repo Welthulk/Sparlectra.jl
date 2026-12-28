@@ -13,22 +13,22 @@
 # limitations under the License.
 
 # file: tools/build_powsybl_sc_demo.jl
-# purpose: builds data/powsybl/ieee14_sc.xiidm, the IEEE 14-bus network
+# purpose: builds sp_ieee14_sc.xiidm of SparlectraAdapters, the IEEE 14-bus network
 #          with short-circuit data on its generators, from the shipped
-#          ieee14.xiidm (which stays untouched: it is the OpenLoadFlow
+#          sp_ieee14.xiidm (which stays untouched: it is the OpenLoadFlow
 #          reference). The IEEE case defines neither rated powers nor
 #          reactances; the values below are ASSUMED for demonstration
 #          (x''d = 0.2 pu on the machine base, ratings sized to the
 #          scheduled output and the reactive range) and are written into
 #          the IIDM file as the attribute ratedS and the extension
 #          generatorShortCircuit, the form a PowSyBl export carries them.
-#          Run: julia --project=. tools/build_powsybl_sc_demo.jl
+#          Run: julia --project=lib/SparlectraAdapters tools/build_powsybl_sc_demo.jl
 
-using Sparlectra
+using SparlectraAdapters
 
-const ROOT = dirname(@__DIR__)
-const SOURCE = joinpath(ROOT, "data", "powsybl", "ieee14.xiidm")
-const TARGET = joinpath(ROOT, "data", "powsybl", "ieee14_sc.xiidm")
+const FOLDER = joinpath(dirname(@__DIR__), "lib", "SparlectraAdapters", "data", "powsybl")
+const SOURCE = joinpath(FOLDER, "sp_ieee14.xiidm")
+const TARGET = joinpath(FOLDER, "sp_ieee14_sc.xiidm")
 
 # generator id => (rated power in MVA, nominal voltage of its level in kV)
 const RATINGS = ["B1-G" => (300.0, 135.0), "B2-G" => (80.0, 135.0), "B3-G" => (60.0, 135.0), "B6-G" => (40.0, 12.0), "B8-G" => (40.0, 20.0)]
@@ -48,7 +48,7 @@ function main()
   text = replace(text, "</iidm:network>" => String(take!(extensions)) * "</iidm:network>")
   write(TARGET, text)
   # the file must read: the reader names what it cannot map
-  tables = Sparlectra.read_iidm_tables(TARGET)
+  tables = SparlectraAdapters.read_iidm_tables(TARGET)
   println("wrote ", TARGET, ": ", length(tables.generators.id), " generators, ", count(isfinite, tables.generators.direct_subtrans_x), " with short-circuit data")
   return nothing
 end

@@ -2,7 +2,8 @@
 
 Sparlectra runs independent work items on Julia threads at four sites,
 the batches of two of them also in worker processes; everything else is
-serial on purpose.
+serial on purpose. The measurements behind the choice of threads or processes
+are a [published study](published_studies.md).
 
 ## What runs in parallel
 

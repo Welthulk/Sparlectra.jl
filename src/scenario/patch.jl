@@ -22,7 +22,7 @@
 #          origin :scf_series) also accepts the QSTS vocabulary.
 
 # the closed operation list: op => (allowed targets, allowed fields)
-const _PATCH_STATUS_TARGETS = (:branch, :transformer, :generator, :load, :shunt, :link)
+const _PATCH_STATUS_TARGETS = (:branch, :transformer, :generator, :external_grid, :load, :shunt, :link)
 const _PATCH_SET_TARGETS = (:generator, :load, :shunt, :transformer, :external_grid)
 const _PATCH_SET_FIELDS = (:p, :q, :vm_pu, :tap_pos, :b_pu, :angle_deg)
 const _PATCH_SCALE_TARGETS = (:load, :generator)
@@ -132,13 +132,28 @@ end
 Scenario(name::String, weight::Real, ops::Vector{PatchOp}) = Scenario(name, Float64(weight), ops, :explicit)
 
 """
+    RemedialAction(name, ops)
+
+A measure the control centre can take after an outage: switch a line or a
+coupler, move a tap or a phase shifter, change the output of a unit, take
+off load. `ops` are the patch operations of a [`Scenario`](@ref), applied
+together. [`runRemedialActions`](@ref Sparlectra.Batch.runRemedialActions)
+tries a list of actions on every outage that needs one.
+"""
+Base.@kwdef struct RemedialAction
+  name::String
+  ops::Vector{PatchOp}
+end
+
+"""
     ScenarioSet
 
 An ordered vector of scenarios plus the selection `mode` (`:explicit`,
 `:n1_branches`, `:n1_generators`, `:n1_all`), the `exclusions` the N-1
 expansion honors, and the correlated event classes `events` (any of
 `:double_circuits`, `:busbars`, `:substations`, `:links`, `:name_groups`,
-`:pairs`) generated next to the listed scenarios. The N-1 modes and the
+`:pairs`) generated next to the listed scenarios. `actions` are the
+remedial actions of the case. The N-1 modes and the
 event classes expand to explicit scenarios at load time
 ([`expand_scenarios`](@ref Sparlectra.Batch.expand_scenarios)), so the engine sees one kind of input.
 """
@@ -147,6 +162,7 @@ Base.@kwdef struct ScenarioSet
   mode::Symbol = :explicit
   exclusions::Vector{String} = String[]
   events::Vector{Symbol} = Symbol[]
+  actions::Vector{RemedialAction} = RemedialAction[]
 end
 
 # the event classes a scenario set (document key `events`) and the
@@ -306,7 +322,23 @@ function ScenarioIndex(case::SCFCase; origin::Symbol = :scf)
 end
 
 
-_scenario_error(scenario::AbstractString, opidx::Int, msg::AbstractString) = throw(ArgumentError(string("scenario ", repr(String(scenario)), " op ", opidx, ": ", msg)))
+"""
+    component_id(index, name; target = nothing) -> Int
+
+The component id of the element called `name` in the case file, for a
+[`PatchOp`](@ref). `target` (`:branch`, `:generator`, ...) limits the
+search to one class. Throws `ArgumentError` when no element or more than one
+has the name.
+"""
+function component_id(index::ScenarioIndex, name::AbstractString; target::Union{Nothing,Symbol} = nothing)::Int
+  ids = sort!([id for (id, n) in index.name_by_id if n == name && haskey(index.kind_by_id, id) && (target === nothing || index.kind_by_id[id] === target)])
+  length(ids) == 1 && return only(ids)
+  class = target === nothing ? "component" : String(target)
+  isempty(ids) && throw(ArgumentError(string("component_id: no ", class, " is called ", repr(String(name)))))
+  throw(ArgumentError(string("component_id: ", length(ids), " elements are called ", repr(String(name)), ": ", join((string(index.kind_by_id[id], " ", id) for id in ids), ", "))))
+end
+
+_scenario_error(scenario::AbstractString, opidx::Int, msg::AbstractString; what::String = "scenario") = throw(ArgumentError(string(what, " ", repr(String(scenario)), " op ", opidx, ": ", msg)))
 
 # the QSTS rule of an op, nothing for the SCF vocabulary
 _scenario_qsts_rule(op::PatchOp)::Union{Nothing,Tuple{Vector{Symbol},Symbol}} = op.op === :set ? get(_QSTS_SET_RULES, op.field, nothing) : nothing
@@ -389,8 +421,9 @@ end
     validate_scenarios(set, index) -> ScenarioSet
 
 Load-time validation of the patch model: every operation must name a
-known id whose class admits the operation and field; a scenario needs a
-non-empty op list and a unique name. Errors carry the scenario name and
+known id whose class admits the operation and field; a scenario and a
+remedial action need a non-empty op list and a name that is unique in their
+list. Errors carry the scenario or action name and
 the op index. Returns `set` unchanged on success.
 
 The QSTS `:set` fields (see [`PatchOp`](@ref)) are accepted only by a
@@ -407,31 +440,40 @@ function validate_scenarios(set::ScenarioSet, index::ScenarioIndex)::ScenarioSet
   for cls in set.events
     cls in SCENARIO_EVENT_CLASSES || throw(ArgumentError(string("scenario events: unknown class ", cls, "; known: ", join(SCENARIO_EVENT_CLASSES, ", "))))
   end
-  qsts_index = index.origin in _QSTS_ORIGINS
-  seen = Set{String}()
   for s in set.scenarios
-    isempty(strip(s.name)) && throw(ArgumentError("scenario names must be non-empty"))
-    s.name in seen && throw(ArgumentError(string("duplicate scenario name ", repr(s.name))))
-    push!(seen, s.name)
-    isempty(s.ops) && throw(ArgumentError(string("scenario ", repr(s.name), ": empty op list")))
     s.kind in CONTINGENCY_KINDS || throw(ArgumentError(string("scenario ", repr(s.name), ": kind must be one of ", join(CONTINGENCY_KINDS, ", "), ", got ", s.kind)))
     (isfinite(s.weight) && s.weight >= 0.0) || throw(ArgumentError(string("scenario ", repr(s.name), ": weight must be a finite value >= 0")))
+  end
+  _validate_named_ops(set.scenarios, index, "scenario")
+  _validate_named_ops(set.actions, index, "remedial action")
+  return set
+end
+
+# names and operations of the scenarios or the remedial actions of a set
+function _validate_named_ops(list::Union{Vector{Scenario},Vector{RemedialAction}}, index::ScenarioIndex, what::String)
+  qsts_index = index.origin in _QSTS_ORIGINS
+  seen = Set{String}()
+  for s in list
+    isempty(strip(s.name)) && throw(ArgumentError(string(what, " names must be non-empty")))
+    s.name in seen && throw(ArgumentError(string("duplicate ", what, " name ", repr(s.name))))
+    push!(seen, s.name)
+    isempty(s.ops) && throw(ArgumentError(string(what, " ", repr(s.name), ": empty op list")))
     writes = Set{Tuple{Int,Symbol,Symbol}}()
     for (i, op) in enumerate(s.ops)
       msg = _patch_op_class_error(op, index)
-      msg === nothing || _scenario_error(s.name, i, msg)
+      msg === nothing || _scenario_error(s.name, i, msg; what = what)
       if qsts_index
         # apply! sorts a QSTS delta into a fixed order, so only a second
         # write of the same field could make the op order matter
         key = (op.id, op.op, something(op.field, :none))
-        key in writes && _scenario_error(s.name, i, string("id ", op.id, " gets a second ", op.op, op.field === nothing ? "" : string(" ", op.field), "; a QSTS delta writes each field once"))
+        key in writes && _scenario_error(s.name, i, string("id ", op.id, " gets a second ", op.op, op.field === nothing ? "" : string(" ", op.field), "; a QSTS delta writes each field once"); what = what)
         push!(writes, key)
       end
       msg = _patch_op_rule_error(op, index)
-      msg === nothing || _scenario_error(s.name, i, msg)
+      msg === nothing || _scenario_error(s.name, i, msg; what = what)
     end
   end
-  return set
+  return nothing
 end
 
 # SCF id per internal index of the classes an outage can address
@@ -483,10 +525,11 @@ function scenario_set_dict(set::ScenarioSet)::Dict{String,Any}
   isempty(set.exclusions) || (d["exclusions"] = copy(set.exclusions))
   isempty(set.events) || (d["events"] = Any[String(e) for e in set.events])
   isempty(set.scenarios) || (d["scenarios"] = Any[_scenario_dict(s) for s in set.scenarios])
+  isempty(set.actions) || (d["actions"] = Any[Dict{String,Any}("name" => a.name, "ops" => Any[_scenario_op_dict(op) for op in a.ops]) for a in set.actions])
   return d
 end
 
-function _scenario_from_dict(raw::AbstractDict)::Scenario
+function _patch_ops_from_dict(raw::AbstractDict)::Vector{PatchOp}
   ops = PatchOp[]
   for o in _scf_get(raw, "ops", [])
     o isa AbstractDict || throw(ArgumentError("every scenario op must be an object"))
@@ -499,7 +542,11 @@ function _scenario_from_dict(raw::AbstractDict)::Scenario
       factor = haskey(o, "factor") ? _scf_num(o["factor"], "scenario op factor") : nothing,
     ))
   end
-  return Scenario(name = String(_scf_require(raw, "name", "a scenario")), weight = haskey(raw, "weight") ? _scf_num(raw["weight"], "scenario weight") : 1.0, ops = ops, kind = Symbol(String(_scf_get(raw, "kind", "explicit"))))
+  return ops
+end
+
+function _scenario_from_dict(raw::AbstractDict)::Scenario
+  return Scenario(name = String(_scf_require(raw, "name", "a scenario")), weight = haskey(raw, "weight") ? _scf_num(raw["weight"], "scenario weight") : 1.0, ops = _patch_ops_from_dict(raw), kind = Symbol(String(_scf_get(raw, "kind", "explicit"))))
 end
 
 """
@@ -513,6 +560,7 @@ function scenario_set_from_dict(raw::AbstractDict)::ScenarioSet
     mode = Symbol(String(_scf_get(raw, "mode", "explicit"))),
     exclusions = String[String(x) for x in _scf_get(raw, "exclusions", [])],
     events = Symbol[Symbol(String(x)) for x in _scf_get(raw, "events", [])],
+    actions = RemedialAction[RemedialAction(name = String(_scf_require(a, "name", "a remedial action")), ops = _patch_ops_from_dict(a)) for a in _scf_get(raw, "actions", [])],
   )
 end
 

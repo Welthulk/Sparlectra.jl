@@ -93,7 +93,6 @@ const _SSH_CLASSES = Pair{Symbol,Vector{Tuple{Symbol,String,Symbol}}}[
 # counts them, since the SSH then lacks their operating point
 const _SSH_NOT_WRITTEN = [:VsConverter, :CsConverter, :DCLineSegment, :ACDCConverterDCTerminal, :DCTerminal]
 
-const _TAP_CHANGER_CLASSES = [:RatioTapChanger, :PhaseTapChangerLinear, :PhaseTapChangerSymmetrical, :PhaseTapChangerAsymmetrical, :PhaseTapChangerTabular]
 const _SHUNT_COMPENSATOR_CLASSES = [:LinearShuntCompensator, :NonlinearShuntCompensator]
 
 # the delivered value of an SSH property, `nothing` when the store has none

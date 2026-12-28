@@ -95,16 +95,25 @@ function _doc_walk!(violations, args, rel, line)
   return violations
 end
 
+# the files below `dirs`: tracked by git in a checkout, the files on disk in
+# an installed package (no .git there)
+function _doc_files(repo::AbstractString, dirs)::Vector{String}
+  if ispath(joinpath(repo, ".git")) && Sys.which("git") !== nothing
+    return String.(split(chomp(read(`git -C $repo ls-files $dirs`, String)), "\n"))
+  end
+  return String[replace(relpath(joinpath(root, name), repo), '\\' => '/') for d in dirs if isdir(joinpath(repo, d)) for (root, _, names) in walkdir(joinpath(repo, d)) for name in names]
+end
+
 """
     docstring_violations(repo; dirs) -> Vector{String}
 
-Every detached or misplaced docstring below `dirs` (tracked `.jl` files of
-the repository at `repo`), one line each with file and line. Empty when all
+Every detached or misplaced docstring below `dirs` (the `.jl` files of the
+package at `repo`), one line each with file and line. Empty when all
 docstrings sit directly on the definition they document.
 """
 function docstring_violations(repo::AbstractString; dirs = ["src", "lib/SparlectraAdapters/src", "ext", "test"])::Vector{String}
   violations = String[]
-  files = filter(f -> endswith(f, ".jl"), split(chomp(read(`git -C $repo ls-files $dirs`, String)), "\n"))
+  files = filter(f -> endswith(f, ".jl"), _doc_files(repo, dirs))
   for rel in files
     path = joinpath(repo, rel)
     isfile(path) || continue

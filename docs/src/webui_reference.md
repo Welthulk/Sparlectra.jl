@@ -48,7 +48,8 @@ current one, `SPARLECTRA_START_WEBUI=0` ends the script without starting
 the Web UI; the update from the Web UI uses both ([Updates](@ref webui_update)).
 The option `--no-start` does the same as `SPARLECTRA_START_WEBUI=0`.
 `--workshops` sets up the workshop notebooks instead of the Web UI
-([Workshops](index.md#Workshops)).
+([Workshops](index.md#Workshops)); the Web UI has a page for them as well
+([Workshops page](@ref webui_workshops)).
 
 ### Start script
 
@@ -123,7 +124,7 @@ The first start copies the package configuration template to the
 user-writable `config/configuration.yaml` (`output_root = "..."` and
 `config_file = "..."` override the defaults; an explicit file is never
 overwritten). With an output root of your own, the folders `config`,
-`logs`, `browser`, `data/mpower` and `sysimage` lie next to it, in its
+`logs`, `browser`, `data/mpower`, `sysimage` and `workshops` lie next to it, in its
 parent folder, so give it a parent folder of its own, for example
 `output_root = "<folder>/runs"`. Next to the configuration file:
 `configuration.template.yaml` (a key still at
@@ -220,7 +221,10 @@ leaves a half-written file. The old copy stays next to the new one as
 `<name>.replaced-<date>`, the operation log gets an entry
 `shipped_case_file_replaced` with the file name and the old and new
 SHA-256, and the start output names the file. A copy you changed is never
-replaced.
+replaced. A case that no longer ships is renamed the same way and leaves the
+list, with its configuration file and measurement sets. It stays when you
+changed one of its files. To keep using it, remove the ending
+`.replaced-<date>` from the names; the next start leaves it alone.
 
 A typed value overrides the list: a bare name such as `case14.m` or
 `case9241pegase.m` is downloaded into the case directory, an existing
@@ -420,7 +424,7 @@ extension `.xiidm` and is read as it is.
 
 | You have | Do this |
 |---|---|
-| no file yet | pick one of the four shipped networks: `ieee14.xiidm`, `four_substations.xiidm`, `micro_grid_be.xiidm`, `ieee14_sc.xiidm` |
+| no file yet | pick one of the shipped networks: `sp_ieee14.xiidm`, `sp_micro_grid_be.xiidm`, `sp_ieee14_sc.xiidm` |
 | a `.xiidm` file | **Import case files**; it appears in the selector |
 | a compressed file (`.xiidm.bz2`, `.gz`) | unpack it first, then import the `.xiidm` |
 
@@ -443,8 +447,8 @@ started from the file's voltages or flat. Short circuit uses the connected
 generators with the reactance of the extension `generatorShortCircuit`; a
 generator without it enters with a default reactance and the rows it feeds
 are marked; without any extension or rated power the **Short circuit**
-button is not offered (of the shipped networks only `ieee14_sc.xiidm`
-carries complete data, `micro_grid_be.xiidm` runs on defaults). Not read: compressed files, time
+button is not offered (of the shipped networks only `sp_ieee14_sc.xiidm`
+carries complete data, `sp_micro_grid_be.xiidm` runs on defaults). Not read: compressed files, time
 series, the regulation data of tap changers. There is no IIDM export.
 Conventions: [PowSyBl Import](powsybl_import.md).
 
@@ -921,7 +925,8 @@ An N-1 or scenario run shows how far its batch is: **Outages done** reads
 `N-1: 37 / 186 outages` (a scenario set reads **Scenarios done**,
 `Scenarios: 3 / 10 scenarios`). The counter appears once the first outage
 has finished, after the import and the base-case solve; screened outages
-count as done. For large cases, the result page, `run.log`, `result.json`
+count as done. The trials of the remedial actions are counted after that,
+**Trials done**. For large cases, the result page, `run.log`, `result.json`
 and `performance.log` show time per phase (reader, network builder,
 solver, artifacts).
 
@@ -1132,6 +1137,35 @@ in a heading first, each with a marked line of text. `/` focuses the
 field, Enter opens the first hit, Esc closes the list. Without a hit the
 page links to the published documentation. The index ships with the
 application; with scripts switched off the field is a plain form.
+
+## [Workshops page](@id webui_workshops)
+
+**Workshops** in the header runs the workshop notebooks in Jupyter, on the
+machine the Web UI runs on. **Set up the workshops** fills the folder
+`~/sparlectra-workshops` with the installer of
+[SparlectraWorkshops.jl](https://github.com/Welthulk/SparlectraWorkshops.jl):
+an environment with Sparlectra, the workshops and IJulia, and the
+notebooks. On Linux it takes the Jupyter in `PATH`; when there is none, and
+always on Windows and macOS, it adds one to Julia's own Conda, which takes
+about 1 GB. The setup needs a network connection, runs in its own
+process and shows its log on the page.
+
+**Open** starts Jupyter for the folder and shows the notebook in a new tab.
+Jupyter listens on `127.0.0.1` only, with a token made for this start, and
+ends with the Web UI or with **Stop Jupyter**; save the notebooks before.
+Whoever can open the Web UI can open Jupyter too and run code under your
+account. On a machine with other users, start it only when that is fine.
+**Update the workshops** installs the newest release and keeps a notebook
+you changed next to the new one as `.bak`.
+
+In remote mode the page only shows the command that sets up the notebooks on
+your own machine.
+
+`SPARLECTRA_WORKSHOPS_DIR` names another folder.
+`SPARLECTRA_WORKSHOPS_PATH` names a checkout of SparlectraWorkshops.jl; the
+setup then takes the workshops from there and the Sparlectra of the running
+Web UI. The logs are `setup.log` and `jupyter.log` in `workshops`, next to
+the run folder.
 
 ## Shutdown
 
