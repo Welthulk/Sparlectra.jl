@@ -8,7 +8,7 @@ EditURL = "../../README.md"
 
 # Sparlectra.jl
 
-Power-system analysis in Julia: AC and DC power flow, quasi-static time series, WLS state estimation with tap estimation, IEC 60909 short circuit, scenarios and N-1 contingency; import of CGMES, MATPOWER, PowSyBl IIDM, DTF, UCTE and SCF, export of CGMES, MATPOWER and SCF.
+Power-system analysis in Julia: AC and DC power flow, quasi-static time series, WLS state estimation with tap estimation, IEC 60909 short circuit, scenarios and N-1 contingency with remedial actions; import of CGMES, MATPOWER, PowSyBl IIDM, DTF, UCTE and SCF, export of CGMES, MATPOWER and SCF.
 
 [![Documentation](https://github.com/Welthulk/Sparlectra.jl/actions/workflows/jekyll-gh-pages.yml/badge.svg)](https://welthulk.github.io/Sparlectra.jl/)
 [![Version](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2FWelthulk%2FSparlectra.jl%2Fmain%2FProject.toml&query=%24.version&label=version&prefix=v&color=blue)](https://github.com/Welthulk/Sparlectra.jl/blob/main/Project.toml)
@@ -137,8 +137,10 @@ Embedding Sparlectra in your own tooling (scripts, sysimage, API): [integration 
 ## Web UI
 
 The local Web UI of SparlectraApp: cases from MATPOWER, DTF, CGMES and
-PowSyBl files, power flow, state estimation and QSTS runs, run history and
-results in the browser. Screenshots and installation:
+PowSyBl files, runs of power flow, state estimation, short circuit, QSTS and
+N-1 with [remedial actions](contingency.md), run history and results in
+the browser. The page **Workshops** opens the notebooks in Jupyter. Screenshots
+and installation:
 [SparlectraApp.jl](https://github.com/Welthulk/SparlectraApp.jl#readme);
 operation: [Web UI](webui.md).
 
@@ -194,14 +196,24 @@ Workshops and training are offered separately by the author.
 
 ## Citing
 
+In a bachelor's or master's thesis, a report or a paper:
+
+> Schmitz, U. (2026). *Sparlectra.jl: A Power-Flow and State-Estimation Framework in Julia* (Version 2.3.0) [Computer software]. <https://github.com/Welthulk/Sparlectra.jl>
+
+In LaTeX:
+
 ```bibtex
 @software{sparlectra_jl,
-  title  = {Sparlectra.jl: A Power-Flow and State-Estimation Framework in Julia},
-  author = {Schmitz, Udo},
-  year   = {2026},
-  url    = {https://github.com/Welthulk/Sparlectra.jl}
+  title   = {Sparlectra.jl: A Power-Flow and State-Estimation Framework in Julia},
+  author  = {Schmitz, Udo},
+  year    = {2026},
+  version = {2.3.0},
+  url     = {https://github.com/Welthulk/Sparlectra.jl}
 }
 ```
+
+Take the version you worked with and the year it came out. Add the date you
+opened the link if your university asks for it.
 
 ## License
 

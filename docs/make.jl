@@ -117,9 +117,10 @@ reported). Generating a real Markdown page instead hands the content to
 Documenter's own parser, which passes raw HTML through, so the page renders
 the way the README does on GitHub.
 
-The README addresses images and pages relative to the repository ROOT, and on
-the built site those targets mean two different things. A `docs/src/...`
-target is a page of this very site and becomes a page-relative link;
+The README addresses the pages by their address on the site, because GitHub
+does not resolve the `@ref` links of the page sources; such an address becomes
+a page-relative link here. Images and files are addressed relative to the
+repository ROOT. A `docs/src/...` target becomes a page-relative link;
 everything else (`LICENSE`, `CONTRIBUTING.md`, `SECURITY.md`) is a repository
 file that the site does not contain at all, so it becomes an absolute GitHub
 URL. Those seven links used to render as dead
@@ -130,6 +131,12 @@ rewritten as well: the Markdown-link pattern does not see an `<img>` tag.
 function generate_index_page()
   repo_root = normpath(joinpath(@__DIR__, ".."))
   readme = read(joinpath(repo_root, "README.md"), String)
+  # the workshop pages are copied in at build time, their links stay absolute
+  readme = replace(readme, r"\]\(https://welthulk\.github\.io/Sparlectra\.jl/([A-Za-z0-9_]+)/\)" => function (whole)
+    page = split(whole, '/')[end-1] * ".md"
+    copied = page in ("workshops.md", "examples_overview.md", "changelog_workshops.md")
+    return !copied && isfile(joinpath(@__DIR__, "src", page)) ? "](" * page * ")" : whole
+  end)
   readme = replace(readme, r"\(docs/src/([^)]+)\)" => s"(\1)")
   readme = replace(readme, r"src=\"docs/src/([^\"]+)\"" => s"src=\"\1\"")
   readme = replace(readme, r"href=\"docs/src/([^\"]+)\"" => s"href=\"\1\"")

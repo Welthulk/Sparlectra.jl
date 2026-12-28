@@ -1,6 +1,6 @@
 # Sparlectra.jl
 
-Power-system analysis in Julia: AC and DC power flow, quasi-static time series, WLS state estimation with tap estimation, IEC 60909 short circuit, scenarios and N-1 contingency; import of CGMES, MATPOWER, PowSyBl IIDM, DTF, UCTE and SCF, export of CGMES, MATPOWER and SCF.
+Power-system analysis in Julia: AC and DC power flow, quasi-static time series, WLS state estimation with tap estimation, IEC 60909 short circuit, scenarios and N-1 contingency with remedial actions; import of CGMES, MATPOWER, PowSyBl IIDM, DTF, UCTE and SCF, export of CGMES, MATPOWER and SCF.
 
 [![Documentation](https://github.com/Welthulk/Sparlectra.jl/actions/workflows/jekyll-gh-pages.yml/badge.svg)](https://welthulk.github.io/Sparlectra.jl/)
 [![Version](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2FWelthulk%2FSparlectra.jl%2Fmain%2FProject.toml&query=%24.version&label=version&prefix=v&color=blue)](https://github.com/Welthulk/Sparlectra.jl/blob/main/Project.toml)
@@ -17,7 +17,7 @@ run is set up in a YAML file and writes its log and its results to files. Y-bus,
 Jacobian and PV/PQ switching can be inspected along the way. Sparlectra is meant
 for grid studies, for work on solvers and in teaching.
 
-The full capability list is in the [feature matrix](docs/src/feature_matrix.md).
+The full capability list is in the [feature matrix](https://welthulk.github.io/Sparlectra.jl/feature_matrix/).
 
 ---
 
@@ -38,7 +38,7 @@ workshop is also a page of the
 ## Installation
 
 Since version 2.0 the file formats, the Web UI and the workshops are packages of
-their own ([moving from 1.x](docs/src/migration_2_0.md)):
+their own ([moving from 1.x](https://welthulk.github.io/Sparlectra.jl/migration_2_0/)):
 
 | Package | Content | Repository |
 |---|---|---|
@@ -67,8 +67,8 @@ server = start_sparlectra_webui(open_browser = true)
 
 A one-line install of the Web UI that also installs Julia if it is missing,
 the start from a checkout and the options: [README of SparlectraApp.jl](https://github.com/Welthulk/SparlectraApp.jl#readme).
-Other REPL setups, sysimage use and embedding: [integration guide](docs/src/integration.md).
-Julia compiles on first use; a [sysimage](docs/src/sysimage.md) removes that wait.
+Other REPL setups, sysimage use and embedding: [integration guide](https://welthulk.github.io/Sparlectra.jl/integration/).
+Julia compiles on first use; a [sysimage](https://welthulk.github.io/Sparlectra.jl/sysimage/) removes that wait.
 
 ### SBOM and download verification
 
@@ -120,17 +120,19 @@ cmp = compareWithSV(result)
 For an ENTSO-E delivery of your own, `path` takes a folder, ZIP files or XML
 files, for example `path = ["grid.zip", "boundary.zip"]`.
 
-Embedding Sparlectra in your own tooling (scripts, sysimage, API): [integration guide](docs/src/integration.md).
+Embedding Sparlectra in your own tooling (scripts, sysimage, API): [integration guide](https://welthulk.github.io/Sparlectra.jl/integration/).
 
 ---
 
 ## Web UI
 
 The local Web UI of SparlectraApp: cases from MATPOWER, DTF, CGMES and
-PowSyBl files, power flow, state estimation and QSTS runs, run history and
-results in the browser. Screenshots and installation:
+PowSyBl files, runs of power flow, state estimation, short circuit, QSTS and
+N-1 with [remedial actions](https://welthulk.github.io/Sparlectra.jl/contingency/), run history and results in
+the browser. The page **Workshops** opens the notebooks in Jupyter. Screenshots
+and installation:
 [SparlectraApp.jl](https://github.com/Welthulk/SparlectraApp.jl#readme);
-operation: [Web UI](docs/src/webui.md).
+operation: [Web UI](https://welthulk.github.io/Sparlectra.jl/webui/).
 
 ---
 
@@ -139,17 +141,17 @@ operation: [Web UI](docs/src/webui.md).
 Full documentation: <https://welthulk.github.io/Sparlectra.jl/>, with the
 Web UI of SparlectraApp and the workshops and examples of SparlectraWorkshops.
 
-- [Feature matrix](docs/src/feature_matrix.md)
-- [Integration guide](docs/src/integration.md)
-- [Web UI](docs/src/webui.md)
+- [Feature matrix](https://welthulk.github.io/Sparlectra.jl/feature_matrix/)
+- [Integration guide](https://welthulk.github.io/Sparlectra.jl/integration/)
+- [Web UI](https://welthulk.github.io/Sparlectra.jl/webui/)
 - [Workshops](https://welthulk.github.io/Sparlectra.jl/workshops/) and [examples](https://welthulk.github.io/Sparlectra.jl/examples_overview/)
-- [MATPOWER cases](docs/src/matpower.md)
-- [Solver guide](docs/src/solver.md)
-- [State estimation](docs/src/state_estimation.md)
-- [Short circuit](docs/src/short_circuit.md)
-- [N-1 contingency analysis](docs/src/contingency.md)
-- [Function reference](docs/src/reference.md)
-- [Changelog](docs/src/changelog.md)
+- [MATPOWER cases](https://welthulk.github.io/Sparlectra.jl/matpower/)
+- [Solver guide](https://welthulk.github.io/Sparlectra.jl/solver/)
+- [State estimation](https://welthulk.github.io/Sparlectra.jl/state_estimation/)
+- [Short circuit](https://welthulk.github.io/Sparlectra.jl/short_circuit/)
+- [N-1 contingency analysis](https://welthulk.github.io/Sparlectra.jl/contingency/)
+- [Function reference](https://welthulk.github.io/Sparlectra.jl/reference/)
+- [Changelog](https://welthulk.github.io/Sparlectra.jl/changelog/)
 
 ---
 
@@ -182,14 +184,24 @@ Workshops and training are offered separately by the author.
 
 ## Citing
 
+In a bachelor's or master's thesis, a report or a paper:
+
+> Schmitz, U. (2026). *Sparlectra.jl: A Power-Flow and State-Estimation Framework in Julia* (Version 2.3.0) [Computer software]. <https://github.com/Welthulk/Sparlectra.jl>
+
+In LaTeX:
+
 ```bibtex
 @software{sparlectra_jl,
-  title  = {Sparlectra.jl: A Power-Flow and State-Estimation Framework in Julia},
-  author = {Schmitz, Udo},
-  year   = {2026},
-  url    = {https://github.com/Welthulk/Sparlectra.jl}
+  title   = {Sparlectra.jl: A Power-Flow and State-Estimation Framework in Julia},
+  author  = {Schmitz, Udo},
+  year    = {2026},
+  version = {2.3.0},
+  url     = {https://github.com/Welthulk/Sparlectra.jl}
 }
 ```
+
+Take the version you worked with and the year it came out. Add the date you
+opened the link if your university asks for it.
 
 ## License
 
