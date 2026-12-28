@@ -385,6 +385,8 @@ makedocs(
     ],
     "Studies" => [
       "N-1 Contingency Analysis" => "contingency.md",
+      "How N-1 Is Solved" => "contingency_details.md",
+      "Injection Batch" => "injection_batch.md",
       "QSTS: Snapshot Series" => "qsts.md",
       "Short-Circuit Compendium" => "short_circuit.md",
       "Published Studies" => "published_studies.md",
