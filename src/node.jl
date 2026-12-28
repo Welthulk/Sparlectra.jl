@@ -177,7 +177,7 @@ end
 # AuxBus whatever its name; that type is the marker _is_aux_node tests.
 function getNodeComp(Vn_kV::Float64, node_idx::Int, nodeType, isAux::Bool = false; name::AbstractString = "")::ImpPGMComp
   cTyp = isAux ? AuxBus : Busbarsection
-  vn_tag = string(convert(Int, trunc(Vn_kV)))
+  vn_tag = convert(Int, trunc(Vn_kV))
   if !isempty(name)
     cName = String(name)
   elseif (nodeType == Slack)
@@ -187,8 +187,7 @@ function getNodeComp(Vn_kV::Float64, node_idx::Int, nodeType, isAux::Bool = fals
   else
     cName = "Bus_$(Int(node_idx))_$(vn_tag)"
   end
-  cID = "#" * cName * "#"
-  return ImpPGMComp(cID, cName, cTyp, Vn_kV, node_idx, node_idx)
+  return ImpPGMComp(_join_name("#", cName, "#"), cName, cTyp, Vn_kV, node_idx, node_idx)
 end
 
 # A node is auxiliary when it carries the AuxBus component type. Every

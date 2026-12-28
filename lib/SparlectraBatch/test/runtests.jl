@@ -79,7 +79,10 @@ end
     @test length(r.results) == div(n * (n - 1), 2)
     @test r.report.n_cases == length(r.results)
     @test r.report.n_converged == count(x -> x.converged, r.results)
-    @test 0 < r.report.n_converged < r.report.n_cases
+    # the feeder has load only: a pair that cuts it off sheds its load and the
+    # rest is solved
+    @test r.report.n_converged == r.report.n_cases
+    @test maximum(x -> x.shed_load_mw, r.results) == 26.0
     @test_throws ArgumentError run_n2(CASE14; max_pairs = 10)
   end)() end
 

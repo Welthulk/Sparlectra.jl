@@ -145,8 +145,8 @@ function _qsts_metric_rows(e::QstsElements, steps::Vector{QstsStepInfo}, resync:
   for i in eachindex(e.bus_ids)
     e.bus_reported[i] || continue
     vm = bus_values[i, _QB_VM, :]
-    episode_rows(e.bus_ids[i], "vm_low", "pu", Float64[isnan(v) ? NaN : q.vm_min_pu - v for v in vm])
-    episode_rows(e.bus_ids[i], "vm_high", "pu", Float64[isnan(v) ? NaN : v - q.vm_max_pu for v in vm])
+    episode_rows(e.bus_ids[i], "vm_low", "pu", Float64[isnan(v) ? NaN : _below_voltage_band(v, q.vm_min_pu) ? q.vm_min_pu - v : 0.0 for v in vm])
+    episode_rows(e.bus_ids[i], "vm_high", "pu", Float64[isnan(v) ? NaN : _above_voltage_band(v, q.vm_max_pu) ? v - q.vm_max_pu : 0.0 for v in vm])
   end
   for j in eachindex(e.branch_ids)
     episode_rows(e.branch_ids[j], "overload", "pct", Float64[isnan(v) ? NaN : v - q.loading_max_pct for v in branch_values[j, _QR_LOADING, :]])
@@ -187,7 +187,8 @@ The metrics of a sequential run as a named tuple of three column vectors:
   `n_hunting` (patterns of three counted moves with alternating sign within
   `qsts.hunting_window` steps; a resync step breaks a pattern),
   `steps_at_limit`, `steps_locked`, `max_abs_dpos_ref`, `rms_dpos_ref`;
-- each bus outside `qsts.vm_min_pu` or `qsts.vm_max_pu` and each branch above
+- each bus outside `qsts.vm_min_pu` or `qsts.vm_max_pu` (tolerance 1e-8 pu, as
+  in the N-1 analysis) and each branch above
   `qsts.loading_max_pct` in at least one step: `<kind>_episodes`
   (consecutive steps in violation; a step without a value ends one),
   `<kind>_steps`, `<kind>_minutes` and `<kind>_max_pu` or `_max_pct` (the

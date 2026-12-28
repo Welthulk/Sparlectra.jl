@@ -186,8 +186,7 @@ end
 
 
 function getShuntPGMComp(Vn::Float64, from::Int, id::Int)
-  cTyp = toComponentTyp("SHUNT")
-  cName = "Sh_$(from)_$(string(round(Vn,digits=1)))"
-  cID = "#$cName\\_#$(string(id))"
-  return ImpPGMComp(cID, cName, cTyp, Vn, from, from)
+  cName = _join_name("Sh_", from, "_", _tenth_string(Vn))
+  cID = _join_name("#", cName, "\\_#", id)
+  return ImpPGMComp(cID, cName, LinearShuntCompensator, Vn, from, from)
 end

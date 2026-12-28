@@ -109,8 +109,8 @@ Meshed 110 kV level (ring, two chords, the double circuit
 transformer `Moorau_110_20` (a real discrete tap controller
 holding `Moorau_20` at 1.0 pu, deadband 0.01 pu, settles
 in 5 outer iterations), a fixed-tap transformer one step off neutral,
-and a capacitive shunt. Three N-1 outages island the load-only feeder
-(14 of 17 converge). The fixture carries the controller PARAMETERS next
+and a capacitive shunt. Five N-1 outages cut off a part with load only,
+four of them on the feeder. The fixture carries the controller PARAMETERS next
 to the result numbers. Reference: 1.68 MW losses, SE J 78.4 at dof 83.
 
 The QSTS example series `sp_case14_day.qsts.zip` and its control file live in `data/qsts`.
@@ -128,10 +128,10 @@ spans the two busbar sections of station Neubach (`Neubach_110` and
 hangs on a single bridge branch with its own 40 MW unit (the
 bridge-outage island solves via PV promotion). Base state keeps reserve
 (no branch above 80 percent, worst converged N-1 loading 72 percent):
-the intended screening fixture. 74 N-1 cases, 70 converge (in 20 of
+the intended screening fixture. All 74 N-1 cases converge: in 20 of
 them an island that lost its reference solves on its strongest unit, and
-the row names the bus), the 4 others cut off load without a unit. With
-`auto_slack = false` 51 converge. Reference: 11.1 MW losses, SE J 158.8
+the row names the bus; 4 cut off a part with load only and solve the rest.
+Reference: 11.1 MW losses, SE J 158.8
 at dof 209 with the taps at their file steps (`runse!`, the fixture). The
 SE service estimates the five released taps by default
 (`state_estimation.tap_estimation.enabled`) and ends at J 154.1, dof 207,
@@ -147,9 +147,9 @@ The full family at benchmark size: a 380 kV double ring (double busbar
 coupler), a steerable HVDC pair bridging Birkloh-Holtau (handles
 V2-V6) at a 60 MW setpoint, four parametric 110/20 kV zones, a STATCOM
 (remote target), an SSSC, a PST, and a series-compensated corridor.
-Import plus power flow in about 20 ms. 217 N-1 cases, 209 converge (36 of
-them on a reference that an island took over), the 8 others cut off load
-without a unit; with `auto_slack = false` 173 converge. Ships an injection-based measurement
+All 217 N-1 cases converge, 36 of
+them on a reference that an island took over; 8 cut off a part with load
+only and solve the rest. Ships an injection-based measurement
 set (no flow rows, dof 189) to hold the size budget; all four bundles
 together stay around 0.72 MB, inside the 0.9 MB budget. Reference:
 23.8 MW losses, SE J 201.8.

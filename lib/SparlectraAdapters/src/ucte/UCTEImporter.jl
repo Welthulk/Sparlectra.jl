@@ -25,7 +25,7 @@ build [`build_net`](@ref).
 """
 module UCTEImporter
 
-using ..Sparlectra: Net, addBus!, addProsumer!, addLink!, _addPIModelACLine_by_idx!, _addPIModelTrafo_by_idx!, geNetBusIdx, validate!, normalize_bus_shunt_model, PhaseTapChangerModel, PowerTransformerTaps, TapTablePoint, pi_branch_pu_between_levels, toPU_RXBG
+using ..Sparlectra: Net, addBus!, addProsumer!, addLink!, addShunt!, _addPIModelACLine_by_idx!, _addPIModelTrafo_by_idx!, geNetBusIdx, validate!, normalize_bus_shunt_model, PhaseTapChangerModel, PowerTransformerTaps, TapTablePoint, pi_branch_pu_between_levels, toPU_RXBG
 
 export UCTECase, UCTENode, UCTELine, UCTETransformer, UCTERegulation, UCTETapRow, UCTEExchange, read_ucte, build_net, is_ucte_file, ucte_voltage_kv
 
@@ -425,12 +425,22 @@ _ucte_bus(code::AbstractString)::String = rstrip(code)
 # in service: lines 0, 1, 2 (coupler); transformers 0, 1
 _ucte_in_service(status::Int)::Bool = status in (0, 1, 2)
 
+# The susceptance of a line that builds no branch, as a shunt at the bus. The
+# format has no shunt element: a file writes a reactor (B < 0) or a capacitor
+# (B > 0) as a line with R = X = 0. Returns what was built for the notice.
+function _ucte_line_shunt!(net::Net, l::UCTELine, bus::AbstractString, label::AbstractString)::String
+  (l.b_us == 0.0 || !_ucte_in_service(l.status)) && return "no shunt"
+  mvar = l.b_us * 1e-6 * ucte_voltage_kv(l.node1)^2
+  addShunt!(net = net, busName = String(bus), pShunt = 0.0, qShunt = mvar)
+  net.shuntVec[end].comp.cName = isempty(l.name) ? String(label) : l.name
+  return "$(l.b_us < 0.0 ? "reactor" : "capacitor") of $(round(mvar; sigdigits = 4)) MVAr at 1 pu on $(bus)"
+end
+
 # The complex no-load factor of the regulated winding at one position: the
 # voltage of node 2 is (U2/U1) * c times the voltage of node 1. Phase
 # regulation adds n'du in phase, angle regulation n'du at the angle theta
 # (ASYM) or splits it symmetrically (SYMM, |c| = 1, angle 2 atan(n'du/2)).
-# This is the reading of the UCTE-DEF formulas (rho = 1/|c|, alpha =
-# arg c) that the PowSyBl UCTE import uses.
+# This reads the UCTE-DEF formulas as rho = 1/|c|, alpha = arg c.
 function _ucte_angle_factor(du_pct::Float64, theta_deg::Float64, angle_type::Symbol)::ComplexF64
   d = du_pct / 100.0
   angle_type === :symm && return cis(2.0 * atan(d / 2.0))
@@ -513,8 +523,9 @@ Build a Sparlectra `Net` from a parsed UCTE case.
   Reactive limits that are missing or equal leave the band open.
 - Lines: status 0 and 1 are in service, 8 and 9 out of service, 2 and 7
   are bus couplers (closed and open) and become bus links. A line with
-  |R + jX| below 0.05 ohm becomes a bus link, a reactance below 0.05 ohm
-  is raised to 0.05 ohm (the format minimum). The current limit gives the
+  |R + jX| below 0.05 ohm becomes a bus link and its B a shunt at node 1
+  (the format writes reactors and capacitors this way), a reactance below
+  0.05 ohm is raised to 0.05 ohm (the format minimum). The current limit gives the
   rating sqrt(3) U I.
 - Transformers: built from node 2 (regulated winding, from side) to node 1
   (to side); R, X, B, G are referred to winding 1. The base ratio is
@@ -545,12 +556,12 @@ function build_net(case::UCTECase; bus_shunt_model = :admittance, messages::Vect
     b2 = _ucte_bus(l.node2)
     label = "$(b1) - $(b2) $(l.order)"
     if b1 == b2
-      push!(messages, "notice: line $(label) connects a node with itself, skipped")
+      push!(messages, "notice: line $(label) connects a node with itself, $(_ucte_line_shunt!(net, l, b1, label))")
       continue
     end
     coupler = l.status in (2, 7)
     if !coupler && hypot(l.r_ohm, l.x_ohm) < UCTE_MIN_X_OHM
-      push!(messages, "notice: line $(label) has an impedance below $(UCTE_MIN_X_OHM) ohm, mapped as a bus link")
+      push!(messages, "notice: line $(label) has an impedance below $(UCTE_MIN_X_OHM) ohm, mapped as a bus link, $(_ucte_line_shunt!(net, l, b1, label))")
       coupler = true
     end
     if coupler

@@ -197,7 +197,7 @@ to the best finite trial.
 
 #### Limits
 
-* $f$ can have local minima with $F(x) \ne 0$; Armijo at every iteration
+* The function $f$ can have local minima with $F(x) \ne 0$; Armijo at every iteration
   does not guarantee a root.
 * The test chooses step lengths along Newton's path, not the solution branch
   (a high- versus a low-voltage operating point).
@@ -208,7 +208,7 @@ to the best finite trial.
 
 #### Residual scaling
 
-$P$, $Q$ and $V$ residual entries can differ by orders of magnitude
+The residual entries of $P$, $Q$ and $V$ can differ by orders of magnitude
 (per-unit base, grid mix), and one type then dominates $f$.
 `power_flow.merit.scale_p`, `scale_q` and `scale_v` are the weights $W$:
 `ΔP_i` entries use `scale_p`, the second equation of a non-slack bus
@@ -276,10 +276,10 @@ a trial step.
 
 **Dogleg path.** With $p_N = \Delta x$ and radius $\Delta$:
 
-1. $\lVert p_N \rVert \le \Delta$: the full Newton step
+1. If $\lVert p_N \rVert \le \Delta$: the full Newton step
    (`accept_reason = :dogleg_newton`, as `scaled` where the radius does not
    bind).
-2. $\lVert p_C \rVert \ge \Delta$: $p_C$ rescaled to length $\Delta$
+2. If $\lVert p_C \rVert \ge \Delta$: $p_C$ rescaled to length $\Delta$
    (`accept_reason = :dogleg_cauchy`, pure steepest descent).
 3. Otherwise $p(\tau) = p_C + \tau (p_N - p_C)$, $\tau \in [0,1]$, with
    $\lVert p(\tau) \rVert = \Delta$ (`accept_reason = :dogleg_interp`): the

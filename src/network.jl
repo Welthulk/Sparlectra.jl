@@ -355,7 +355,9 @@ const BUS_SHUNT_MODEL_VALUES = (BUS_SHUNT_ADMITTANCE, BUS_SHUNT_VOLTAGE_DEPENDEN
 Validate and normalize the bus-shunt modeling option. Supported values are
 `"admittance"` and `"voltage_dependent_injection"`.
 """
-function normalize_bus_shunt_model(value)::Symbol
+normalize_bus_shunt_model(model::Symbol)::Symbol = model in BUS_SHUNT_MODEL_VALUES ? model : _normalize_bus_shunt_model(model)
+normalize_bus_shunt_model(value)::Symbol = _normalize_bus_shunt_model(value)
+function _normalize_bus_shunt_model(value)::Symbol
   s = lowercase(String(value))
   s = replace(s, "-" => "_")
   model = Symbol(s)
@@ -587,10 +589,9 @@ Returns:
 - `Int`: Index of the bus in the network.
 """
 function geNetBusIdx(; net::Net, busName::String)::Int
-  if !haskey(net.busDict, busName)
-    error("Bus $(busName) not found in the network")
-  end
-  return net.busDict[busName]
+  idx = get(net.busDict, busName, 0)
+  idx == 0 && error("Bus $(busName) not found in the network")
+  return idx
 end
 
 """

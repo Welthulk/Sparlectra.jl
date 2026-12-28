@@ -1,0 +1,122 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 490" font-family="DejaVu Sans, Arial, sans-serif" font-size="14">
+  <!-- file: docs/src/assets/magnetizing_two_winding.svg -->
+  <!-- purpose: where the magnetizing admittance of a two-winding transformer sits per file format (docs/src/branchmodel.md); symbols as in branch_pi_model.svg -->
+  <rect x="0" y="0" width="780" height="490" fill="#ffffff"/>
+  <g transform="translate(72,0)">
+  <rect x="-64" y="10" width="377" height="230" rx="6" fill="#f7f4ec"/>
+  <text x="124" y="32" text-anchor="middle" font-size="14" fill="#2c3e50" font-weight="bold">IIDM</text>
+  <text x="124" y="227" text-anchor="middle" font-size="12" fill="#5d6d7e">all of it behind the tap, from arm</text>
+  <line x1="16" y1="85" x2="40" y2="85" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="16" y1="185" x2="40" y2="185" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="71" y1="85" x2="127" y2="85" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="169" y1="85" x2="232" y2="85" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="71" y1="185" x2="232" y2="185" stroke="#2c3e50" stroke-width="2"/>
+  <path d="M40,85 V99.0 a9,9 0 0 1 0,18 a9,9 0 0 1 0,18 a9,9 0 0 1 0,18 a9,9 0 0 1 0,18 V185" stroke="#2c3e50" stroke-width="2" fill="none"/>
+  <path d="M71,85 V99.0 a9,9 0 0 0 0,18 a9,9 0 0 0 0,18 a9,9 0 0 0 0,18 a9,9 0 0 0 0,18 V185" stroke="#2c3e50" stroke-width="2" fill="none"/>
+  <line x1="52.5" y1="95.0" x2="52.5" y2="175.0" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="58.5" y1="95.0" x2="58.5" y2="175.0" stroke="#2c3e50" stroke-width="2"/>
+  <rect x="127.0" y="75" width="42" height="20" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  <text x="148" y="68" text-anchor="middle" font-size="14" fill="#2c3e50"><tspan font-style="italic">y</tspan><tspan font-size="10" dy="4">s</tspan></text>
+  <text x="55.5" y="73" text-anchor="middle" font-size="12" fill="#2c3e50" font-style="italic">τ : 1</text>
+  <text x="20" y="68" text-anchor="middle" font-size="12" fill="#2c3e50" font-weight="bold">from</text>
+  <text x="228" y="68" text-anchor="middle" font-size="12" fill="#2c3e50" font-weight="bold">to</text>
+  <line x1="112" y1="85" x2="112" y2="185" stroke="#e67e22" stroke-width="2"/>
+  <rect x="103" y="116.0" width="18" height="38" fill="#fdebd0" stroke="#e67e22" stroke-width="2"/>
+  <text x="126" y="140.0" text-anchor="start" font-size="14" fill="#2c3e50"><tspan font-style="italic">y</tspan><tspan font-size="10" dy="4">m</tspan></text>
+  <circle cx="112" cy="85" r="3.5" fill="#2c3e50"/>
+  <circle cx="112" cy="185" r="3.5" fill="#2c3e50"/>
+  <circle cx="16" cy="85" r="5" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  <circle cx="16" cy="185" r="5" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  <circle cx="232" cy="85" r="5" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  <circle cx="232" cy="185" r="5" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  </g>
+  <g transform="translate(459,0)">
+  <rect x="-64" y="10" width="377" height="230" rx="6" fill="#f7f4ec"/>
+  <text x="124" y="32" text-anchor="middle" font-size="14" fill="#2c3e50" font-weight="bold">UCTE</text>
+  <text x="124" y="227" text-anchor="middle" font-size="12" fill="#5d6d7e">all of it at node 1, to arm</text>
+  <line x1="16" y1="85" x2="40" y2="85" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="16" y1="185" x2="40" y2="185" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="71" y1="85" x2="127" y2="85" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="169" y1="85" x2="232" y2="85" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="71" y1="185" x2="232" y2="185" stroke="#2c3e50" stroke-width="2"/>
+  <path d="M40,85 V99.0 a9,9 0 0 1 0,18 a9,9 0 0 1 0,18 a9,9 0 0 1 0,18 a9,9 0 0 1 0,18 V185" stroke="#2c3e50" stroke-width="2" fill="none"/>
+  <path d="M71,85 V99.0 a9,9 0 0 0 0,18 a9,9 0 0 0 0,18 a9,9 0 0 0 0,18 a9,9 0 0 0 0,18 V185" stroke="#2c3e50" stroke-width="2" fill="none"/>
+  <line x1="52.5" y1="95.0" x2="52.5" y2="175.0" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="58.5" y1="95.0" x2="58.5" y2="175.0" stroke="#2c3e50" stroke-width="2"/>
+  <rect x="127.0" y="75" width="42" height="20" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  <text x="148" y="68" text-anchor="middle" font-size="14" fill="#2c3e50"><tspan font-style="italic">y</tspan><tspan font-size="10" dy="4">s</tspan></text>
+  <text x="55.5" y="73" text-anchor="middle" font-size="12" fill="#2c3e50" font-style="italic">τ : 1</text>
+  <text x="20" y="68" text-anchor="middle" font-size="12" fill="#2c3e50" font-weight="bold">from</text>
+  <text x="228" y="68" text-anchor="middle" font-size="12" fill="#2c3e50" font-weight="bold">to</text>
+  <line x1="188" y1="85" x2="188" y2="185" stroke="#e67e22" stroke-width="2"/>
+  <rect x="179" y="116.0" width="18" height="38" fill="#fdebd0" stroke="#e67e22" stroke-width="2"/>
+  <text x="202" y="140.0" text-anchor="start" font-size="14" fill="#2c3e50"><tspan font-style="italic">y</tspan><tspan font-size="10" dy="4">m</tspan></text>
+  <circle cx="188" cy="85" r="3.5" fill="#2c3e50"/>
+  <circle cx="188" cy="185" r="3.5" fill="#2c3e50"/>
+  <circle cx="16" cy="85" r="5" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  <circle cx="16" cy="185" r="5" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  <circle cx="232" cy="85" r="5" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  <circle cx="232" cy="185" r="5" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  </g>
+  <g transform="translate(72,240)">
+  <rect x="-64" y="10" width="377" height="230" rx="6" fill="#f7f4ec"/>
+  <text x="124" y="32" text-anchor="middle" font-size="14" fill="#2c3e50" font-weight="bold">CGMES, MATPOWER, DTF import</text>
+  <text x="124" y="227" text-anchor="middle" font-size="12" fill="#5d6d7e">half on each terminal</text>
+  <line x1="16" y1="85" x2="40" y2="85" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="16" y1="185" x2="40" y2="185" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="71" y1="85" x2="127" y2="85" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="169" y1="85" x2="232" y2="85" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="71" y1="185" x2="232" y2="185" stroke="#2c3e50" stroke-width="2"/>
+  <path d="M40,85 V99.0 a9,9 0 0 1 0,18 a9,9 0 0 1 0,18 a9,9 0 0 1 0,18 a9,9 0 0 1 0,18 V185" stroke="#2c3e50" stroke-width="2" fill="none"/>
+  <path d="M71,85 V99.0 a9,9 0 0 0 0,18 a9,9 0 0 0 0,18 a9,9 0 0 0 0,18 a9,9 0 0 0 0,18 V185" stroke="#2c3e50" stroke-width="2" fill="none"/>
+  <line x1="52.5" y1="95.0" x2="52.5" y2="175.0" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="58.5" y1="95.0" x2="58.5" y2="175.0" stroke="#2c3e50" stroke-width="2"/>
+  <rect x="127.0" y="75" width="42" height="20" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  <text x="148" y="68" text-anchor="middle" font-size="14" fill="#2c3e50"><tspan font-style="italic">y</tspan><tspan font-size="10" dy="4">s</tspan></text>
+  <text x="55.5" y="73" text-anchor="middle" font-size="12" fill="#2c3e50" font-style="italic">τ : 1</text>
+  <text x="20" y="68" text-anchor="middle" font-size="12" fill="#2c3e50" font-weight="bold">from</text>
+  <text x="228" y="68" text-anchor="middle" font-size="12" fill="#2c3e50" font-weight="bold">to</text>
+  <line x1="112" y1="85" x2="112" y2="185" stroke="#e67e22" stroke-width="2"/>
+  <rect x="103" y="116.0" width="18" height="38" fill="#fdebd0" stroke="#e67e22" stroke-width="2"/>
+  <text x="126" y="140.0" text-anchor="start" font-size="12" fill="#2c3e50"><tspan font-style="italic">y</tspan><tspan font-size="10" dy="4">m</tspan><tspan dy="-4">/2</tspan></text>
+  <circle cx="112" cy="85" r="3.5" fill="#2c3e50"/>
+  <circle cx="112" cy="185" r="3.5" fill="#2c3e50"/>
+  <line x1="188" y1="85" x2="188" y2="185" stroke="#e67e22" stroke-width="2"/>
+  <rect x="179" y="116.0" width="18" height="38" fill="#fdebd0" stroke="#e67e22" stroke-width="2"/>
+  <text x="202" y="140.0" text-anchor="start" font-size="12" fill="#2c3e50"><tspan font-style="italic">y</tspan><tspan font-size="10" dy="4">m</tspan><tspan dy="-4">/2</tspan></text>
+  <circle cx="188" cy="85" r="3.5" fill="#2c3e50"/>
+  <circle cx="188" cy="185" r="3.5" fill="#2c3e50"/>
+  <circle cx="16" cy="85" r="5" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  <circle cx="16" cy="185" r="5" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  <circle cx="232" cy="85" r="5" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  <circle cx="232" cy="185" r="5" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  </g>
+  <g transform="translate(459,240)">
+  <rect x="-64" y="10" width="377" height="230" rx="6" fill="#f7f4ec"/>
+  <text x="124" y="32" text-anchor="middle" font-size="14" fill="#2c3e50" font-weight="bold">MATPOWER, CGMES export</text>
+  <text x="124" y="227" text-anchor="middle" font-size="12" fill="#5d6d7e">a one-sided part as bus shunt</text>
+  <line x1="16" y1="85" x2="98" y2="85" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="16" y1="185" x2="98" y2="185" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="129" y1="85" x2="157" y2="85" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="199" y1="85" x2="232" y2="85" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="129" y1="185" x2="232" y2="185" stroke="#2c3e50" stroke-width="2"/>
+  <path d="M98,85 V99.0 a9,9 0 0 1 0,18 a9,9 0 0 1 0,18 a9,9 0 0 1 0,18 a9,9 0 0 1 0,18 V185" stroke="#2c3e50" stroke-width="2" fill="none"/>
+  <path d="M129,85 V99.0 a9,9 0 0 0 0,18 a9,9 0 0 0 0,18 a9,9 0 0 0 0,18 a9,9 0 0 0 0,18 V185" stroke="#2c3e50" stroke-width="2" fill="none"/>
+  <line x1="110.5" y1="95.0" x2="110.5" y2="175.0" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="116.5" y1="95.0" x2="116.5" y2="175.0" stroke="#2c3e50" stroke-width="2"/>
+  <rect x="157.0" y="75" width="42" height="20" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  <text x="178" y="68" text-anchor="middle" font-size="14" fill="#2c3e50"><tspan font-style="italic">y</tspan><tspan font-size="10" dy="4">s</tspan></text>
+  <text x="113.5" y="73" text-anchor="middle" font-size="12" fill="#2c3e50" font-style="italic">τ : 1</text>
+  <text x="20" y="68" text-anchor="middle" font-size="12" fill="#2c3e50" font-weight="bold">from</text>
+  <text x="228" y="68" text-anchor="middle" font-size="12" fill="#2c3e50" font-weight="bold">to</text>
+  <line x1="34" y1="85" x2="34" y2="185" stroke="#e67e22" stroke-width="2"/>
+  <rect x="25" y="116.0" width="18" height="38" fill="#fdebd0" stroke="#e67e22" stroke-width="2"/>
+  <text x="48" y="140.0" text-anchor="start" font-size="12" fill="#2c3e50"><tspan font-style="italic">y</tspan><tspan font-size="10" dy="4">m</tspan><tspan dy="-4">/|τ|²</tspan></text>
+  <circle cx="34" cy="85" r="3.5" fill="#2c3e50"/>
+  <circle cx="34" cy="185" r="3.5" fill="#2c3e50"/>
+  <circle cx="16" cy="85" r="5" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  <circle cx="16" cy="185" r="5" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  <circle cx="232" cy="85" r="5" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  <circle cx="232" cy="185" r="5" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  </g>
+</svg>

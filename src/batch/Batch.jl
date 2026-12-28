@@ -30,9 +30,8 @@ N-1 and correlated events (`runContingencies!`), the scenario engine
 the QSTS engine behind `runQsts`, with its metrics, charts and result
 writers. Load it with `using Sparlectra.Batch`.
 
-Provisional: in Sparlectra 2.1.0 this area becomes the package
-SparlectraBatch.jl, loaded with `using SparlectraBatch`. The names stay the
-same.
+The package `SparlectraBatch` exports the same names. The code moves there in a
+later release; the names stay the same.
 """
 module Batch
 
@@ -48,38 +47,44 @@ using SparseArrays
 
 # BEGIN core internals used by the Batch area (generated list, keep sorted)
 import ..Sparlectra: CONTINGENCY_KINDS, CONTINGENCY_PAIR_RULE_VALUES, CONTINGENCY_SCREENING_MODE_VALUES,
-  CONTINGENCY_SINGLE_KINDS, DEFAULT_WARM_COLD_CHECK_MARGIN_PU, DistributedSlackState, InjectionBatchGpuInput,
-  Isolated, PQ, PV, PowerFlowAborted, Slack, TapStepImpedance, _GC_PAUSE_OVERRIDE, _GPU_BACKEND, _QB_SV_DVA,
-  _QB_SV_DVM, _QB_VA, _QB_VM, _QC_AT_LIMIT, _QC_BS, _QC_DPOS_REF, _QC_LOCKED, _QC_MOVES, _QC_POSITION,
-  _QC_REF, _QR_LOADING, _QR_P_FROM, _QR_P_LOSS, _QR_P_TO, _QR_Q_FROM, _QR_Q_LOSS, _QR_Q_TO, _QR_SHIFT,
-  _QR_SV_DP_FROM, _QR_SV_DP_TO, _QR_SV_DQ_FROM, _QR_SV_DQ_TO, _QR_TAP, _QSTS_ELEMENTS_HEADER,
-  _QSTS_METRICS_HEADER, _QSTS_RESULT_FORMAT, _QSTS_RESULT_FORMAT_VERSION, _QSTS_STEPS_HEADER,
-  _QSTS_SWITCHING_HEADER, _QSTS_VALUES_HEADER, _QS_CONVERGED, _QS_FROZEN, _QS_ITERATIONS, _QS_LOW_VM,
-  _QS_MAX_DP_STEP, _QS_MAX_DVM_STEP, _QS_N_ISLANDS, _QS_N_ISOLATED, _QS_N_MOVES, _QS_N_OVERLOAD,
-  _QS_N_VM_HIGH, _QS_N_VM_LOW, _QS_OUTER, _QS_P_LOSS, _QS_Q_LOSS, _QS_RESYNC, _QS_SHED_LOAD, _QS_SV_MAX_DP,
-  _QS_SV_MAX_DQ, _QS_SV_MAX_DVA, _QS_SV_MAX_DVM, _QS_SV_N_NODES, _QS_SV_N_TERMINALS, _QS_SV_OFFSET,
-  _QS_SV_RMS_DP, _QS_SV_RMS_DQ, _QS_SV_RMS_DVA, _QS_SV_RMS_DVM, _QS_SV_SPREAD, _QstsInput, _QstsMetricRow,
-  _QstsRunOptions, _QstsSwitchRow, _TAP_START_WARNINGS, _TapStartWarnings, _active_link_representative_map,
+  CONTINGENCY_SINGLE_KINDS, DEFAULT_NEWTON_UPDATE, DEFAULT_QLIMIT_CONFIG, DEFAULT_WARM_COLD_CHECK_MARGIN_PU,
+  DistributedSlackState, InjectionBatchGpuInput, Isolated, PQ, PV, PowerFlowAborted, QLimitEvent, Slack, StaticVarCompensator, TapStepImpedance,
+  _DEVICE_NEWTON, _GC_PAUSE_OVERRIDE, _GPU_BACKEND, _QB_SV_DVA, _QB_SV_DVM, _QB_VA, _QB_VM, _QC_AT_LIMIT,
+  _QC_BS, _QC_DPOS_REF, _QC_LOCKED, _QC_MOVES, _QC_POSITION, _QC_REF, _QR_LOADING, _QR_P_FROM, _QR_P_LOSS,
+  _QR_P_TO, _QR_Q_FROM, _QR_Q_LOSS, _QR_Q_TO, _QR_SHIFT, _QR_SV_DP_FROM, _QR_SV_DP_TO, _QR_SV_DQ_FROM,
+  _QR_SV_DQ_TO, _QR_TAP, _QSTS_ELEMENTS_HEADER, _QSTS_METRICS_HEADER, _QSTS_RESULT_FORMAT,
+  _QSTS_RESULT_FORMAT_VERSION, _QSTS_STEPS_HEADER, _QSTS_SWITCHING_HEADER, _QSTS_VALUES_HEADER, _QS_CONVERGED,
+  _QS_FROZEN, _QS_ITERATIONS, _QS_LOW_VM, _QS_MAX_DP_STEP, _QS_MAX_DVM_STEP, _QS_N_ISLANDS, _QS_N_ISOLATED,
+  _QS_N_MOVES, _QS_N_OVERLOAD, _QS_N_VM_HIGH, _QS_N_VM_LOW, _QS_OUTER, _QS_P_LOSS, _QS_Q_LOSS, _QS_RESYNC,
+  _QS_SHED_LOAD, _QS_SV_MAX_DP, _QS_SV_MAX_DQ, _QS_SV_MAX_DVA, _QS_SV_MAX_DVM, _QS_SV_N_NODES,
+  _QS_SV_N_TERMINALS, _QS_SV_OFFSET, _QS_SV_RMS_DP, _QS_SV_RMS_DQ, _QS_SV_RMS_DVA, _QS_SV_RMS_DVM,
+  _QS_SV_SPREAD, _QstsInput, _QstsMetricRow, _QstsRunOptions, _QstsSwitchRow, _TAP_START_WARNINGS,
+  _TapStartWarnings, _active_link_representative_map, _apply_qlimit_guard_to_rectangular_active_set!,
   _apply_rectangular_delta, _apply_tap_step_impedance!, _apply_voltage_magnitude_preserving_angle,
   _armed_abort_token, _aux_bus_flat_start!, branch_terminal_state, _buildQLimits!,
-  _bus_voltage_setpoints_from_prosumers, _closed_branch_flow_pu, _copy_powerflow_with, _copy_qlimits_with,
-  _copy_start_current_iteration_with, _copy_start_mode_with, _dc_seed_rectangular_angles!, _derived_tap_model,
-  _execute_sparlectra_powerflow!, _expand_ybus_for_isolated_nodes, _find_controlled_shunt, find_trafo_branch,
-  _fitColumn, _flatstart_profile_config, _format_csv_number, _gc_pause_guard!, _gc_pause_settings,
-  _is_aux_node, _is_transformer_branch, _isolated_buses, _merged_pf_net, _model_step_at_window_edge,
-  _model_step_value, _plausibility_diagnostics, _power_flow_island_of_bus, _power_flow_islands,
-  _qsts_cgmes_option, _qsts_check_config, _ratio_outside_control_range, _ratio_steps_moved, _rescue_kwargs_variants,
-  _resolve_detailed_csv_format, _resolve_parallel_runtime, _resolve_tolerance_for_net,
-  _restore_start_voltages!, _runpf_effective_config, _scenario_branch_tap_controller,
-  _scenario_ids_by_internal, _scf_is_transformer, _set_model_tap_steps!, _set_phase_shift!, _set_ratio_tap!,
-  _set_shunt_susceptance!, _shunt_step_ceil, _shunt_step_floor, _snapshot_start_voltages,
-  _sparlectra_config_with, _start_isolated_link_members!, _station_map, _struct_with, _sv_align_angles,
-  _sv_branch_terminal_flow, _table_point_at_window_edge, _tap_control_range, tap_controllers, _tap_position,
-  _tap_step_factors, _three_winding_groups, _three_winding_star_points, _validate_contingency_ladder,
-  _validate_scenarios_net, build_distributed_slack_state, build_rectangular_jacobian_pq_pv, control_name,
-  control_status, detect_ac_islands, non_slack_indices, rectangular_pf_status, result_csv_format,
-  scf_json_string, sparlectra_arm_abort_token!, sparlectra_check_abort, sparlectra_disarm_abort_token!,
-  write_result_csv
+  _bus_voltage_setpoints_from_prosumers, _canonical_qlimit_enforcement_mode, _closed_branch_flow_pu,
+  _copy_powerflow_with, _copy_qlimits_with, _copy_start_current_iteration_with, _copy_start_mode_with,
+  _dc_seed_rectangular_angles!, _derived_tap_model, _execute_sparlectra_powerflow!,
+  _expand_ybus_for_isolated_nodes, _find_controlled_shunt, find_trafo_branch, _fitColumn,
+  _flatstart_profile_config, _format_csv_number, _gc_pause_guard!, _gc_pause_settings, _is_aux_node,
+  _is_transformer_branch, _island_dslack_weights, _island_local_buses, _island_net_base, _island_prosumer_indices, _island_reference_choice, _isolated_buses,
+  _lock_listed_pv_buses_as_pq!, _merged_pf_net, _model_step_at_window_edge, _model_step_value,
+  _open_terminal_yin, _plausibility_diagnostics, _power_flow_island_of_bus, _power_flow_islands,
+  _prepare_island_net, _qsts_cgmes_option, _qsts_check_config, _ratio_outside_control_range,
+  _ratio_steps_moved, _rescue_kwargs_variants, _resolve_detailed_csv_format, _resolve_parallel_runtime,
+  _resolve_tolerance_for_net, _restore_start_voltages!, _runpf_effective_config, _safe_vm,
+  _scenario_branch_tap_controller, _scenario_bridge_branches, _scenario_ids_by_internal, _scf_is_transformer, _set_model_tap_steps!,
+  _set_phase_shift!, _set_ratio_tap!, _set_shunt_susceptance!, _shunt_step_ceil, _shunt_step_floor,
+  _snapshot_start_voltages, _sparlectra_config_with, _start_isolated_link_members!, _station_map,
+  _struct_with, _sv_align_angles, _sv_branch_terminal_flow, _table_point_at_window_edge, _tap_control_range,
+  tap_controllers, _tap_position, _tap_step_factors, _three_winding_groups, _three_winding_star_points,
+  _validate_contingency_ladder, _validate_scenarios_net, _warn_participant_p_limits, build_distributed_slack_state,
+  build_rectangular_jacobian_pq_pv, control_name, control_status, detect_ac_islands, non_slack_indices,
+  rectangular_pf_status, result_csv_format, scf_json_string, sparlectra_arm_abort_token!,
+  sparlectra_check_abort, sparlectra_disarm_abort_token!, write_result_csv
+# the block factorization of the outage solver
+import ..Sparlectra: BlockLuFactor, BlockLuSymbolic, BlockPattern, _Block, _UNIT_BLOCK, _ZERO_BLOCK, _block_copy_rows!, _block_dependent_rows!, _block_elimination_order,
+  _block_factor_rows!, _block_solve!
 # END core internals
 
 export
@@ -137,6 +142,8 @@ include("contingency/names.jl")
 include("contingency/contingency.jl")
 include("contingency/events.jl")
 include("scenario/patch_batch.jl")
+# the outage solver of the engine: islands as arrays
+include("scenario/outage_solver.jl")
 include("scenario/engine.jl")
 include("scenario/process_pool.jl")
 # the injection batch (load scaling scenarios, CPU and GPU path)

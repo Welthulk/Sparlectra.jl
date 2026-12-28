@@ -97,6 +97,7 @@ DC power flow, `true` for the DC start of the AC solve
 branch without series reactance, see [`assemble_dc_bbus`](@ref)).
 """
 function _run_dc_powerflow!(net::Net, pf_cfg::PowerFlowConfig; verbose::Int = 0, performance_profile = nothing, spread_imbalance::Bool = false, zero_x_pu::Float64 = 0.0)::Tuple{Int,Int}
+  foreach(_clear_branch_flow!, net.branchVec)
   refreshBusTypesFromProsumers!(net)
   # closed busbar couplers are contracted exactly like the AC/APSLF paths
   # do it (the merged working net aggregates the members' injections onto

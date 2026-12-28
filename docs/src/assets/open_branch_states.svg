@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 150" font-family="DejaVu Sans, Arial, sans-serif" font-size="14">
+  <!-- file: docs/src/assets/open_branch_states.svg -->
+  <!-- purpose: the four terminal states of a branch (docs/src/branchmodel.md); symbols as in branch_pi_model.svg -->
+  <rect x="0" y="0" width="780" height="150" fill="#ffffff"/>
+  <rect x="8" y="10" width="185" height="130" rx="6" fill="#f7f4ec"/>
+  <text x="100.5" y="32" text-anchor="middle" font-size="14" fill="#2c3e50" font-weight="bold">:closed</text>
+  <text x="100.5" y="127" text-anchor="middle" font-size="12" fill="#5d6d7e">carries load</text>
+  <line x1="30" y1="61" x2="30" y2="105" stroke="#2c3e50" stroke-width="5"/>
+  <line x1="171" y1="61" x2="171" y2="105" stroke="#2c3e50" stroke-width="5"/>
+  <line x1="30" y1="83" x2="41" y2="83" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="41.0" y1="83" x2="67.0" y2="83" stroke="#2c3e50" stroke-width="2"/>
+  <circle cx="41.0" cy="83" r="3" fill="#2c3e50"/>
+  <circle cx="67.0" cy="83" r="3" fill="#2c3e50"/>
+  <line x1="67" y1="83" x2="80" y2="83" stroke="#2c3e50" stroke-width="2"/>
+  <rect x="80" y="74" width="41" height="18" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="121" y1="83" x2="134" y2="83" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="134.0" y1="83" x2="160.0" y2="83" stroke="#2c3e50" stroke-width="2"/>
+  <circle cx="134.0" cy="83" r="3" fill="#2c3e50"/>
+  <circle cx="160.0" cy="83" r="3" fill="#2c3e50"/>
+  <line x1="160" y1="83" x2="171" y2="83" stroke="#2c3e50" stroke-width="2"/>
+  <text x="37" y="57" text-anchor="start" font-size="11" fill="#2c3e50">from</text>
+  <text x="164" y="57" text-anchor="end" font-size="11" fill="#2c3e50">to</text>
+  <rect x="201" y="10" width="185" height="130" rx="6" fill="#f7f4ec"/>
+  <text x="293.5" y="32" text-anchor="middle" font-size="14" fill="#2c3e50" font-weight="bold">:open_from</text>
+  <text x="293.5" y="127" text-anchor="middle" font-size="12" fill="#5d6d7e">charged from the to end</text>
+  <line x1="223" y1="61" x2="223" y2="105" stroke="#2c3e50" stroke-width="5"/>
+  <line x1="364" y1="61" x2="364" y2="105" stroke="#2c3e50" stroke-width="5"/>
+  <line x1="223" y1="83" x2="234" y2="83" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="234.0" y1="83" x2="256.0" y2="68" stroke="#2c3e50" stroke-width="2"/>
+  <circle cx="234.0" cy="83" r="3" fill="#2c3e50"/>
+  <circle cx="260.0" cy="83" r="3" fill="#2c3e50"/>
+  <line x1="260" y1="83" x2="273" y2="83" stroke="#2c3e50" stroke-width="2"/>
+  <rect x="273" y="74" width="41" height="18" fill="#fdebd0" stroke="#e67e22" stroke-width="2"/>
+  <line x1="314" y1="83" x2="327" y2="83" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="327.0" y1="83" x2="353.0" y2="83" stroke="#2c3e50" stroke-width="2"/>
+  <circle cx="327.0" cy="83" r="3" fill="#2c3e50"/>
+  <circle cx="353.0" cy="83" r="3" fill="#2c3e50"/>
+  <line x1="353" y1="83" x2="364" y2="83" stroke="#2c3e50" stroke-width="2"/>
+  <text x="230" y="57" text-anchor="start" font-size="11" fill="#2c3e50">from</text>
+  <text x="357" y="57" text-anchor="end" font-size="11" fill="#2c3e50">to</text>
+  <rect x="394" y="10" width="185" height="130" rx="6" fill="#f7f4ec"/>
+  <text x="486.5" y="32" text-anchor="middle" font-size="14" fill="#2c3e50" font-weight="bold">:open_to</text>
+  <text x="486.5" y="127" text-anchor="middle" font-size="12" fill="#5d6d7e">charged from the from end</text>
+  <line x1="416" y1="61" x2="416" y2="105" stroke="#2c3e50" stroke-width="5"/>
+  <line x1="557" y1="61" x2="557" y2="105" stroke="#2c3e50" stroke-width="5"/>
+  <line x1="416" y1="83" x2="427" y2="83" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="427.0" y1="83" x2="453.0" y2="83" stroke="#2c3e50" stroke-width="2"/>
+  <circle cx="427.0" cy="83" r="3" fill="#2c3e50"/>
+  <circle cx="453.0" cy="83" r="3" fill="#2c3e50"/>
+  <line x1="453" y1="83" x2="466" y2="83" stroke="#2c3e50" stroke-width="2"/>
+  <rect x="466" y="74" width="41" height="18" fill="#fdebd0" stroke="#e67e22" stroke-width="2"/>
+  <line x1="507" y1="83" x2="520" y2="83" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="520.0" y1="83" x2="542.0" y2="68" stroke="#2c3e50" stroke-width="2"/>
+  <circle cx="520.0" cy="83" r="3" fill="#2c3e50"/>
+  <circle cx="546.0" cy="83" r="3" fill="#2c3e50"/>
+  <line x1="546" y1="83" x2="557" y2="83" stroke="#2c3e50" stroke-width="2"/>
+  <text x="423" y="57" text-anchor="start" font-size="11" fill="#2c3e50">from</text>
+  <text x="550" y="57" text-anchor="end" font-size="11" fill="#2c3e50">to</text>
+  <rect x="587" y="10" width="185" height="130" rx="6" fill="#f7f4ec"/>
+  <text x="679.5" y="32" text-anchor="middle" font-size="14" fill="#2c3e50" font-weight="bold">:open</text>
+  <text x="679.5" y="127" text-anchor="middle" font-size="12" fill="#5d6d7e">out of service</text>
+  <line x1="609" y1="61" x2="609" y2="105" stroke="#2c3e50" stroke-width="5"/>
+  <line x1="750" y1="61" x2="750" y2="105" stroke="#2c3e50" stroke-width="5"/>
+  <line x1="609" y1="83" x2="620" y2="83" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="620.0" y1="83" x2="642.0" y2="68" stroke="#2c3e50" stroke-width="2"/>
+  <circle cx="620.0" cy="83" r="3" fill="#2c3e50"/>
+  <circle cx="646.0" cy="83" r="3" fill="#2c3e50"/>
+  <line x1="646" y1="83" x2="659" y2="83" stroke="#2c3e50" stroke-width="2"/>
+  <rect x="659" y="74" width="41" height="18" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="700" y1="83" x2="713" y2="83" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="713.0" y1="83" x2="735.0" y2="68" stroke="#2c3e50" stroke-width="2"/>
+  <circle cx="713.0" cy="83" r="3" fill="#2c3e50"/>
+  <circle cx="739.0" cy="83" r="3" fill="#2c3e50"/>
+  <line x1="739" y1="83" x2="750" y2="83" stroke="#2c3e50" stroke-width="2"/>
+  <text x="616" y="57" text-anchor="start" font-size="11" fill="#2c3e50">from</text>
+  <text x="743" y="57" text-anchor="end" font-size="11" fill="#2c3e50">to</text>
+</svg>

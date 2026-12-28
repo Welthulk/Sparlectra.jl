@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 270" font-family="DejaVu Sans, Arial, sans-serif" font-size="14">
+  <!-- file: docs/src/assets/sc_branch_model.svg -->
+  <!-- purpose: the same branch in the power flow and in the short-circuit calculation (docs/src/short_circuit.md); symbols as in branch_pi_model.svg -->
+  <rect x="0" y="0" width="780" height="270" fill="#ffffff"/>
+  <rect x="8" y="10" width="377" height="250" rx="6" fill="#f7f4ec"/>
+  <text x="196.5" y="32" text-anchor="middle" font-size="14" fill="#2c3e50" font-weight="bold">Power flow</text>
+  <text x="196.5" y="247" text-anchor="middle" font-size="12" fill="#5d6d7e">charging and magnetizing in the shunt arms</text>
+  <line x1="42" y1="100" x2="92" y2="100" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="42" y1="200" x2="92" y2="200" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="123" y1="100" x2="351" y2="100" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="123" y1="200" x2="351" y2="200" stroke="#2c3e50" stroke-width="2"/>
+  <path d="M92,100 V114.0 a9,9 0 0 1 0,18 a9,9 0 0 1 0,18 a9,9 0 0 1 0,18 a9,9 0 0 1 0,18 V200" stroke="#2c3e50" stroke-width="2" fill="none"/>
+  <path d="M123,100 V114.0 a9,9 0 0 0 0,18 a9,9 0 0 0 0,18 a9,9 0 0 0 0,18 a9,9 0 0 0 0,18 V200" stroke="#2c3e50" stroke-width="2" fill="none"/>
+  <line x1="104.5" y1="110.0" x2="104.5" y2="190.0" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="110.5" y1="110.0" x2="110.5" y2="190.0" stroke="#2c3e50" stroke-width="2"/>
+  <rect x="209.0" y="90" width="42" height="20" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  <text x="230" y="83" text-anchor="middle" font-size="14" fill="#2c3e50"><tspan font-style="italic">y</tspan><tspan font-size="10" dy="4">s</tspan><tspan dy="-4">​</tspan></text>
+  <text x="107.5" y="88" text-anchor="middle" font-size="12" fill="#2c3e50" font-style="italic">τ : 1</text>
+  <line x1="168" y1="100" x2="168" y2="200" stroke="#e67e22" stroke-width="2"/>
+  <rect x="159" y="131.0" width="18" height="38" fill="#fdebd0" stroke="#e67e22" stroke-width="2"/>
+  <text x="182" y="155.0" text-anchor="start" font-size="14" fill="#2c3e50"><tspan font-style="italic">y</tspan><tspan font-size="10" dy="4">0,f</tspan><tspan dy="-4">​</tspan></text>
+  <circle cx="168" cy="100" r="3.5" fill="#2c3e50"/>
+  <circle cx="168" cy="200" r="3.5" fill="#2c3e50"/>
+  <line x1="292" y1="100" x2="292" y2="200" stroke="#e67e22" stroke-width="2"/>
+  <rect x="283" y="131.0" width="18" height="38" fill="#fdebd0" stroke="#e67e22" stroke-width="2"/>
+  <text x="306" y="155.0" text-anchor="start" font-size="14" fill="#2c3e50"><tspan font-style="italic">y</tspan><tspan font-size="10" dy="4">0,t</tspan><tspan dy="-4">​</tspan></text>
+  <circle cx="292" cy="100" r="3.5" fill="#2c3e50"/>
+  <circle cx="292" cy="200" r="3.5" fill="#2c3e50"/>
+  <text x="42" y="83" text-anchor="middle" font-size="12" fill="#2c3e50" font-weight="bold">from</text>
+  <text x="351" y="83" text-anchor="middle" font-size="12" fill="#2c3e50" font-weight="bold">to</text>
+  <circle cx="42" cy="100" r="5" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  <circle cx="42" cy="200" r="5" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  <circle cx="351" cy="100" r="5" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  <circle cx="351" cy="200" r="5" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  <rect x="395" y="10" width="377" height="250" rx="6" fill="#f7f4ec"/>
+  <text x="583.5" y="32" text-anchor="middle" font-size="14" fill="#2c3e50" font-weight="bold">Short circuit</text>
+  <text x="583.5" y="247" text-anchor="middle" font-size="12" fill="#5d6d7e">series admittance and ratio only</text>
+  <line x1="429" y1="100" x2="479" y2="100" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="429" y1="200" x2="479" y2="200" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="510" y1="100" x2="738" y2="100" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="510" y1="200" x2="738" y2="200" stroke="#2c3e50" stroke-width="2"/>
+  <path d="M479,100 V114.0 a9,9 0 0 1 0,18 a9,9 0 0 1 0,18 a9,9 0 0 1 0,18 a9,9 0 0 1 0,18 V200" stroke="#2c3e50" stroke-width="2" fill="none"/>
+  <path d="M510,100 V114.0 a9,9 0 0 0 0,18 a9,9 0 0 0 0,18 a9,9 0 0 0 0,18 a9,9 0 0 0 0,18 V200" stroke="#2c3e50" stroke-width="2" fill="none"/>
+  <line x1="491.5" y1="110.0" x2="491.5" y2="190.0" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="497.5" y1="110.0" x2="497.5" y2="190.0" stroke="#2c3e50" stroke-width="2"/>
+  <rect x="596.0" y="90" width="42" height="20" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  <text x="617" y="83" text-anchor="middle" font-size="14" fill="#2c3e50"><tspan font-style="italic">y</tspan><tspan font-size="10" dy="4">s</tspan><tspan dy="-4">​</tspan></text>
+  <text x="494.5" y="88" text-anchor="middle" font-size="12" fill="#2c3e50" font-style="italic">τ : 1</text>
+  <text x="429" y="83" text-anchor="middle" font-size="12" fill="#2c3e50" font-weight="bold">from</text>
+  <text x="738" y="83" text-anchor="middle" font-size="12" fill="#2c3e50" font-weight="bold">to</text>
+  <circle cx="429" cy="100" r="5" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  <circle cx="429" cy="200" r="5" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  <circle cx="738" cy="100" r="5" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  <circle cx="738" cy="200" r="5" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+</svg>

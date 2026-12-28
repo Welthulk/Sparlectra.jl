@@ -395,14 +395,20 @@ _process_memory_cap(buses::Int)::Int = max(1, floor(Int, 0.8 * Sys.free_memory()
 # processes are 3.0 to 4.2 times faster from 1354 buses on, below 1000
 # buses the order changes with the batch size; a batch that starts the pool
 # (about 6 s) gains only from about 450 items on 2869 buses and 1100 to 3200
-# items on 1354 to 2000 buses, i.e. from about 3e6 item-buses. When the free
+# items on 1354 to 2000 buses, i.e. from about 3e6 item-buses. Outages
+# solved on arrays (`on_arrays`, outage_solver.jl) allocate next to nothing
+# and take a thirtieth of the time: threads scale as far as processes there
+# (4582 outages on 2869 buses, 8 cores: 3.2 s to 0.46 s), so `auto` leaves
+# them on threads, and with a single thread the pool start pays from
+# _PROCESS_BATCH_COLD_WORK_ARRAYS on. When the free
 # memory holds fewer than two workers, `auto` takes threads.
 # `parallel_enabled = false` and batches below min_work_items run serially
 # whatever the executor.
 const _PROCESS_BATCH_MIN_BUSES = 1000
 const _PROCESS_BATCH_COLD_WORK = 3.0e6
+const _PROCESS_BATCH_COLD_WORK_ARRAYS = 1.0e8
 
-function _resolve_batch_executor(executor::Union{Nothing,Symbol}, n::Int, buses::Int; parallel_enabled::Union{Nothing,Bool} = nothing, parallel_max_tasks::Union{Nothing,Int} = nothing, parallel_min_work_items::Union{Nothing,Int} = nothing, max_processes::Union{Nothing,Int} = nothing)
+function _resolve_batch_executor(executor::Union{Nothing,Symbol}, n::Int, buses::Int; on_arrays::Bool = false, parallel_enabled::Union{Nothing,Bool} = nothing, parallel_max_tasks::Union{Nothing,Int} = nothing, parallel_min_work_items::Union{Nothing,Int} = nothing, max_processes::Union{Nothing,Int} = nothing)
   on, cap, min_items = _resolve_parallel_runtime(parallel_enabled, parallel_max_tasks, parallel_min_work_items)
   pcfg = runtime_config().parallel
   ex = executor === nothing ? Symbol(pcfg.executor) : executor
@@ -413,7 +419,11 @@ function _resolve_batch_executor(executor::Union{Nothing,Symbol}, n::Int, buses:
   if auto
     # a running pool costs nothing more; a cold one must be paid by the batch
     warm = length(_BATCH_POOL) >= k
-    ex = (buses >= _PROCESS_BATCH_MIN_BUSES && (warm || n * buses >= _PROCESS_BATCH_COLD_WORK)) ? :processes : :threads
+    if on_arrays && Threads.nthreads() > 1 && cap > 1
+      ex = :threads
+    else
+      ex = (buses >= _PROCESS_BATCH_MIN_BUSES && (warm || n * buses >= (on_arrays ? _PROCESS_BATCH_COLD_WORK_ARRAYS : _PROCESS_BATCH_COLD_WORK))) ? :processes : :threads
+    end
   end
   if ex === :processes
     k >= 2 && return (:processes, k)

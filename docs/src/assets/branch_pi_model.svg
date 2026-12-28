@@ -30,13 +30,15 @@
     <line x1="136" y1="102" x2="136" y2="208"/>
     <!-- series admittance -->
     <rect x="270" y="66" width="100" height="28" fill="#ffffff"/>
+  </g>
+  <g stroke="#e67e22" stroke-width="2" fill="none">
     <!-- shunt arm at the from end, behind the transformer -->
     <line x1="220" y1="80" x2="220" y2="135"/>
-    <rect x="206" y="135" width="28" height="50" fill="#ffffff"/>
+    <rect x="206" y="135" width="28" height="50" fill="#fdebd0"/>
     <line x1="220" y1="185" x2="220" y2="230"/>
     <!-- shunt arm at the to end -->
     <line x1="460" y1="80" x2="460" y2="135"/>
-    <rect x="446" y="135" width="28" height="50" fill="#ffffff"/>
+    <rect x="446" y="135" width="28" height="50" fill="#fdebd0"/>
     <line x1="460" y1="185" x2="460" y2="230"/>
   </g>
 
@@ -64,13 +66,13 @@
   <g fill="#2c3e50">
     <text x="50" y="62" text-anchor="middle" font-weight="bold">from</text>
     <text x="560" y="62" text-anchor="middle" font-weight="bold">to</text>
-    <text x="38" y="160" text-anchor="end" font-style="italic">U<tspan font-size="10" dy="4">f</tspan></text>
-    <text x="572" y="160" font-style="italic">U<tspan font-size="10" dy="4">t</tspan></text>
+    <text x="38" y="160" text-anchor="end" font-style="italic">V<tspan font-size="10" dy="4" font-style="normal">f</tspan></text>
+    <text x="572" y="160" font-style="italic">V<tspan font-size="10" dy="4" font-style="normal">t</tspan></text>
     <text x="132" y="68" text-anchor="middle" font-style="italic">τ : 1</text>
     <text x="132" y="256" text-anchor="middle" font-size="12">τ = |τ| e<tspan font-size="9" dy="-6">jφ</tspan></text>
-    <text x="320" y="56" text-anchor="middle" font-style="italic">y<tspan font-size="10" dy="4">s</tspan><tspan dy="-4" xml:space="preserve"> = 1 / (r + jx)</tspan></text>
-    <text x="242" y="165" font-style="italic">y<tspan font-size="10" dy="4">0,f</tspan></text>
-    <text x="482" y="165" font-style="italic">y<tspan font-size="10" dy="4">0,t</tspan></text>
-    <text xml:space="preserve" x="340" y="258" text-anchor="middle" font-size="13" fill="#5d6d7e" font-style="italic">y<tspan font-size="9" dy="3">0,f</tspan><tspan dy="-3"> = g</tspan><tspan font-size="9" dy="3">f</tspan><tspan dy="-3"> + jb</tspan><tspan font-size="9" dy="3">f</tspan><tspan dy="-3">,     y</tspan><tspan font-size="9" dy="3">0,t</tspan><tspan dy="-3"> = g</tspan><tspan font-size="9" dy="3">t</tspan><tspan dy="-3"> + jb</tspan><tspan font-size="9" dy="3">t</tspan></text>
+    <text x="320" y="56" text-anchor="middle" font-style="italic">y<tspan font-size="10" dy="4" font-style="normal">s</tspan><tspan dy="-4" xml:space="preserve"> = 1 / (r + jx)</tspan></text>
+    <text x="242" y="165" font-style="italic">y<tspan font-size="10" dy="4" font-style="normal">0,f</tspan></text>
+    <text x="482" y="165" font-style="italic">y<tspan font-size="10" dy="4" font-style="normal">0,t</tspan></text>
+    <text xml:space="preserve" x="340" y="258" text-anchor="middle" font-size="13" fill="#5d6d7e" font-style="italic">y<tspan font-size="9" dy="3" font-style="normal">0,f</tspan><tspan dy="-3"> = g</tspan><tspan font-size="9" dy="3" font-style="normal">f</tspan><tspan dy="-3"> + jb</tspan><tspan font-size="9" dy="3" font-style="normal">f</tspan><tspan dy="-3">,     y</tspan><tspan font-size="9" dy="3" font-style="normal">0,t</tspan><tspan dy="-3"> = g</tspan><tspan font-size="9" dy="3" font-style="normal">t</tspan><tspan dy="-3"> + jb</tspan><tspan font-size="9" dy="3" font-style="normal">t</tspan></text>
   </g>
 </svg>

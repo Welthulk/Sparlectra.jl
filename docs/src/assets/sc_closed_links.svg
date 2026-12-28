@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 235" font-family="DejaVu Sans, Arial, sans-serif" font-size="14">
+  <!-- file: docs/src/assets/sc_closed_links.svg -->
+  <!-- purpose: two busbars with a closed coupler become one node (docs/src/short_circuit.md); symbols as in branch_pi_model.svg -->
+  <rect x="0" y="0" width="780" height="235" fill="#ffffff"/>
+  <rect x="8" y="10" width="377" height="215" rx="6" fill="#f7f4ec"/>
+  <text x="196.5" y="32" text-anchor="middle" font-size="14" fill="#2c3e50" font-weight="bold">Two buses, closed coupler</text>
+  <text x="196.5" y="212" text-anchor="middle" font-size="12" fill="#5d6d7e">each has its own row in the result</text>
+  <line x1="58" y1="100" x2="128" y2="100" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="265" y1="100" x2="335" y2="100" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="128" y1="100" x2="183" y2="100" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="183.0" y1="100" x2="209.0" y2="100" stroke="#2c3e50" stroke-width="2"/>
+  <circle cx="183.0" cy="100" r="3" fill="#2c3e50"/>
+  <circle cx="209.0" cy="100" r="3" fill="#2c3e50"/>
+  <line x1="209" y1="100" x2="265" y2="100" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="128" y1="74" x2="128" y2="126" stroke="#2c3e50" stroke-width="5"/>
+  <line x1="265" y1="74" x2="265" y2="126" stroke="#2c3e50" stroke-width="5"/>
+  <text x="128" y="66" text-anchor="middle" font-size="12" fill="#2c3e50" font-weight="bold">B1</text>
+  <text x="265" y="66" text-anchor="middle" font-size="12" fill="#2c3e50" font-weight="bold">B2</text>
+  <text x="196" y="86" text-anchor="middle" font-size="12" fill="#5d6d7e">closed</text>
+  <line x1="128" y1="126" x2="128" y2="150" stroke="#2c3e50" stroke-width="2"/>
+  <circle cx="128" cy="164" r="14" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  <text x="128" y="169" text-anchor="middle" font-size="13" fill="#2c3e50" font-weight="bold">G</text>
+  <line x1="265" y1="126" x2="265" y2="150" stroke="#2c3e50" stroke-width="2"/>
+  <circle cx="265" cy="164" r="14" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  <text x="265" y="169" text-anchor="middle" font-size="13" fill="#2c3e50" font-weight="bold">M</text>
+  <rect x="68.0" y="90" width="36" height="20" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  <rect x="290.0" y="90" width="36" height="20" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  <rect x="395" y="10" width="377" height="215" rx="6" fill="#f7f4ec"/>
+  <text x="583.5" y="32" text-anchor="middle" font-size="14" fill="#2c3e50" font-weight="bold">One node in the matrix</text>
+  <text x="583.5" y="212" text-anchor="middle" font-size="12" fill="#5d6d7e">both rows show the same current</text>
+  <line x1="445" y1="100" x2="722" y2="100" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="583" y1="74" x2="583" y2="126" stroke="#2c3e50" stroke-width="5"/>
+  <text x="583" y="66" text-anchor="middle" font-size="12" fill="#2c3e50" font-weight="bold">B</text>
+  <line x1="583" y1="126" x2="583" y2="136" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="549" y1="136" x2="617" y2="136" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="549" y1="136" x2="549" y2="150" stroke="#2c3e50" stroke-width="2"/>
+  <circle cx="549" cy="164" r="14" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  <text x="549" y="169" text-anchor="middle" font-size="13" fill="#2c3e50" font-weight="bold">G</text>
+  <line x1="617" y1="136" x2="617" y2="150" stroke="#2c3e50" stroke-width="2"/>
+  <circle cx="617" cy="164" r="14" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  <text x="617" y="169" text-anchor="middle" font-size="13" fill="#2c3e50" font-weight="bold">M</text>
+  <rect x="455.0" y="90" width="36" height="20" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  <rect x="677.0" y="90" width="36" height="20" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+</svg>

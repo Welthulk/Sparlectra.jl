@@ -244,6 +244,36 @@ DocMeta.setdocmeta!(Sparlectra, :DocTestSetup, :(using Sparlectra); recursive = 
 DocMeta.setdocmeta!(SparlectraAdapters, :DocTestSetup, :(using Sparlectra, SparlectraAdapters); recursive = true, warn = false)
 DocMeta.setdocmeta!(SparlectraApp, :DocTestSetup, :(using Sparlectra, SparlectraAdapters, SparlectraApp); recursive = true, warn = false)
 
+"""
+    check_leading_math(dir; skip = String[])
+
+Stop the build when a paragraph or a list item of a page in `dir` begins with
+inline math. The Markdown parser of Julia turns the formula into a line of its
+own there and the sentence goes on without its first word.
+"""
+function check_leading_math(dir::AbstractString; skip::Vector{String} = String[])
+  found = String[]
+  for name in readdir(dir)
+    (endswith(name, ".md") && !(name in skip)) || continue
+    in_fence = false
+    previous = ""
+    for (i, line) in enumerate(eachline(joinpath(dir, name)))
+      if startswith(lstrip(line), "```")
+        in_fence = !in_fence
+      elseif !in_fence
+        starts_block = isempty(strip(previous)) || occursin(r"^\s*([-*+]|\d+\.)\s", line)
+        starts_block && occursin(r"^\s*(([-*+]|\d+\.)\s+)?\$[^$]", line) && push!(found, "$(name):$(i)")
+      end
+      previous = line
+    end
+  end
+  isempty(found) || error("paragraphs that begin with inline math, put a word in front of the formula: $(join(found, ", "))")
+  return nothing
+end
+
+# the workshop pages are checked by the test suite of SparlectraWorkshops
+check_leading_math(joinpath(@__DIR__, "src"); skip = ["workshops.md", "examples_overview.md", "changelog_workshops.md"])
+
 makedocs(
   # Discoverability: the sitename doubles as the <title> suffix on every
   # page. The longer "Julia AC Power Flow and State Estimation" variant

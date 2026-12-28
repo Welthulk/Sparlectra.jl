@@ -29,15 +29,14 @@ function run_contingency_tests()
 
     run_contingency_parallel_tests()
 
-    @testset "islanding without reference is reported, not thrown" begin (function ()
+    @testset "a part with load only is cut off, the rest is solved" begin (function ()
       net = Net(name = "n1_island", baseMVA = 100.0)
       for b in ("A", "B", "C", "D")
         addBus!(net = net, busName = b, vn_kV = 110.0)
       end
       addProsumer!(net = net, busName = "A", type = "EXTERNALNETWORKINJECTION", referencePri = "A", vm_pu = 1.0, va_deg = 0.0)
       addProsumer!(net = net, busName = "B", type = "ENERGYCONSUMER", p = 10.0, q = 3.0)
-      # island {C, D} after cutting B-C carries only loads: no promotable
-      # generator, so the matpower_like reference selection must fail
+      # cutting B-C leaves {C, D} without any unit
       addProsumer!(net = net, busName = "C", type = "ENERGYCONSUMER", p = 5.0, q = 1.0)
       addProsumer!(net = net, busName = "D", type = "ENERGYCONSUMER", p = 4.0, q = 1.0)
       addPIModelACLine!(net = net, fromBus = "A", toBus = "B", r_pu = 0.01, x_pu = 0.08, b_pu = 0.0, status = 1)
@@ -45,18 +44,43 @@ function run_contingency_tests()
       addPIModelACLine!(net = net, fromBus = "C", toBus = "D", r_pu = 0.01, x_pu = 0.08, b_pu = 0.0, status = 1)
       ok, _ = validate!(net = net)
       @test ok
-      cut = getCompName(getNetBranch(net = net, fromBus = "B", toBus = "C").comp)
-      results = runContingencies!(net, [ContingencyCase(cut)]; parallel_enabled = false)
-      @test length(results) == 1
-      @test !results[1].converged
-      # the message is specific: the {C, D} island carries only loads (5 + 4 MW),
-      # so it names the load-only cause and the disconnected load in MW
-      @test occursin("islanded", results[1].error)
-      @test occursin("load-only", results[1].error)
-      @test occursin("9.0 MW", results[1].error)
-      # the disconnected load is also a structured field, not only in the message
-      @test results[1].shed_load_mw == 9.0
-      @test results[1].island_count >= 2
+      name(f, t) = getCompName(getNetBranch(net = net, fromBus = f, toBus = t).comp)
+      # what is left, A and B, solved on its own
+      rest = Net(name = "n1_island_rest", baseMVA = 100.0)
+      foreach(b -> addBus!(net = rest, busName = b, vn_kV = 110.0), ("A", "B"))
+      addProsumer!(net = rest, busName = "A", type = "EXTERNALNETWORKINJECTION", referencePri = "A", vm_pu = 1.0, va_deg = 0.0)
+      addProsumer!(net = rest, busName = "B", type = "ENERGYCONSUMER", p = 10.0, q = 3.0)
+      addPIModelACLine!(net = rest, fromBus = "A", toBus = "B", r_pu = 0.01, x_pu = 0.08, b_pu = 0.0, status = 1)
+      validate!(net = rest)
+      runpf!(rest, 30, 1e-10, 0)
+      # one case runs on the working copy, four and more on arrays
+      for n in (1, 4), r in runContingencies!(net, fill(ContingencyCase(name("B", "C")), n); parallel_enabled = false)
+        @test r.converged
+        @test isapprox(r.min_vm_pu, rest.nodeVec[2]._vm_pu; atol = 1e-9)
+        @test r.shed_load_mw == 9.0
+        @test r.island_count == 2
+        @test r.error == "islanded: buses C, D cut off, 9.0 MW load disconnected; the remaining network solved"
+      end
+      # behind A nothing is left that could be solved
+      for n in (1, 4), r in runContingencies!(net, fill(ContingencyCase(name("A", "B")), n); parallel_enabled = false)
+        @test !r.converged
+        @test r.error == "islanded: load-only, 19.0 MW load disconnected"
+        @test r.shed_load_mw == 19.0
+      end
+      # a unit at a single bus the same outage cuts off is named with the load
+      pair = Net(name = "n1_nothing_left", baseMVA = 100.0)
+      foreach(b -> addBus!(net = pair, busName = b, vn_kV = 110.0), ("A", "B", "G"))
+      addProsumer!(net = pair, busName = "A", type = "EXTERNALNETWORKINJECTION", referencePri = "A", vm_pu = 1.0, va_deg = 0.0)
+      addProsumer!(net = pair, busName = "B", type = "ENERGYCONSUMER", p = 10.0, q = 3.0)
+      addProsumer!(net = pair, busName = "G", type = "GENERATOR", p = 4.0, q = 1.0)
+      addPIModelACLine!(net = pair, fromBus = "A", toBus = "B", r_pu = 0.01, x_pu = 0.08, b_pu = 0.0, status = 1)
+      addPIModelACLine!(net = pair, fromBus = "B", toBus = "G", r_pu = 0.01, x_pu = 0.08, b_pu = 0.0, status = 1)
+      validate!(net = pair)
+      both = contingency_names(pair).branch
+      for n in (1, 4), r in runContingencies!(pair, fill(ContingencyCase("all", :pair, both), n); parallel_enabled = false)
+        @test !r.converged
+        @test r.error == "islanded: load-only, 10.0 MW load disconnected, 1 generating unit(s) with 4.0 MW out of service"
+      end
 
       # counterpart: an island WITH a PV generator is promoted to its own
       # reference by the matpower_like policy and the case solves
@@ -77,6 +101,76 @@ function run_contingency_tests()
       promoted = runContingencies!(net_pv, [ContingencyCase(cut_pv)]; parallel_enabled = false)
       @test promoted[1].converged
       @test promoted[1].island_count == 2
+    end)() end
+
+    @testset "what an outage cut off is reported when the rest does not solve" begin (function ()
+      # the pair outage takes one of two circuits A-B, on which B cannot be
+      # supplied any more, and the line to the load behind it
+      for behind in (("C",), ("C", "D"))
+        net = Net(name = "n1_cut_off_diverge", baseMVA = 100.0)
+        foreach(b -> addBus!(net = net, busName = b, vn_kV = 110.0), ("A", "B", behind...))
+        addProsumer!(net = net, busName = "A", type = "EXTERNALNETWORKINJECTION", referencePri = "A", vm_pu = 1.0, va_deg = 0.0)
+        addProsumer!(net = net, busName = "B", type = "ENERGYCONSUMER", p = 600.0, q = 100.0)
+        foreach(b -> addProsumer!(net = net, busName = b, type = "ENERGYCONSUMER", p = 6.0, q = 1.0), behind)
+        for (f, t, x) in (("A", "B", 0.05), ("A", "B", 0.3), zip(("B", behind...), behind, (0.05, 0.05))...)
+          addPIModelACLine!(net = net, fromBus = f, toBus = t, r_pu = 0.002, x_pu = x, b_pu = 0.0, status = 1)
+        end
+        ok, msg = validate!(net = net)
+        @test ok
+        names = contingency_names(net).branch
+        case = ContingencyCase("pair", :pair, [names[1], names[3]])
+        cut = length(behind) == 1 ? "bus C cut off, 6.0 MW" : "buses C, D cut off, 12.0 MW"
+        for n in (1, 4), ladder in ([:warm], [:warm, :flat])
+          results = runContingencies!(net, fill(case, n); parallel_enabled = false, rescue_ladder = ladder)
+          for r in results
+            @test !r.converged
+            @test r.shed_load_mw == 6.0 * length(behind)
+            @test startswith(r.error, "power flow did not converge")
+            @test endswith(r.error, "; $(cut) load disconnected")
+          end
+          # a failure, not a solved case that lost load
+          report = buildContingencyReport(results)
+          @test (report.n_nonconverged, report.n_islanded) == (n, 0)
+          @test report.total_shed_load_mw == 6.0 * length(behind) * n
+        end
+      end
+    end)() end
+
+    @testset "a branch inside the part without supply carries nothing" begin (function ()
+      # C and D are joined by a closed link and by a branch next to it, whose
+      # flow of the base case is far above its rating. With and without a bus
+      # behind them.
+      for tail in (false, true)
+        net = Net(name = "n1_dead_part", baseMVA = 100.0)
+        foreach(b -> addBus!(net = net, busName = b, vn_kV = 110.0), tail ? ("A", "B", "C", "D", "E") : ("A", "B", "C", "D"))
+        lines = [("A", "B", 0.0), ("B", "C", 0.0), ("C", "D", 0.5)]
+        tail && push!(lines, ("D", "E", 0.0))
+        for (f, t, b) in lines
+          addPIModelACLine!(net = net, fromBus = f, toBus = t, r_pu = 0.01, x_pu = 0.08, b_pu = b, status = 1, ratedS = b > 0.0 ? 20.0 : 200.0)
+        end
+        addLink!(net = net, fromBus = "C", toBus = "D", status = 1)
+        addProsumer!(net = net, busName = "A", type = "EXTERNALNETWORKINJECTION", referencePri = "A", vm_pu = 1.0, va_deg = 0.0)
+        addProsumer!(net = net, busName = "B", type = "ENERGYCONSUMER", p = 20.0, q = 2.0)
+        addProsumer!(net = net, busName = tail ? "E" : "D", type = "ENERGYCONSUMER", p = 5.0, q = 1.0)
+        ok, msg = validate!(net = net)
+        @test ok
+        case = ContingencyCase(contingency_names(net).branch[2])
+        for compact in (true, false), r in runContingencies!(net, fill(case, 4); parallel_enabled = false, compact_outages = compact)
+          @test r.converged
+          @test isempty(r.overloads)
+          @test isapprox(r.max_branch_loading_pct, 10.05; atol = 0.1)
+          @test r.severity == 0.0
+          @test r.shed_load_mw == 5.0
+        end
+      end
+    end)() end
+
+    @testset "lost load decides between cases of equal severity" begin (function ()
+      row(name, severity, shed) = ContingencyResult(name, :branch, [name], 1.0, !isnan(severity), 3, :warm, 1.0, 1.0, 50.0, severity, OverloadRecord[], String[], 1, shed, nothing)
+      results = [row("clean", 0.0, 0.0), row("small", 0.0, 2.0), row("overload", 5.0, 0.0), row("failed", NaN, 0.0), row("large", 0.0, 9.0), row("failed_load", NaN, 3.0)]
+      lines = split(sprint(io -> printContingencyResults(io, results)), '\n')
+      order = [String(first(split(l))) for l in lines if !isempty(l) && any(r -> startswith(l, string(r.name, " ")), results)]
+      @test order == ["failed_load", "failed", "overload", "large", "small", "clean"]
     end)() end
 
     @testset "non-convergence and unknown elements are reported" begin (function ()
@@ -223,9 +317,9 @@ function run_contingency_parallel_tests()
     cases = generateN1Branches(net)
     serial = runContingencies!(net, cases; parallel_enabled = false)
     @test length(serial) == length(cases)
-    # sp_case14 islands its load-only feeder on three N-1 outages by
-    # design (the demo fixture pins 14 of 17 converged)
-    @test count(r -> r.converged, serial) >= length(cases) - 3
+    # three of the outages cut off a part of the feeder with load only
+    @test all(r -> r.converged, serial)
+    @test sort([r.shed_load_mw for r in serial if r.shed_load_mw > 0.0]) == [3.0, 7.0, 8.0, 12.0, 18.0]
     for max_tasks in (1, Threads.nthreads())
       par = runContingencies!(net, cases; parallel_enabled = true, parallel_max_tasks = max_tasks, parallel_min_work_items = 2)
       @test all(_contingency_results_equal(serial[i], par[i]) for i in eachindex(serial))
@@ -449,8 +543,8 @@ function run_contingency_case_tests()
         # case. A generator outage that removes C's PV generator leaves area 2
         # with injection (the PQ unit) but no voltage reference: the island
         # takes that unit as its reference, with or without auto_slack (islands
-        # always find themselves a reference); only the load-only area stays
-        # islanded.
+        # always find themselves a reference); an area with load only goes
+        # without supply.
         sg = Net(name = "n1_stranded_gen", baseMVA = 100.0)
         for b in ("A", "A2", "C", "D")
           addBus!(net = sg, busName = b, vn_kV = 110.0)
@@ -468,18 +562,19 @@ function run_contingency_case_tests()
           runContingencies!(sg, generateN1Generators(sg); parallel_enabled = false, auto_slack = false)
         end
         smsgs = [r.error === nothing ? "converged" : r.error for r in sres]
-        # slack generator removed: area 1 becomes a load-only island
-        @test any(m -> occursin("load-only", m), smsgs)
+        # slack generator removed: area 1 goes dead, and without auto_slack
+        # area 2 alone has no slack to solve on
+        @test any(m -> occursin("no slack bus registered", m), smsgs)
         # PV generator removed, the PQ unit survives and takes the reference;
         # PQ generator removed, the PV reference survives: both solve
         @test count(r -> r.converged, sres) == 2
         @test !any(m -> occursin("generation stranded", m), smsgs)
-        # the default (auto_slack) ends on the same three outcomes
+        # the default (auto_slack) solves area 2 on its own reference
         sauto = redirect_stdout(devnull) do
           runContingencies!(sg, generateN1Generators(sg); parallel_enabled = false)
         end
-        @test count(r -> r.converged, sauto) == 2
-        @test only(r for r in sauto if !r.converged).error == "islanded: load-only, 5.0 MW load disconnected"
+        @test all(r -> r.converged, sauto)
+        @test only(r for r in sauto if r.error !== nothing).error == "islanded: buses A, A2 cut off, 5.0 MW load disconnected; the remaining network solved"
 
         # 0.30.2 reference priority on the shipped two-island case: the outage
         # of the north slack hands its island to the unit with the stated
@@ -548,9 +643,8 @@ function run_contingency_case_tests()
         twins = [ContingencyResult("out$(k)", :branch, ["out$(k)"], 1.0, true, 3, :warm, 1.0, 0.95, 112.0, 12.0, [rec, rec, rec], String[], 1, 0.0, nothing) for k in 1:2]
         @test buildContingencyReport(twins).top_overloaded == ["PAR" => 2]
 
-        # the printer sorts an islanded case to the top: cutting M-L1 strands
-        # the load-only island {L1, L2}, the slack side {S, M} keeps its
-        # reference
+        # the printer sorts a failed case to the top: cutting S-M leaves
+        # nothing but load behind the slack
         isl = Net(name = "n1_shed", baseMVA = 100.0)
         for b in ("S", "M", "L1", "L2")
           addBus!(net = isl, busName = b, vn_kV = 110.0)
@@ -563,7 +657,7 @@ function run_contingency_case_tests()
         addPIModelACLine!(net = isl, fromBus = "M", toBus = "L1", r_pu = 0.01, x_pu = 0.08, b_pu = 0.0, status = 1)
         addPIModelACLine!(net = isl, fromBus = "L1", toBus = "L2", r_pu = 0.01, x_pu = 0.08, b_pu = 0.0, status = 1)
         validate!(net = isl)
-        cut = getCompName(getNetBranch(net = isl, fromBus = "M", toBus = "L1").comp)
+        cut = getCompName(getNetBranch(net = isl, fromBus = "S", toBus = "M").comp)
         sres = runContingencies!(isl, [ContingencyCase(cut)]; parallel_enabled = false)
         # a failed/islanded case has NaN severity so it sorts to the TOP
         @test isnan(sres[1].severity)
@@ -719,5 +813,180 @@ function run_contingency_case_tests()
       end)() end
 
   end)()
+  return true
+end
+
+# The array path of the N-1 batch (outage_solver.jl, block_lu.jl) against
+# the power flow on a working copy, which stays reachable with
+# compact_outages = false, and its factorization against a dense solve.
+function run_outage_solver_tests()
+  B = Sparlectra.Batch
+
+  @testset "block factorization against a dense solve" begin (function ()
+    # a ring with chords, 12 buses, diagonally dominant 2x2 blocks with
+    # fixed, uneven numbers
+    n = 12
+    links = vcat([(i, i % n + 1) for i in 1:n], [(1, 6), (3, 9), (4, 11)])
+    neighbours = [sort!(unique(vcat(i, [b for (a, b) in links if a == i], [a for (a, b) in links if b == i]))) for i in 1:n]
+    order = B._block_elimination_order([filter(!=(i), neighbours[i]) for i in 1:n])
+    @test sort(order) == 1:n
+    pos = invperm(order)
+    rows = [sort!(pos[neighbours[order[p]]]) for p in 1:n]
+    ptr = cumsum(vcat(1, length.(rows)))
+    col = reduce(vcat, rows)
+    p = B.BlockPattern(n, ptr, col, [ptr[i] - 1 + findfirst(==(i), rows[i]) for i in 1:n])
+    sym = B.BlockLuSymbolic(p)
+    block(i, j, s) = i == j ? (9.0 + s * i, 1.0, -2.0, 8.0 + 0.5i) : (sin(i + 2j), cos(3i - j), sin(2i * j), -cos(i + j) * s)
+    matrix(s) = NTuple{4,Float64}[block(i, j, s(i, j)) for i in 1:n for j in rows[i]]
+    function dense(a)
+      A = zeros(2n, 2n)
+      for i in 1:n, q in ptr[i]:(ptr[i+1]-1)
+        j = col[q]
+        A[2i-1, 2j-1], A[2i-1, 2j], A[2i, 2j-1], A[2i, 2j] = a[q]
+      end
+      return A
+    end
+    b = [(cos(1.0i), sin(3.0i)) for i in 1:n]
+    solution(f) = collect(Iterators.flatten(B._block_solve!(copy(b), f, sym)))
+    a = matrix((i, j) -> 1.0)
+    w = Vector{NTuple{4,Float64}}(undef, n)
+    f = B.BlockLuFactor(sym)
+    @test B._block_factor_rows!(f, sym, p, a, w, 1:n)
+    @test solution(f) ≈ dense(a) \ collect(Iterators.flatten(b)) rtol = 1.0e-12
+
+    # a change at two buses: only the dependent rows, the same solution, and
+    # the copy of these rows brings the first factorization back
+    changed = [2, 5]
+    a2 = matrix((i, j) -> i in changed && j in changed ? 3.0 : 1.0)
+    rows_again = B._block_dependent_rows!(Int[], sym, changed, fill(false, n))
+    @test issorted(rows_again) && changed ⊆ rows_again
+    g = copy(f)
+    @test B._block_factor_rows!(g, sym, p, a2, w, rows_again)
+    @test solution(g) ≈ dense(a2) \ collect(Iterators.flatten(b)) rtol = 1.0e-12
+    B._block_copy_rows!(g, f, sym, rows_again)
+    @test solution(g) == solution(f)
+
+    # a singular pivot block is reported, not divided by
+    a2[p.diag[1]] = (1.0, 2.0, 2.0, 4.0)
+    @test !B._block_factor_rows!(g, sym, p, a2, w, 1:1)
+  end)() end
+
+  # the outages of a net the batch can meet: branches, units, both at once,
+  # correlated events and a sample of the pairs
+  function outage_cases(net)
+    cases = vcat(generateN1Branches(net), generateN1Generators(net), generateCorrelatedEvents(net; busbars = true, substations = true, links = false))
+    pairs = generateBranchPairs(net)
+    return vcat(cases, pairs[1:max(1, length(pairs) ÷ 40):end])
+  end
+  close_to(a::Float64, b::Float64, tol) = isequal(a, b) || abs(a - b) <= tol
+  function same_result(a::ContingencyResult, b::ContingencyResult)
+    exact = (:name, :kind, :elements, :weight, :converged, :iterations, :start_used, :voltage_violations, :island_count, :error)
+    all(isequal(getfield(a, f), getfield(b, f)) for f in exact) || return false
+    [o.name for o in a.overloads] == [o.name for o in b.overloads] || return false
+    return close_to(a.max_vm_pu, b.max_vm_pu, 1.0e-10) && close_to(a.min_vm_pu, b.min_vm_pu, 1.0e-10) && close_to(a.max_branch_loading_pct, b.max_branch_loading_pct, 1.0e-6) && close_to(a.shed_load_mw, b.shed_load_mw, 1.0e-9)
+  end
+  # how many of the cases the arrays solve; -1 without an outage solver
+  function solved_on_arrays(net, cases; kwargs...)
+    engine = B._engine_with_outage_solver(B.ScenarioEngine(net; pf_kwargs = (; auto_slack = true, kwargs...)))
+    engine.outage_solver === nothing && return -1
+    work = B.OutageWork(engine.outage_solver)
+    return count(it -> B._compact_outage_result(engine, work, it; cold = false) !== nothing, B._engine_items_from_cases(engine.template, engine.names, cases))
+  end
+
+  @testset "outages on arrays equal the power flow on a working copy" begin (function ()
+    # per case the options that take a different way through the solver
+    limits_off = (; qlimits_enabled = false)
+    shared = (; distributed_slack_enabled = true)
+    rows = [
+      ("sp_case14", [(;), shared, (; warm_active_set = false)]),
+      ("sp_case14_qu", [(;)]),              # Q(U) units
+      ("sp_case16_islands", [(;), shared]),         # three islands
+      ("sp_case60", [(;), limits_off, (; warm_cold_check = true)]),   # closed links, a three-winding transformer
+      ("sp_case188", [(;), shared, (; rescue_ladder = [:warm, :dc])]),
+    ]
+    for (name, options) in rows
+      net = load_fixture_net(name)
+      cases = outage_cases(net)
+      for kw in options
+        # warnings about P limits (distributed slack) are not the subject
+        _, (arrays, full) = Test.collect_test_logs() do
+          redirect_stdout(devnull) do
+            map(compact -> runContingencies!(net, cases; parallel_enabled = false, compact_outages = compact, kw...), (true, false))
+          end
+        end
+        different = [a.name for (a, b) in zip(arrays, full) if !same_result(a, b)]
+        @test (name, kw, different) == (name, kw, String[])
+        @test any(r -> r.converged, arrays)
+      end
+      _, handled = Test.collect_test_logs(() -> solved_on_arrays(net, cases))
+      @test handled >= 0.95 * length(cases)
+    end
+  end)() end
+
+  # an outage that splits the network is solved in islands on the working
+  # copy; options that address a bus hold there as on the arrays
+  @testset "bus names and distributed slack weights in split networks" begin (function ()
+    compare(net, cases; kw...) = Test.collect_test_logs() do
+      redirect_stdout(devnull) do
+        map(compact -> runContingencies!(net, cases; parallel_enabled = false, compact_outages = compact, kw...), (true, false))
+      end
+    end
+    event(net, ks) = ContingencyCase("out " * join(ks, "+"), :explicit, contingency_names(net).branch[ks])
+    # the case file names bus 3 "3" and its component "Bus_3_1"; the clamp of
+    # the warm active set reaches the bus under its own name
+    zeng = Sparlectra.importSCF(pkgdir(Sparlectra, "data", "scf", "case14_zeng_p306_activeSet_A.scf.json"))
+    @test any(getCompName(zeng.nodeVec[i].comp) != name for (name, i) in zeng.busDict)
+    cases = [event(zeng, ks) for ks in ([10, 16, 20], [10, 11, 17], [9, 10, 15], [1], [2])]
+    _, (arrays, full) = compare(zeng, cases)
+    @test [a.name for (a, b) in zip(arrays, full) if !same_result(a, b)] == String[]
+    # weights by bus index and by bus name are the same weights
+    net = load_fixture_net("sp_case14")
+    by_index = Dict("1" => 1.0, "2" => 1.0, "3" => 1.0, "6" => 3.0, "8" => 2.0)
+    name_of = Dict(i => name for (name, i) in net.busDict)
+    by_name = Dict(name_of[parse(Int, k)] => w for (k, w) in by_index)
+    cases = [event(net, ks) for ks in ([3, 9, 10], [4, 7, 11], [1], [2])]
+    rows = map((by_index, by_name)) do weights
+      last(compare(net, cases; qlimits_enabled = false, distributed_slack_enabled = true, distributed_slack_p_mode = :explicit, distributed_slack_weights = weights))
+    end
+    for other in (rows[1][2], rows[2][1], rows[2][2])
+      @test [a.name for (a, b) in zip(rows[1][1], other) if !same_result(a, b)] == String[]
+    end
+  end)() end
+
+  @testset "outages left to the power flow" begin (function ()
+    net = load_fixture_net("sp_case60")
+    engine = B._engine_with_outage_solver(B.ScenarioEngine(net))
+    work = B.OutageWork(engine.outage_solver)
+    handed_back(case) = B._compact_outage_result(engine, work, only(B._engine_items_from_cases(engine.template, engine.names, [case])); cold = false) === nothing
+    # an open coupler splits a bus the arrays hold as one, a slack unit takes
+    # the reference with it
+    @test all(handed_back, generateLinkOutages(net))
+    slack = findfirst(isSlack, net.prosumpsVec)
+    @test handed_back(only(filter(c -> only(c.elements) == engine.names.gen[slack], generateN1Generators(net))))
+    # solver options that change the step or the start keep the whole batch
+    # on the power flow
+    for kw in ((; merit_enabled = true), (; trust_region_enabled = true), (; start_projection = true), (; qlimit_enforcement_mode = :classic_simultaneous), (; not_a_keyword = 1))
+      @test B._outage_kw_unsupported(kw) === only(keys(kw))
+    end
+    # a Q(U) unit under damping: the trial step holds the injection
+    @test solved_on_arrays(load_fixture_net("sp_case14_qu"), ContingencyCase[]; autodamp = true) == -1
+  end)() end
+
+  @testset "a bus held at the voltage limit is inside the band" begin (function ()
+    # two buses held at exactly 1.1 pu, the upper limit: whether the last
+    # digit of |V| lands above it must not decide
+    net = load_fixture_net("sp_case14")
+    for u in net.prosumpsVec
+      (isSlack(u) || Sparlectra.isRegulating(u)) && (u.vm_pu = 1.1)
+    end
+    for compact in (true, false)
+      results = runContingencies!(net, generateN1Branches(net); parallel_enabled = false, compact_outages = compact, qlimits_enabled = false)
+      solved = filter(r -> r.converged, results)
+      @test !isempty(solved)
+      held = Set(Sparlectra.getPosumerBusIndex(u) for u in net.prosumpsVec if isSlack(u) || Sparlectra.isRegulating(u))
+      names = Set(name for (name, i) in net.busDict if i in held)
+      @test all(r -> isdisjoint(r.voltage_violations, names), solved)
+    end
+  end)() end
   return true
 end

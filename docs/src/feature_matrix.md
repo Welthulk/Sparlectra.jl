@@ -116,7 +116,7 @@ What Sparlectra can do. Details are on the linked pages.
 | State of an imported net (SSH, SV, TP, DL) | ✅ | `writeCGMESStateProfiles` | [CGMES export](@ref cgmes_state_export) |
 | SCF format | ✅ | | [SCF](scf.md) |
 | Diagram layout | ✅ | DL, `sparlectra.layout`, `register_layout_renderer!` | [Diagram layout](@ref cgmes_layout) |
-| PowSyBl import | ✅ | | [PowSyBl import](powsybl_import.md) |
+| PowSyBl import | ✅ | IIDM 1.0 to 1.19, table bundle | [PowSyBl import](powsybl_import.md) |
 | MATPOWER | ✅ | | [MATPOWER](matpower.md) |
 | DTF import | ✅ | | [DTF format](dtf_format.md) |
 | UCTE import | ✅ | `createNetFromUCTEFile` | [UCTE format](ucte_format.md) |

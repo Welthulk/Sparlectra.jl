@@ -654,6 +654,17 @@ function run_scf_series_tests()
 
     _qsts_mode_b_parallel_testset(series)
 
+    @testset "mode B: a bus at the limit is inside the voltage band" begin (function ()
+      # the limit a hair below the highest voltage of the run: within the
+      # accuracy of the solve it is no violation, further below it is one
+      local flat = _qsts_load_series("band", fill(1.0, 3))
+      local run(vm_max) = redirect_stdout(() -> runQsts(flat; config = _qsts_example_config(:sequential; vm_max_pu = vm_max)), devnull)
+      local top = maximum(filter(!isnan, run(1.1).bus_values[:, 1, :]))
+      local at_limit, above = run(top - 5.0e-9), run(top - 1.0e-6)
+      @test all(==(0.0), qstsValues(at_limit, "", "n_vm_high")) && !any(startswith("vm_high"), qstsMetrics(at_limit).metric)
+      @test all(>(0.0), qstsValues(above, "", "n_vm_high")) && any(==("vm_high_steps"), qstsMetrics(above).metric)
+    end)() end
+
     @testset "event list" begin (function ()
       local dir = mktempdir()
       local head = "step,element_id,action,value\n"

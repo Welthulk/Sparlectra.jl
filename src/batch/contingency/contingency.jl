@@ -142,15 +142,15 @@ Outcome of one [`ContingencyCase`](@ref) or [`Scenario`](@ref) evaluated by
   `[vm_min_pu, vm_max_pu]` band.
 - `island_count::Int`: AC islands of the post-outage topology (0 when the
   net could not be evaluated).
-- `shed_load_mw::Float64`: load disconnected by islanding: the total load in
-  reference-less islands of a failed case, the load at the buses the
-  outage cut off in a case whose remaining network solved; `0.0` when the
+- `shed_load_mw::Float64`: load the outage disconnects: that of the buses it
+  cuts off, whether or not the remaining network solves, or of the whole
+  network when no unit is left to solve it (a failed case); `0.0` when the
   outage disconnects nothing.
 - `error::Union{Nothing,String}`: `nothing` on a clean success. A failure
   is named in one line ("islanded without reference", the solver status, or
-  the exception message). A case that solved but cut off buses (the outage
-  of a radial branch) carries the note "islanded: bus ... cut off, ..." and
-  `converged = true`. Failures are REPORTED, never thrown.
+  the exception message), followed by the buses the outage cut off. A case that solved but cut off buses (a bus behind
+  a radial branch, a part with load only) carries the note "islanded: bus
+  ... cut off, ..." and `converged = true`. Failures are REPORTED, never thrown.
 """
 struct ContingencyResult
     name::String
@@ -285,7 +285,7 @@ active power must be picked up by the slack (or, with
 the surviving participants). Removing a bus's last voltage-regulating source
 demotes it to PQ; an island that lost its only reference takes its
 strongest remaining generating unit as reference (always, independent of
-`auto_slack`), and only a load-only island is reported as `islanded`.
+`auto_slack`); an island with load only is cut off and named in the row.
 
 Optional screening filters (default to "no filter"):
 - `min_pg_MW`: keep a generator only if `|Pg|` is at least this value (skips
@@ -503,7 +503,7 @@ function _contingency_metrics(cnet::Net, vm_min_pu::Float64, vm_max_pu::Float64,
         isfinite(vm) || continue
         vmin = min(vmin, vm)
         vmax = max(vmax, vm)
-        if vm < vm_min_pu || vm > vm_max_pu
+        if _outside_voltage_band(vm, vm_min_pu, vm_max_pu)
             push!(violations, get(bus_names, node.busIdx, getCompName(node.comp)))
         end
     end
@@ -511,6 +511,9 @@ function _contingency_metrics(cnet::Net, vm_min_pu::Float64, vm_max_pu::Float64,
     overloads = OverloadRecord[]
     for (k, br) in enumerate(cnet.branchVec)
         br.status == 1 || continue
+        # inside a part without supply, for example next to a closed link: it
+        # carries nothing and still holds the flow of the base case
+        (br.fromBus in iso && br.toBus in iso) && continue
         rating = br.sn_MVA
         (rating === nothing || !isfinite(rating) || rating <= 0.0) && continue
         s_from = br.fBranchFlow === nothing ? 0.0 : hypot(something(br.fBranchFlow.pFlow, 0.0), something(br.fBranchFlow.qFlow, 0.0))
@@ -527,6 +530,16 @@ function _contingency_metrics(cnet::Net, vm_min_pu::Float64, vm_max_pu::Float64,
     sort!(overloads; by=o -> -o.loading_pct)
     return (; vmin=isfinite(vmin) ? vmin : NaN, vmax=isfinite(vmax) ? vmax : NaN, violations, max_loading, overloads)
 end
+
+# A unit that holds its bus exactly at a limit is inside the band: without
+# the tolerance (the accuracy of the solve) the last digit of the solved
+# voltage decided, and the same bus was a violation in one outage and none
+# in the next (case6495rte holds a bus at 1.1 pu).
+const _VOLTAGE_BAND_TOLERANCE_PU = 1.0e-8
+
+_below_voltage_band(vm::Float64, vm_min_pu::Float64)::Bool = vm < vm_min_pu - _VOLTAGE_BAND_TOLERANCE_PU
+_above_voltage_band(vm::Float64, vm_max_pu::Float64)::Bool = vm > vm_max_pu + _VOLTAGE_BAND_TOLERANCE_PU
+_outside_voltage_band(vm::Float64, vm_min_pu::Float64, vm_max_pu::Float64)::Bool = _below_voltage_band(vm, vm_min_pu) || _above_voltage_band(vm, vm_max_pu)
 
 # base-case loading per branch index in percent (NaN for a branch out of
 # service or without a rating), computed ONCE on the solved template so every
@@ -553,15 +566,6 @@ end
 # next to the figure.
 _negative_load_note(load_mw::Real)::String = load_mw < 0.0 ? " (negative: the case file gives these buses a negative load, an infeed modelled as load)" : ""
 
-# Build the result row for an outage that strands one or more islands without a
-# valid angle reference. The message is deliberately specific so the operator
-# reads the cause, not just the symptom: a load-only island is a clean load-shed
-# outcome (no generation to reference at all), whereas an island that carries
-# generation but no voltage-controlled source is the rarer stranded-generation
-# case. Both keep the leading "islanded" token so result filtering by island
-# stays simple. The MW figures are the total scheduled load / generation summed
-# over the reference-less island(s) (`refless` are the detect_ac_islands rows
-# with chosen_ref_bus == 0).
 # what a result row says about its case: name, kind, the outaged elements and
 # the weight. Built once per work item and handed to every result constructor,
 # so no path can drop the provenance of a row.
@@ -576,17 +580,29 @@ end
 _failed_contingency_result(lbl::_CaseLabel, iterations::Int, island_count::Int, shed_mw::Float64, msg::AbstractString) =
     ContingencyResult(lbl.name, lbl.kind, lbl.elements, lbl.weight, false, iterations, :none, NaN, NaN, NaN, NaN, OverloadRecord[], String[], island_count, shed_mw, msg)
 
+# "X MW load disconnected", with the generating units lost next to it
+function _lost_supply_text(load_mw::Float64, units::Int, gen_mw::Float64)
+    text = "$(round(load_mw; digits = 1)) MW load disconnected$(_negative_load_note(load_mw))"
+    return units == 0 ? text : "$(text), $(units) generating unit(s) with $(round(gen_mw; digits = 1)) MW out of service"
+end
+
+# an outage that leaves load only: nothing to solve, the whole load is lost;
+# units at single buses the outage cut off are named with it
+_load_only_contingency_result(lbl::_CaseLabel, island_count::Int, shed_mw::Float64; units::Int=0, gen_mw::Float64=0.0) =
+    _failed_contingency_result(lbl, 0, island_count, shed_mw, "islanded: load-only, $(_lost_supply_text(shed_mw, units, gen_mw))")
+
+# The row of a case whose islands without a reference stopped the solve. Only
+# with a base case that did not converge: otherwise such a part is cut off
+# before. The leading "islanded" is what the result filters look for; the MW
+# figures are summed over the islands (`refless`: rows of detect_ac_islands).
 function _islanded_contingency_result(lbl::_CaseLabel, island_count::Int, refless::AbstractVector)
     # fallback: the solver reported islanding the pre-merge snapshot did not see
     # (no refless rows to size), so report the cause generically rather than 0 MW
     isempty(refless) && return _failed_contingency_result(lbl, 0, island_count, 0.0, "islanded without reference")
     shed_mw = sum(r.total_load_p_mw for r in refless)
     stranded_gen_mw = sum(r.total_gen_p_mw for r in refless)
-    msg = if stranded_gen_mw > 1e-6
-        "islanded without reference: $(round(shed_mw; digits = 1)) MW load, $(round(stranded_gen_mw; digits = 1)) MW generation stranded (no voltage-controlled source)"
-    else
-        "islanded: load-only, $(round(shed_mw; digits = 1)) MW load disconnected$(_negative_load_note(shed_mw))"
-    end
+    stranded_gen_mw > 1e-6 || return _load_only_contingency_result(lbl, island_count, shed_mw)
+    msg = "islanded without reference: $(round(shed_mw; digits = 1)) MW load, $(round(stranded_gen_mw; digits = 1)) MW generation stranded (no voltage-controlled source)"
     return _failed_contingency_result(lbl, 0, island_count, shed_mw, msg)
 end
 
@@ -598,7 +614,7 @@ end
                       parallel_enabled = nothing, parallel_max_tasks = nothing,
                       parallel_min_work_items = nothing,
                       executor = nothing, max_processes = nothing,
-                      progress = nothing,
+                      progress = nothing, compact_outages = true,
                       kwargs...) -> Vector{ContingencyResult}
 
 Evaluate outage contingencies. The base `net` is NEVER mutated: the batch
@@ -606,7 +622,8 @@ runs on the scenario engine, which solves a template copy first (the warm
 start) and evaluates every case on a reusable working copy that is reset to
 the template afterwards. A case opens its branches (status and both
 terminals), removes its units, then solves and evaluates the
-`[vm_min_pu, vm_max_pu]` band plus branch loadings against `sn_MVA` ratings.
+`[vm_min_pu, vm_max_pu]` band plus branch loadings against `sn_MVA` ratings
+(a bus a unit holds at a limit counts as inside, tolerance 1e-8 pu).
 Cases are returned in input order; failures (no convergence, islanding
 without reference, unknown element) are REPORTED in the result, never
 thrown.
@@ -641,8 +658,8 @@ The batch fans out over Julia threads in `runtime.parallel.max_tasks`
 chunks or over the worker processes of [`start_batch_processes!`](@ref)
 (gated by `runtime.parallel.*`; the three `parallel_*` keywords, `executor`
 and `max_processes` override the active configuration; `executor = :auto`
-takes processes from 1000 buses on when the pool runs or the batch is
-large). Parallel and serial runs produce identical results.
+keeps outages on arrays on threads, else it takes processes from 1000 buses
+on when the pool runs or the batch is large). Parallel and serial runs produce identical results.
 
 `progress` (default `nothing`) is an optional callable invoked as
 `progress(done::Int, total::Int)` once after every finished outage, so a
@@ -672,6 +689,13 @@ within `warm_cold_check_margin_pu` (default `0.02`) of `vm_min_pu`, or that
 has an overload or a voltage violation, is solved a second time cold and the
 less favourable result counts (`start_used = :warm_cold_check`). See [Warm active set](@ref contingency_warm_active_set).
 
+`compact_outages` (default `true`) solves the outages on arrays taken once
+from the solved base case instead of on a working copy of the network: the
+same Newton iterates and Q-limit switches, so the same results up to
+rounding, in a fraction of the time. Cases it does not cover (an open link,
+the outage of the slack unit) and options it does not know run on the
+working copy; `false` sends every case there.
+
 `names` ([`contingency_names`](@ref)) resolves the case elements and names
 the result rows and overloads: the generated component names by default,
 the file names of an SCF case when its map is passed (the service does).
@@ -700,6 +724,7 @@ function runContingencies!(
     base_maxIte::Int=0,
     warm_note::Union{Nothing,Base.RefValue{String}}=nothing,
     names::ContingencyNames=contingency_names(net),
+    compact_outages::Bool=true,
     @nospecialize(progress=nothing),
     kwargs...,
 )
@@ -710,14 +735,13 @@ function runContingencies!(
     ladder = _validate_contingency_ladder(rescue_ladder; context="runContingencies!: rescue_ladder")
     # the batch runs on the scenario engine (base solve,
     # template hygiene, base loadings, chunked workers all live there); the
-    # case118 CSV fixture pins these results byte for byte to the pre-engine
-    # per-case-deepcopy implementation
+    # case118 CSV fixture pins these results byte for byte
     engine = ScenarioEngine(net; vm_min_pu=vm_min_pu, vm_max_pu=vm_max_pu, maxIte=maxIte, tol=tol, ladder=ladder, pf_kwargs=(; auto_slack=auto_slack, kwargs...), screening_mode=screening_mode, screening_margin_pct=screening_margin_pct, warm_active_set=warm_active_set, warm_note=warm_note, warm_cold_check=warm_cold_check, warm_cold_check_margin_pu=warm_cold_check_margin_pu, base_maxIte=base_maxIte, names=names)
     items = _engine_items_from_cases(engine.template, names, cases)
     # `progress` is only passed through here (@nospecialize: this body and
     # the batch compile once, whatever the callback type); the batch wraps
     # it in a concrete struct (see _BatchProgress in src/scenario/engine.jl)
-    return _run_engine_batch(engine, items; parallel_enabled=parallel_enabled, parallel_max_tasks=parallel_max_tasks, parallel_min_work_items=parallel_min_work_items, progress=progress, executor=executor, max_processes=max_processes)
+    return _run_engine_batch(engine, items; parallel_enabled=parallel_enabled, parallel_max_tasks=parallel_max_tasks, parallel_min_work_items=parallel_min_work_items, progress=progress, executor=executor, max_processes=max_processes, compact_outages=compact_outages)
 end
 
 """
@@ -731,7 +755,8 @@ line.
 
 By default (`sort_by = :severity`) the rows are ranked so the failed cases come
 first and the converged cases follow by descending `severity`
-(`weight · max(0, loading - 100)`); this keeps the worst contingency on the
+(`weight · max(0, loading - 100)`), at equal severity by descending
+`shed_load_mw`; this keeps the worst contingency on the
 first page of a long list. Pass `sort_by = :none` to keep the input order (the
 order `writeContingencyResultsCSV` always uses).
 """
@@ -739,8 +764,9 @@ printContingencyResults(results::Vector{ContingencyResult}; max_rows::Int=50, so
 
 function printContingencyResults(io::IO, results::Vector{ContingencyResult}; max_rows::Int=50, sort_by::Symbol=:severity)
     ordered = if sort_by === :severity
-        # failed cases (NaN severity) first, then converged by severity descending
-        sort(results; by=r -> (isnan(r.severity) ? -Inf : -r.severity))
+        # failed cases (NaN severity) first, then converged by severity
+        # descending; the load an outage disconnects decides between equals
+        sort(results; by=r -> (isnan(r.severity) ? -Inf : -r.severity, -r.shed_load_mw))
     elseif sort_by === :none
         results
     else
@@ -853,8 +879,9 @@ struct ContingencyReport
     n_by_kind::Vector{Pair{Symbol,Int}}
 end
 
-# an islanded-without-reference outcome (branch or generator) carries "island"
-# in its error line; used to separate topological load shed from plain divergence
+# a case that cut off buses and solved the rest, or that left nothing to
+# solve, carries "island" in its error line. A case whose rest did not solve
+# carries only what it cut off and counts as not converged.
 _is_islanded_result(r::ContingencyResult) = r.error !== nothing && occursin("island", r.error)
 
 """

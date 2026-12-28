@@ -1186,10 +1186,10 @@ function active_set_q_limits!(
   # function runs (every switch appends), so the counts cannot be built once
   # up front - they are carried forward from where the last lookup stopped,
   # which is exactly what the repeated scan computed, amortized to O(1).
-  switch_counts = Dict{Int,Int}()
+  switch_counts = sizehint!(Dict{Int,Int}(), length(net.qLimitEvents))
   # the iteration of the last entry per bus that is not a release, as
   # lastQLimitIter returns it, carried forward in the same scan
-  last_clamp = Dict{Int,Int}()
+  last_clamp = sizehint!(Dict{Int,Int}(), length(net.qLimitEvents))
   counted_upto = 0
   # failed group releases of this solve, counted once per iteration (all
   # members that fail in one round are caught in the same call), and the

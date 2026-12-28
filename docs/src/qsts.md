@@ -2,9 +2,9 @@
 
 !!! note "Provisional submodule Sparlectra.Batch"
     The QSTS engine (`runQsts` solves through it), the metrics, the charts and the result writers live in the submodule `Sparlectra.Batch` since 2.0.0: load it
-    with `using Sparlectra.Batch` after `using Sparlectra`. The submodule is
-    provisional: in 2.1.0 it becomes the package SparlectraBatch.jl, loaded
-    with `using SparlectraBatch`; the names stay the same.
+    with `using Sparlectra.Batch` after `using Sparlectra`. The package SparlectraBatch.jl
+    exports the same names with `using SparlectraBatch`. The code moves there in
+    a later release; the names stay the same.
 
 QSTS solves a network over a sequence of operating states, one power flow per
 step. No dynamics are modelled between steps.
@@ -386,7 +386,8 @@ steps, `n_islands` the islands of the step (a sourceless one included),
 `shed_load_mw` their load, `max_dvm_step_pu` and `max_dp_step_mw` the largest
 change against the step before (only when that step converged),
 `n_vm_low`, `n_vm_high` the buses outside `qsts.vm_min_pu` and
-`qsts.vm_max_pu`, `n_overload` the branches above `qsts.loading_max_pct`.
+`qsts.vm_max_pu` (a bus held exactly at a limit is inside, tolerance
+1e-8 pu), `n_overload` the branches above `qsts.loading_max_pct`.
 `ref_position` is the position the series gives the step, `dpos_ref` the
 simulated minus the reference position in steps, `locked` 1 when the dead
 time locked the controller. A controller has the address `<actuator>#<kind>`: the

@@ -289,21 +289,11 @@ with UMFPACK the factorization is most of a step.
 
 Not for N-1 and scenario runs: a warm-started outage solve converges in a
 few fast steps, and the switch adds steps per outage to save a
-factorization that KLU makes cheap. Full branch N-1 of case_ACTIVSg2000
-(3206 outages):
-
-| variant | wall time |
-|---|---|
-| serial | 343 s |
-| parallel | 83 s |
-| parallel, power mode | 70 s |
-| parallel, power mode, dishonest Newton | 74 s |
-
-Measured with Sparlectra 0.30.2: `runContingencies!` on the outages of
-`generateN1Branches`, 16 threads for the parallel rows, KLU loaded, the
-four variants interleaved, median of three series each, after a warm-up of
-every variant (compile time not included); every variant gives the same
-per-outage results as the serial one.
+factorization that KLU makes cheap. Both switches act on the cases that
+run on the working copy only; [outages on arrays](@ref contingency_arrays)
+use neither. On the working copy power mode saves some time in a parallel
+batch, dishonest Newton takes a part of it back. The results are the same in
+every variant.
 
 ### [Fixed Jacobian pattern](@id fixed_jacobian_pattern)
 

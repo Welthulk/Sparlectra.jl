@@ -14,7 +14,9 @@
 
 # file: lib/SparlectraAdapters/src/precompile.jl
 # purpose: PrecompileTools workload of the adapters: the MATPOWER import of
-#          the warmup case with the power flow
+#          the warmup case with the power flow, the IIDM import of the two
+#          shipped networks (one with bus-breaker, one with node-breaker
+#          topology)
 
 using PrecompileTools: @setup_workload, @compile_workload
 
@@ -24,7 +26,11 @@ using PrecompileTools: @setup_workload, @compile_workload
 # workload registers the importers itself.
 @setup_workload begin
   _pc_mpower = joinpath(MPOWER_DIR, "warmup_casePST.m")
+  _pc_iidm = filter(isfile, [joinpath(dirname(@__DIR__), "data", "powsybl", name * ".xiidm") for name in ("ieee14", "four_substations")])
   @compile_workload begin
+    for file in _pc_iidm
+      build_net_from_powsybl(read_iidm_tables(file), PowsyblAdapterOptions())
+    end
     if isfile(_pc_mpower)
       _register_adapters!()
       Logging.with_logger(Logging.NullLogger()) do

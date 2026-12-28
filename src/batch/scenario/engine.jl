@@ -14,11 +14,12 @@
 
 # file: src/batch/scenario/engine.jl
 # purpose: the scenario engine: it evaluates patch scenarios and N-1 outages on REUSED
-#          per-chunk working copies instead of one deepcopy per case. The
-#          full run is the existing contingency logic (ladder, metrics)
-#          verbatim; runContingencies! routes through this engine, and the
-#          case118 CSV fixture pins the results byte for byte to the
-#          pre-engine implementation.
+#          per-chunk working copies instead of one deepcopy per case. An
+#          outage is solved on the arrays of outage_solver.jl where it can
+#          be, everything else on the working copy with the ladder and the
+#          metrics of the contingency code. runContingencies! routes through
+#          this engine; the case118 CSV fixture pins its results byte for
+#          byte.
 
 # One resolved work item of a batch. Resolution happens ONCE on the
 # unmutated template (the same indices the per-case resolution of the old
@@ -52,10 +53,25 @@ const _ScenarioItem = Union{_ScenarioOutageItem,_ScenarioFailedItem,_ScenarioPat
 One reusable working copy of the engine template. After every evaluation
 the worker is reset to the template state (patch undo plus solver-state
 reset), so the next scenario starts from exactly the state a fresh
-deepcopy would have provided.
+deepcopy would have provided. A worker of a batch with an outage solver
+copies the template only when the first item needs the copy.
 """
-struct ScenarioWorker
-  net::Net
+mutable struct ScenarioWorker
+  net::Union{Nothing,Net}
+  # work arrays of the outage solver, `nothing` when the batch has none
+  outage::Union{Nothing,OutageWork}
+end
+
+ScenarioWorker(net::Net) = ScenarioWorker(net, nothing)
+
+# one copy of the template at a time: it may hold a factorization, and two
+# tasks copying one UMFPACK factorization corrupt it
+const _WORKER_COPY_LOCK = ReentrantLock()
+
+function _worker_net!(worker::ScenarioWorker, template::Net)::Net
+  net = worker.net
+  net === nothing || return net
+  return worker.net = @lock _WORKER_COPY_LOCK deepcopy(template)
 end
 
 """
@@ -112,6 +128,9 @@ struct ScenarioEngine
   # the iteration limit of the base-case solve; maxIte above is the limit of
   # every outage and scenario solve
   base_maxIte::Int
+  # solves the outages of the batch on arrays (outage_solver.jl); `nothing`
+  # until the batch runner builds it, and where it does not apply
+  outage_solver::Union{Nothing,OutageSolver}
 end
 
 """
@@ -242,7 +261,7 @@ function ScenarioEngine(net::Net; vm_min_pu::Float64 = 0.9, vm_max_pu::Float64 =
   end
   # read without marking: marking would retype the template the workers copy
   base_isolated = Set{Int}(_isolated_buses(template; links = true))
-  return ScenarioEngine(template, base_converged, base_loadings, names, index, vm_min_pu, vm_max_pu, maxIte, tol, ladder, pf_kwargs, screening_mode, screening_margin_pct, screen, base_refs, base_isolated, warm_cold_check, warm_cold_check_margin_pu, base_ite)
+  return ScenarioEngine(template, base_converged, base_loadings, names, index, vm_min_pu, vm_max_pu, maxIte, tol, ladder, pf_kwargs, screening_mode, screening_margin_pct, screen, base_refs, base_isolated, warm_cold_check, warm_cold_check_margin_pu, base_ite, nothing)
 end
 
 # --- worker reset -------------------------------------------------------------
@@ -363,69 +382,6 @@ struct ScreeningState
   # base-case loading in percent per branch index (NaN without a rating):
   # the reference of the change-based loading flag
   base_loading::Vector{Float64}
-end
-
-# Bridges of the closed-branch graph via iterative Tarjan low-link. Closed
-# bus links count as connectivity (they cannot be outaged here but they keep
-# a doubly-connected pair doubly connected); parallel circuits are handled
-# by edge-id skipping, so a twin circuit's partner is never a bridge.
-function _scenario_bridge_branches(net::Net)::Set{Int}
-  n = length(net.nodeVec)
-  adj = [Tuple{Int,Int}[] for _ in 1:n]
-  next_link_id = -1
-  for (bi, br) in enumerate(net.branchVec)
-    (br.status == 1 && branch_terminal_state(br) === :closed) || continue
-    f = Int(br.fromBus)
-    t = Int(br.toBus)
-    f == t && continue
-    push!(adj[f], (t, bi))
-    push!(adj[t], (f, bi))
-  end
-  for lk in net.linkVec
-    lk.status == 1 || continue
-    f = Int(lk.fromBus)
-    t = Int(lk.toBus)
-    (1 <= f <= n && 1 <= t <= n && f != t) || continue
-    push!(adj[f], (t, next_link_id))
-    push!(adj[t], (f, next_link_id))
-    next_link_id -= 1
-  end
-  disc = zeros(Int, n)
-  low = zeros(Int, n)
-  bridges = Set{Int}()
-  timer = 0
-  # iterative DFS: (vertex, incoming edge id, next adjacency position)
-  stack = Tuple{Int,Int,Int}[]
-  for start in 1:n
-    disc[start] != 0 && continue
-    isempty(adj[start]) && continue
-    timer += 1
-    disc[start] = low[start] = timer
-    push!(stack, (start, 0, 1))
-    while !isempty(stack)
-      v, in_edge, pos = stack[end]
-      if pos <= length(adj[v])
-        stack[end] = (v, in_edge, pos + 1)
-        w, eid = adj[v][pos]
-        eid == in_edge && continue
-        if disc[w] == 0
-          timer += 1
-          disc[w] = low[w] = timer
-          push!(stack, (w, eid, 1))
-        else
-          low[v] = min(low[v], disc[w])
-        end
-      else
-        pop!(stack)
-        if !isempty(stack)
-          p = stack[end][1]
-          low[p] = min(low[p], low[v])
-          low[v] > disc[p] && in_edge > 0 && push!(bridges, in_edge)
-        end
-      end
-    end
-  end
-  return bridges
 end
 
 # Why the screening estimate cannot run on this network, `nothing` when it
@@ -818,7 +774,7 @@ function _screen_outage(engine::ScenarioEngine, it::_ScenarioOutageItem)
     isfinite(vm) || continue
     vmin = min(vmin, vm)
     vmax = max(vmax, vm)
-    if vm < engine.vm_min_pu || vm > engine.vm_max_pu
+    if _outside_voltage_band(vm, engine.vm_min_pu, engine.vm_max_pu)
       push!(est_violations, get(bus_names, node.busIdx, getCompName(node.comp)))
     end
   end
@@ -966,35 +922,72 @@ function _rethrow_unless_solver_failure(err)
   return nothing
 end
 
-# The note and the disconnected load of the buses an outage cut off
-# (`nothing` and 0.0 when it cut off none). The text keeps the leading
-# "islanded" token the result filters look for; the scheduled values of
-# the prosumers at those buses are summed, a generating unit counts with
-# its scheduled active power (0 MW for a synchronous condenser).
-function _cut_off_bus_note(net::Net, cut_off::Vector{Int})
-  isempty(cut_off) && return (nothing, 0.0)
+# Take the parts of the net that hold no unit after an outage (`rows` of
+# detect_ac_islands without a reference) out of service: their branches open
+# and the marking isolates their buses, the state a single cut-off bus is in.
+# The worker reset closes the branches again.
+function _cut_off_parts_without_unit!(work::Net, rows)
+  for row in rows, k in row.branches
+    br = work.branchVec[k]
+    br.status = 0
+    br.from_status = 0
+    br.to_status = 0
+  end
+  markIsolatedBuses!(net = work, log = false, links = true)
+  return nothing
+end
+
+# What an outage cut off: the buses by name, their load and the units among
+# them (`nothing` when it cut off none). The scheduled values of the
+# prosumers at those buses are summed, a generating unit counts with its
+# scheduled active power (0 MW for a synchronous condenser).
+struct _CutOff
+  buses::String
+  load_mw::Float64
+  units::Int
+  gen_mw::Float64
+end
+
+function _cut_off_of(net::Net, cut_off::Vector{Int})
+  isempty(cut_off) && return nothing
   names = Dict{Int,String}(idx => bus for (bus, idx) in net.busDict)
   buses = Set(cut_off)
+  units = [(isGenerator(ps), something(ps.pVal, 0.0)) for ps in net.prosumpsVec if Int(ps.comp.cFrom_bus) in buses]
+  return _cut_off_of(String[get(names, i, string(i)) for i in first(cut_off, 5)], length(cut_off), units)
+end
+
+# `listed_names`: the first buses by name, `n` how many are cut off, `at_buses`
+# their units and loads as (is a generator, scheduled MW)
+function _cut_off_of(listed_names::Vector{String}, n::Int, at_buses)
   load_mw = 0.0
   gen_mw = 0.0
   units = 0
-  for ps in net.prosumpsVec
-    Int(ps.comp.cFrom_bus) in buses || continue
-    p = something(ps.pVal, 0.0)
-    if isGenerator(ps)
+  for (generator, p) in at_buses
+    if generator
       units += 1
       gen_mw += p
     else
       load_mw += p
     end
   end
-  listed = join((get(names, i, string(i)) for i in first(cut_off, 5)), ", ")
-  length(cut_off) > 5 && (listed *= ", ...")
-  parts = String["$(round(load_mw; digits = 1)) MW load disconnected$(_negative_load_note(load_mw))"]
-  units > 0 && push!(parts, "$(units) generating unit(s) with $(round(gen_mw; digits = 1)) MW out of service")
-  note = "islanded: $(length(cut_off) == 1 ? "bus" : "buses") $(listed) cut off, $(join(parts, ", ")); the remaining network solved"
-  return (note, load_mw)
+  listed = join(listed_names, ", ")
+  n > 5 && (listed *= ", ...")
+  return _CutOff("$(n == 1 ? "bus" : "buses") $(listed)", load_mw, units, gen_mw)
 end
+
+_shed_load_mw(c::Union{Nothing,_CutOff})::Float64 = c === nothing ? 0.0 : c.load_mw
+_cut_off_text(c::_CutOff) = "$(c.buses) cut off, $(_lost_supply_text(c.load_mw, c.units, c.gen_mw))"
+
+# The note of a solved case. The leading "islanded" is the token the result
+# filters look for.
+_cut_off_note(::Nothing) = nothing
+_cut_off_note(c::_CutOff) = "islanded: $(_cut_off_text(c)); the remaining network solved"
+
+# The error line of a case whose remaining network did not solve: the solver
+# message first, then what the outage cut off. Without the "islanded" token,
+# the case counts as not converged.
+_failure_text(msg::AbstractString, ::Nothing) = msg
+_failure_text(msg::AbstractString, c::_CutOff) = "$(msg); $(_cut_off_text(c))"
 
 # The note of a case that solved on a reference the outage made necessary.
 # It follows the note of cut-off buses where both apply. The wording keeps
@@ -1003,7 +996,12 @@ end
 function _reference_note(net::Net, buses::Vector{Int}, cut_off_note)
   isempty(buses) && return cut_off_note
   names = Dict{Int,String}(idx => bus for (bus, idx) in net.busDict)
-  text = "reference taken over by $(length(buses) == 1 ? "bus" : "buses") $(join((get(names, b, string(b)) for b in buses), ", ")) (the outage removed the reference)"
+  return _reference_note(String[get(names, b, string(b)) for b in buses], cut_off_note)
+end
+
+function _reference_note(buses::Vector{String}, cut_off_note)
+  isempty(buses) && return cut_off_note
+  text = "reference taken over by $(length(buses) == 1 ? "bus" : "buses") $(join(buses, ", ")) (the outage removed the reference)"
   return cut_off_note === nothing ? text : string(cut_off_note, "; ", text)
 end
 
@@ -1032,12 +1030,6 @@ function _evaluate_outaged_net!(engine::ScenarioEngine, work::Net, lbl::_CaseLab
     (isIsolated(work.nodeVec[i]) && !isIsolated(engine.template.nodeVec[i])) && push!(isolated_before, i)
   end
   markIsolatedBuses!(net = work, log = false, links = true)
-  # a three-winding star point the outage isolated (the whole transformer
-  # out) is dropped silently: it is a computational node, no bus that loses
-  # supply
-  stars = _three_winding_star_points(work)
-  cut_off = Int[i for i in work.isoNodes if !(i in isolated_before) && !(i in stars)]
-  cut_off_note, cut_off_load_mw = _cut_off_bus_note(work, cut_off)
   # the same detection the solve runs: an island without a slack or PV bus
   # takes its best generating unit (stated reference priority first, then
   # the strongest) regardless of auto_slack. It runs on the link-merged copy
@@ -1050,6 +1042,26 @@ function _evaluate_outaged_net!(engine::ScenarioEngine, work::Net, lbl::_CaseLab
   # reported specifically (load-only vs. stranded generation). The solver
   # stays the authority on solvability.
   refless = [r for r in island_report.rows if r.chosen_ref_bus == 0]
+  # a part without any unit is without supply; the rest of the network is
+  # solved. Not when the base case did not solve: its own unsupplied parts
+  # are no effect of the outage.
+  unsupplied = engine.base_converged ? length(refless) : 0
+  if unsupplied > 0
+    _cut_off_parts_without_unit!(work, refless)
+    empty!(refless)
+  end
+  # a three-winding star point the outage isolated (the whole transformer
+  # out) is dropped silently: it is a computational node, no bus that loses
+  # supply
+  stars = _three_winding_star_points(work)
+  cut_off = Int[i for i in work.isoNodes if !(i in isolated_before) && !(i in stars)]
+  lost = _cut_off_of(work, cut_off)
+  # no part with a unit is left to solve, or single buses only
+  if engine.base_converged && unsupplied == island_count && !isempty(cut_off)
+    # the reference has no scheduled output to name
+    gone = [something(ps.pVal, 0.0) for ps in work.prosumpsVec if isGenerator(ps) && !isSlack(ps) && Int(ps.comp.cFrom_bus) in cut_off]
+    return _load_only_contingency_result(lbl, island_count, lost.load_mw; units = length(gone), gen_mw = sum(gone; init = 0.0))
+  end
   snap = _snapshot_start_voltages(work)
   template_flatstart = work.flatstart
   total_it = 0
@@ -1096,8 +1108,8 @@ function _evaluate_outaged_net!(engine::ScenarioEngine, work::Net, lbl::_CaseLab
           (row.n_ref == 0 && row.chosen_ref_bus > 0) && push!(taken, Int(row.chosen_ref_bus))
         end
         setdiff!(taken, engine.base_reference_buses, cut_off, isolated_before)
-        note = _reference_note(work, sort!(collect(taken)), cut_off_note)
-        return ContingencyResult(lbl.name, lbl.kind, lbl.elements, lbl.weight, true, total_it, stage, m.vmax, m.vmin, m.max_loading, severity, m.overloads, m.violations, island_count, cut_off_load_mw, note)
+        note = _reference_note(work, sort!(collect(taken)), _cut_off_note(lost))
+        return ContingencyResult(lbl.name, lbl.kind, lbl.elements, lbl.weight, true, total_it, stage, m.vmax, m.vmin, m.max_loading, severity, m.overloads, m.violations, island_count, _shed_load_mw(lost), note)
       end
       last_error = "power flow did not converge (status $(erg))"
     catch err
@@ -1107,12 +1119,13 @@ function _evaluate_outaged_net!(engine::ScenarioEngine, work::Net, lbl::_CaseLab
       # an outage that splits off a reference-less island surfaces as the
       # island-validation error; no start recipe fixes a topology fact
       if occursin("reference", msg) && (occursin("island", msg) || occursin("Island", msg))
+        isempty(refless) && lost !== nothing && return _failed_contingency_result(lbl, total_it, island_count, lost.load_mw, "islanded without reference; $(_cut_off_text(lost))")
         return _islanded_contingency_result(lbl, island_count, refless)
       end
       last_error = first(split(msg, '\n'))
     end
   end
-  return _failed_contingency_result(lbl, total_it, island_count, 0.0, last_error === nothing ? "power flow did not converge" : last_error)
+  return _failed_contingency_result(lbl, total_it, island_count, _shed_load_mw(lost), _failure_text(last_error === nothing ? "power flow did not converge" : last_error, lost))
 end
 
 """
@@ -1148,8 +1161,42 @@ function evaluate!(engine::ScenarioEngine, worker::ScenarioWorker, it::_Scenario
   return result
 end
 
+# The outage on the arrays of the outage solver, or nothing when the case has
+# to run on the working copy: links, a reference or several buses that leave,
+# and everything else `_solve_outage!` hands back. The row is the one the
+# evaluation below reports.
+function _compact_outage_result(engine::ScenarioEngine, work::OutageWork, it::_ScenarioOutageItem; cold::Bool)::Union{Nothing,ContingencyResult}
+  s = engine.outage_solver
+  s === nothing && return nothing
+  any(m -> m[1] === :link, it.members) && return nothing
+  branches = Int[k for (mkind, k) in it.members if mkind === :branch]
+  gens = Int[k for (mkind, k) in it.members if mkind === :gen]
+  r = _solve_outage!(s, work, branches, gens; cold = cold)
+  r === nothing && return nothing
+  lbl = it.label
+  # another start recipe needs the working copy
+  (r.converged || length(engine.ladder) == 1) || return nothing
+  lost = nothing
+  if !isempty(r.cut_off)
+    at_buses = sort!(Int[k for b in r.cut_off for k in s.bus_units[b] if !(k in gens)])
+    lost = _cut_off_of(s.bus_names[first(r.cut_off, 5)], length(r.cut_off), [(s.units.generator[k], s.units.p[k]) for k in at_buses])
+  end
+  r.converged || return _failed_contingency_result(lbl, r.iterations, r.island_count, _shed_load_mw(lost), _failure_text("power flow did not converge (status 1)", lost))
+  note = _cut_off_note(lost)
+  if !isempty(r.taken)
+    note = _reference_note(s.bus_names[sort!(filter(b -> !(b in engine.base_reference_buses), r.taken))], note)
+  end
+  m = _outage_metrics(s, work, branches, r.dead_buses, engine.vm_min_pu, engine.vm_max_pu, engine.base_loadings, engine.names)
+  severity = lbl.weight * max(0.0, isnan(m.max_loading) ? 0.0 : m.max_loading - 100.0)
+  return ContingencyResult(lbl.name, lbl.kind, lbl.elements, lbl.weight, true, r.iterations, :warm, m.vmax, m.vmin, m.max_loading, severity, m.overloads, m.violations, r.island_count, _shed_load_mw(lost), note)
+end
+
 function _evaluate_outage_item!(engine::ScenarioEngine, worker::ScenarioWorker, it::_ScenarioOutageItem; cold::Bool)::ContingencyResult
-  work = worker.net
+  if worker.outage !== nothing
+    compact = _compact_outage_result(engine, worker.outage, it; cold = cold)
+    compact === nothing || return compact
+  end
+  work = _worker_net!(worker, engine.template)
   for (mkind, k) in it.members
     if mkind === :branch
       br = work.branchVec[k]
@@ -1230,7 +1277,7 @@ evaluate!(::ScenarioEngine, ::ScenarioWorker, it::_ScenarioFailedItem)::Continge
 
 function evaluate!(engine::ScenarioEngine, worker::ScenarioWorker, it::_ScenarioPatchItem)::ContingencyResult
   engine.index === nothing && return _failed_contingency_result(it.label, 0, 0, 0.0, "patch scenarios need an engine built with a ScenarioIndex")
-  work = worker.net
+  work = _worker_net!(worker, engine.template)
   undo = apply!(work, it.scenario.ops, engine.index)
   result = _evaluate_outaged_net!(engine, work, it.label)
   restore!(work, undo)
@@ -1376,14 +1423,20 @@ end
 # processes (_resolve_batch_executor); in processes every worker gets the
 # engine once and rebuilds the screening state from its template (a
 # factorization does not travel), the items go one by one.
-function _run_engine_batch(engine::ScenarioEngine, items::Vector{_ScenarioItem}; parallel_enabled::Union{Nothing,Bool} = nothing, parallel_max_tasks::Union{Nothing,Int} = nothing, parallel_min_work_items::Union{Nothing,Int} = nothing, @nospecialize(progress = nothing), executor::Union{Nothing,Symbol} = nothing, max_processes::Union{Nothing,Int} = nothing)
+function _run_engine_batch(engine::ScenarioEngine, items::Vector{_ScenarioItem}; compact_outages::Bool = true, parallel_enabled::Union{Nothing,Bool} = nothing, parallel_max_tasks::Union{Nothing,Int} = nothing, parallel_min_work_items::Union{Nothing,Int} = nothing, @nospecialize(progress = nothing), executor::Union{Nothing,Symbol} = nothing, max_processes::Union{Nothing,Int} = nothing)
   screening_off = engine.screening_mode === :off
   isempty(items) && return screening_off ? ContingencyResult[] : ScenarioResult[]
-  mode, k = _resolve_batch_executor(executor, length(items), length(engine.template.nodeVec); parallel_enabled = parallel_enabled, parallel_max_tasks = parallel_max_tasks, parallel_min_work_items = parallel_min_work_items, max_processes = max_processes)
+  # building the outage solver costs a few outages on the working copy
+  outages = count(it -> it isa _ScenarioOutageItem, items)
+  compact_outages &= outages >= _OUTAGE_SOLVER_MIN_CASES
+  # the worker processes build their own
+  e = compact_outages && executor !== :processes ? _engine_with_outage_solver(engine) : engine
+  on_arrays = e.outage_solver !== nothing && 2 * outages >= length(items)
+  mode, k = _resolve_batch_executor(executor, length(items), length(engine.template.nodeVec); on_arrays = on_arrays, parallel_enabled = parallel_enabled, parallel_max_tasks = parallel_max_tasks, parallel_min_work_items = parallel_min_work_items, max_processes = max_processes)
   results = if mode === :processes
     pids = start_batch_processes!(k)[1:k]
     payload = _with_session_fields_aside(engine.template) do
-      _serialize_payload((engine = _engine_with_screen(engine, nothing), rebuild_screen = engine.screen !== nothing))
+      _serialize_payload((engine = _engine_with(engine; screen = nothing), rebuild_screen = engine.screen !== nothing, compact_outages = compact_outages))
     end
     # one BLAS thread per worker: the workers already fill the cores, and
     # the BLAS threads of the main process in every worker oversubscribed
@@ -1391,15 +1444,26 @@ function _run_engine_batch(engine::ScenarioEngine, items::Vector{_ScenarioItem};
     first(_process_parallel_map(_engine_process_setup, payload, _engine_process_one, idx -> items[idx], length(items), pids; blas_threads = 1, progress = progress))
   else
     evaluate_fn = screening_off ? evaluate! : _evaluate_item
-    _engine_parallel_map((worker, idx) -> evaluate_fn(engine, worker, items[idx]), () -> ScenarioWorker(deepcopy(engine.template)), length(items);
+    _engine_parallel_map((worker, idx) -> evaluate_fn(e, worker, items[idx]), () -> _engine_worker(e), length(items);
       parallel_enabled = mode === :threads, parallel_max_tasks = k, parallel_min_work_items = 1, progress = progress)
   end
   screening_off && return ContingencyResult[results[i] for i in eachindex(items)]
   return ScenarioResult[results[i] for i in eachindex(items)]
 end
 
-# the engine with another screening state (all other fields shared)
-_engine_with_screen(e::ScenarioEngine, screen) = ScenarioEngine(Any[f === :screen ? screen : getfield(e, f) for f in fieldnames(ScenarioEngine)]...)
+# the outages from which a batch builds the outage solver
+const _OUTAGE_SOLVER_MIN_CASES = 4
+
+# the engine with other values in the named fields (all other fields shared)
+_engine_with(e::ScenarioEngine; fields...) = ScenarioEngine(Any[haskey(fields, f) ? fields[f] : getfield(e, f) for f in fieldnames(ScenarioEngine)]...)
+
+# the engine with the outage solver of its base case, where one applies
+function _engine_with_outage_solver(e::ScenarioEngine)::ScenarioEngine
+  e.base_converged || return e
+  return _engine_with(e; outage_solver = build_outage_solver(e.template, e.base_isolated, e.maxIte, e.tol, e.ladder, e.pf_kwargs))
+end
+
+_engine_worker(e::ScenarioEngine) = e.outage_solver === nothing ? ScenarioWorker(deepcopy(e.template)) : ScenarioWorker(nothing, OutageWork(e.outage_solver))
 
 # the process batch of the engine: one engine and one working copy per
 # worker process, the screening state rebuilt from the template exactly as
@@ -1407,9 +1471,10 @@ _engine_with_screen(e::ScenarioEngine, screen) = ScenarioEngine(Any[f === :scree
 function _engine_process_setup(data)
   e = data.engine
   if data.rebuild_screen
-    e = _engine_with_screen(e, _build_screening_state(e.template, e.base_converged, e.tol, e.pf_kwargs, e.base_loadings))
+    e = _engine_with(e; screen = _build_screening_state(e.template, e.base_converged, e.tol, e.pf_kwargs, e.base_loadings))
   end
-  return (engine = e, worker = ScenarioWorker(deepcopy(e.template)))
+  data.compact_outages && (e = _engine_with_outage_solver(e))
+  return (engine = e, worker = _engine_worker(e))
 end
 
 function _engine_process_one(state, idx::Int, item)
@@ -1486,7 +1551,7 @@ reproduces [`runContingencies!`](@ref) exactly; general patch scenarios
 and metrics on the patched working copy. `net` is never mutated. The
 keyword surface matches `runContingencies!` (`vm_min_pu`, `vm_max_pu`,
 `maxIte`, `base_maxIte`, `tol`, `rescue_ladder`, the `parallel_*` overrides, `executor`,
-`max_processes`); remaining
+`max_processes`, `compact_outages`); remaining
 keywords reach the per-scenario power-flow solves. Results are returned
 in scenario order; failures are reported in the result, never thrown.
 `progress` reports the batch progress exactly as in
@@ -1539,6 +1604,7 @@ function runScenarios!(
   warm_note::Union{Nothing,Base.RefValue{String}} = nothing,
   events = ContingencyEventsConfig(),
   pairs = ContingencyPairsConfig(),
+  compact_outages::Bool = true,
   @nospecialize(progress = nothing),
   kwargs...,
 )
@@ -1549,7 +1615,7 @@ function runScenarios!(
   ladder = _validate_contingency_ladder(rescue_ladder; context = "runScenarios!: rescue_ladder")
   engine = ScenarioEngine(net; vm_min_pu = vm_min_pu, vm_max_pu = vm_max_pu, maxIte = maxIte, tol = tol, ladder = ladder, index = index, pf_kwargs = (; auto_slack = auto_slack, kwargs...), screening_mode = screening_mode, screening_margin_pct = screening_margin_pct, warm_active_set = warm_active_set, warm_note = warm_note, warm_cold_check = warm_cold_check, warm_cold_check_margin_pu = warm_cold_check_margin_pu, base_maxIte = base_maxIte, names = names)
   items = _ScenarioItem[_engine_item_from_scenario(s, index, names) for s in scenarios]
-  return _run_engine_batch(engine, items; parallel_enabled = parallel_enabled, parallel_max_tasks = parallel_max_tasks, parallel_min_work_items = parallel_min_work_items, progress = progress, executor = executor, max_processes = max_processes)
+  return _run_engine_batch(engine, items; parallel_enabled = parallel_enabled, parallel_max_tasks = parallel_max_tasks, parallel_min_work_items = parallel_min_work_items, progress = progress, executor = executor, max_processes = max_processes, compact_outages = compact_outages)
 end
 
 runScenarios!(net::Net, scenarios::Vector{Scenario}; kwargs...) = runScenarios!(net, ScenarioSet(scenarios = scenarios); kwargs...)

@@ -38,10 +38,12 @@ tables become the tap changer sets of the state estimation
 (`se_tap_changers`, origin `:powsybl`, one table changer per ratio or
 phase tap changer, side `:to`); power flow does not read them.
 
-The slack of a synchronous component follows `reference_candidate_rank`:
+The slack bus a file names (`slackTerminal`) comes first, when a unit holds
+its voltage. Otherwise the slack of a synchronous component follows
+`reference_candidate_rank`:
 a connected unit that regulates its own bus before one that regulates a
 remote bus, then the largest (rated power where the file states one, else
-`max_p`), unless `powsybl_import.slack_ids` names one. Distributed slack remains a power
+`max_p`). `powsybl_import.slack_ids` overrides both. Distributed slack remains a power
 flow option.
 
 Units follow pypowsybl (ohm, siemens, kV, degrees, MW, MVar, A) and are
@@ -49,9 +51,8 @@ converted to per unit on `powsybl_import.base_mva` and the nominal
 voltage of the element's own side; transformers are referred through the
 shared equivalent-circuit helpers. Flow sign: a PowSyBl branch column
 `p1` is positive when power enters the branch at side 1. HVDC stations
-are fixed injections by default: the rectifier draws
-`target_p / (1 - loss_factor / 100)`, the inverter injects
-`target_p * (1 - loss_factor / 100)`, as OpenLoadFlow reports them.
+are fixed injections by default: the rectifier draws `target_p`, the
+inverter injects what the losses of both stations and of the DC line leave.
 
 The two-winding transformer ratio convention was settled by the
 acceptance test against the OpenLoadFlow voltages of the

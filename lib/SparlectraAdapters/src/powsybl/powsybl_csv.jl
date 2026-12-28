@@ -138,8 +138,9 @@ the manifest names. Column types follow [`POWSYBL_SCHEMA`](@ref), never
 the data; a required column that is missing, a table that the manifest
 does not list or whose file is absent, and a row count that disagrees
 with the manifest each fail with an `ArgumentError` naming the bundle,
-the table and the column. Columns the schema does not know are kept as
-strings. A tap changer row with an empty `tap` cell carries no step: the
+the table and the column. The tables of [`POWSYBL_OPTIONAL_TABLES`](@ref)
+may be missing in the manifest and are then empty. Columns the schema does
+not know are kept as strings. A tap changer row with an empty `tap` cell carries no step: the
 changer sits at the middle of `low_tap..high_tap`, the transformer columns
 at the current tap are recomputed from the step rows, and the manifest key
 `tap_position_assumed` lists the changer for the import notice and the
@@ -153,6 +154,7 @@ function read_powsybl_bundle(dir::AbstractString)::PowsyblTables
   kwargs = Dict{Symbol,Any}()
   for name in POWSYBL_TABLE_NAMES
     entry = get(listed, name, nothing)
+    entry === nothing && name in POWSYBL_OPTIONAL_TABLES && continue
     entry === nothing && throw(_powsybl_bundle_error(dir, "table $(name) is not listed in the manifest"))
     kwargs[POWSYBL_TABLE_FIELDS[name]] = _powsybl_read_table(dir, name, entry)
   end

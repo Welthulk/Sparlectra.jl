@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 270" font-family="DejaVu Sans, Arial, sans-serif" font-size="14">
+  <!-- file: docs/src/assets/sc_contributions.svg -->
+  <!-- purpose: short-circuit current at bus C with one source after the other, and the minimum case (docs/src/short_circuit.md); symbols as in branch_pi_model.svg -->
+  <rect x="0" y="0" width="780" height="270" fill="#ffffff"/>
+  <rect x="8" y="10" width="764" height="250" rx="6" fill="#f7f4ec"/>
+  <text x="390.0" y="32" text-anchor="middle" font-size="14" fill="#2c3e50" font-weight="bold">Short-circuit current at bus C</text>
+  <text x="390.0" y="247" text-anchor="middle" font-size="12" fill="#5d6d7e">one source added after the other; the minimum has a smaller c and a weaker feeder</text>
+  <text x="218" y="66" text-anchor="end" font-size="12" fill="#2c3e50">feeder only</text>
+  <path d="M230,52 h358.3 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-358.3 z" fill="#2c3e50"/>
+  <text x="600.3" y="66" text-anchor="start" font-size="12" fill="#2c3e50" font-weight="bold">10.66 kA</text>
+  <text x="218" y="98" text-anchor="end" font-size="12" fill="#2c3e50">+ generator</text>
+  <path d="M230,84 h400.5 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-400.5 z" fill="#2c3e50"/>
+  <text x="642.5" y="98" text-anchor="start" font-size="12" fill="#2c3e50" font-weight="bold">11.90 kA</text>
+  <text x="218" y="130" text-anchor="end" font-size="12" fill="#2c3e50">+ motor</text>
+  <path d="M230,116 h413.9 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-413.9 z" fill="#2c3e50"/>
+  <text x="655.9" y="130" text-anchor="start" font-size="12" fill="#2c3e50" font-weight="bold">12.29 kA</text>
+  <text x="218" y="162" text-anchor="end" font-size="12" fill="#2c3e50">+ converter: maximum</text>
+  <path d="M230,148 h426.2 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-426.2 z" fill="#e67e22"/>
+  <text x="668.2" y="162" text-anchor="start" font-size="12" fill="#2c3e50" font-weight="bold">12.65 kA</text>
+  <text x="218" y="202" text-anchor="end" font-size="12" fill="#2c3e50">minimum</text>
+  <path d="M230,188 h360.5 a4,4 0 0 1 4,4 v12 a4,4 0 0 1 -4,4 h-360.5 z" fill="#2c3e50"/>
+  <text x="602.5" y="202" text-anchor="start" font-size="12" fill="#2c3e50" font-weight="bold">10.72 kA</text>
+  <line x1="230" y1="46" x2="230" y2="222" stroke="#5d6d7e" stroke-width="1"/>
+</svg>

@@ -1289,8 +1289,7 @@ function _applyEndTaps(store::CGMESStore, svsteps::Dict{String,Float64}, e::CIMO
       _phaseTapXCurveNotice!(store, svsteps, tc, messages; strict = strict)
       ratio = on_from_side ? ratio * pratio : ratio / pratio
       # Angle sign: an end-2 (to-side) tap angle enters NEGATED: the branch
-      # ratio is t1/t2, so θ_eff = θ1 − θ2 (standard end-referral semantics;
-      # PowSyBl does the same when moving an end-2 changer to end 1). The
+      # ratio is t1/t2, so θ_eff = θ1 − θ2 (standard end-referral semantics). The
       # deciding fixture is RealGrid: its four flowing end-2 tabular PSTs
       # reproduce the SV state only with the flip (SV-start max|F| 5 pu vs
       # 395 pu without). KNOWN AMBIGUITY: the ENTSO-E PSEI pair

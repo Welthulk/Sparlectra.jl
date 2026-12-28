@@ -14,8 +14,8 @@
 
 # file: lib/SparlectraAdapters/test/test_powsybl_importer.jl
 # purpose: the PowSyBl adapter on the five shipped bundles under
-#          test/fixtures/powsybl: bundle reader failures, the flat start
-#          on every fixture, the slack override, the N-1 outage of the PST,
+#          test/fixtures/powsybl: bundle reader failures, the regulation
+#          model of IIDM 1.18 and 1.19, the flat start on every fixture, the slack override, the N-1 outage of the PST,
 #          the SE self-test, the short-circuit sources, the import_case
 #          dispatch on both sources with the Web UI format hint, selector
 #          and staging, and the tap changer sets of the state estimation.
@@ -95,6 +95,110 @@ function _writable_copy(src::AbstractString, dst::AbstractString)
   return dst
 end
 
+# The text of an IIDM 1.17 file with its regulation in the form of schema
+# 1.18 and newer: the set points of the element as localTargetV and
+# localTargetQ, the regulation as a voltageRegulation child that carries
+# mode, regulating flag, deadband and, for a remote regulation, the target
+# and the terminal. `version` ("1_18", "1_19") goes into the namespace.
+function _iidm_with_regulation_child(source::String, version::String)::String
+  X = SparlectraAdapters.EzXML
+  doc = X.parsexml(source)
+  local_name(el) = last(split(X.nodename(el), ':'))
+  take!(el, key) = haskey(el, key) ? (v = el[key]; delete!(el, key); v) : nothing
+  set!(el, key, v) = v === nothing || (el[key] = v)
+  function child(el, name)
+    for c in X.eachelement(el)
+      local_name(c) == name && return c
+    end
+    return nothing
+  end
+  function regulation!(el, ref, attrs)
+    vr = X.addelement!(el, "voltageRegulation")
+    for (k, v) in attrs
+      set!(vr, k, v)
+    end
+    if ref !== nothing
+      X.unlink!(ref)
+      X.setnodename!(ref, "terminalRef")
+      X.link!(vr, ref)
+    end
+    return vr
+  end
+  function walk(el)
+    for c in collect(X.eachelement(el))
+      walk(c)
+    end
+    name = local_name(el)
+    if name == "generator" || name == "vscConverterStation"
+      v = take!(el, name == "generator" ? "targetV" : "voltageSetpoint")
+      set!(el, "localTargetQ", take!(el, name == "generator" ? "targetQ" : "reactivePowerSetpoint"))
+      on = take!(el, "voltageRegulatorOn")
+      ref = child(el, "regulatingTerminal")
+      set!(el, "localTargetV", ref === nothing ? v : take!(el, "equivalentLocalTargetV"))
+      regulation!(el, ref, ["targetValue" => (ref === nothing ? nothing : v), "mode" => "VOLTAGE", "regulating" => something(on, "false")])
+    elseif name == "shuntCompensator" && haskey(el, "voltageRegulatorOn")
+      v = take!(el, "targetV")
+      ref = child(el, "regulatingTerminal")
+      set!(el, "localTargetV", ref === nothing ? v : nothing)
+      regulation!(el, ref, ["targetValue" => (ref === nothing ? nothing : v), "targetDeadband" => take!(el, "targetDeadband"), "mode" => "VOLTAGE", "regulating" => take!(el, "voltageRegulatorOn")])
+    elseif name == "staticVarCompensator" && haskey(el, "regulationMode")
+      mode = take!(el, "regulationMode")
+      v = take!(el, "voltageSetpoint")
+      q = take!(el, "reactivePowerSetpoint")
+      ref = child(el, "regulatingTerminal")
+      remote_v = ref !== nothing && mode == "VOLTAGE"
+      remote_q = ref !== nothing && mode == "REACTIVE_POWER"
+      set!(el, "localTargetV", remote_v ? nothing : v)
+      set!(el, "localTargetQ", remote_q ? nothing : q)
+      regulation!(el, ref, ["targetValue" => (remote_v ? v : remote_q ? q : nothing), "mode" => mode, "regulating" => something(take!(el, "regulating"), "false")])
+    elseif startswith(name, "ratioTapChanger") && (haskey(el, "regulationMode") || child(el, "terminalRef") !== nothing)
+      regulation!(el, child(el, "terminalRef"), ["targetValue" => take!(el, "regulationValue"), "targetDeadband" => take!(el, "targetDeadband"), "mode" => something(take!(el, "regulationMode"), "VOLTAGE"), "regulating" => something(take!(el, "regulating"), "false")])
+    end
+    return nothing
+  end
+  walk(X.root(doc))
+  return replace(string(doc), "schema/iidm/1_17" => "schema/iidm/" * version)
+end
+
+# The tables of an IIDM file with the given text.
+function _iidm_tables_of(text::String)
+  return mktempdir() do dir
+    f = joinpath(dir, "case.xiidm")
+    write(f, text)
+    SparlectraAdapters.read_iidm_tables(f)
+  end
+end
+
+# A two-substation IIDM text for the constructs the fixtures do not carry:
+# generator G at bus B1 (level V1, 400 kV), load L at bus B2 (level V2), line
+# L12. `v1`, `v2`: more elements in the levels, `net`: more elements of the
+# network, `head`: attributes of the generator's regulation.
+function _iidm_small(version::String; v1::String = "", v2::String = "", net::String = "", gen::String = """voltageRegulatorOn="true" targetV="400.0" targetQ="0.0\"""")::String
+  return """
+  <?xml version="1.0" encoding="UTF-8"?>
+  <iidm:network xmlns:iidm="http://www.powsybl.org/schema/iidm/$(version)" id="small" caseDate="2026-01-01T00:00:00.000Z" forecastDistance="0" sourceFormat="test">
+    <iidm:substation id="S1">
+      <iidm:voltageLevel id="V1" nominalV="400.0" topologyKind="BUS_BREAKER">
+        <iidm:busBreakerTopology><iidm:bus id="B1"/></iidm:busBreakerTopology>
+        <iidm:generator id="G" energySource="OTHER" minP="0.0" maxP="500.0" targetP="100.0" $(gen) bus="B1" connectableBus="B1">
+          <iidm:minMaxReactiveLimits minQ="-300.0" maxQ="300.0"/>$(version in ("1_18", "1_19") ? "<iidm:voltageRegulation mode=\"VOLTAGE\" regulating=\"true\"/>" : "")
+        </iidm:generator>
+        $(v1)
+      </iidm:voltageLevel>
+    </iidm:substation>
+    <iidm:substation id="S2">
+      <iidm:voltageLevel id="V2" nominalV="400.0" topologyKind="BUS_BREAKER">
+        <iidm:busBreakerTopology><iidm:bus id="B2"/></iidm:busBreakerTopology>
+        <iidm:load id="L" loadType="UNDEFINED" p0="100.0" q0="20.0" bus="B2" connectableBus="B2"/>
+        $(v2)
+      </iidm:voltageLevel>
+    </iidm:substation>
+    <iidm:line id="L12" r="1.0" x="10.0" g1="0.0" b1="0.0" g2="0.0" b2="0.0" bus1="B1" connectableBus1="B1" voltageLevelId1="V1" bus2="B2" connectableBus2="B2" voltageLevelId2="V2"/>
+    $(net)
+  </iidm:network>
+  """
+end
+
 function run_powsybl_importer_tests()
   @testset "bundle reader failures (ieee14)" begin (function ()
     mktempdir() do dir
@@ -118,6 +222,268 @@ function run_powsybl_importer_tests()
 
   # the voltages against OpenLoadFlow are checked in fast/ref_openloadflow.jl;
   # here the same networks from a flat start with the default Q-limit hysteresis
+  # IIDM 1.18 moved the voltage regulation from attributes of the element
+  # into a voltageRegulation child. The same network in the forms of 1.17,
+  # 1.18 and 1.19 gives the same tables, so the same regulating generators,
+  # converter stations, compensators, shunts and tap changers.
+  @testset "regulation model of IIDM 1.18 and 1.19 (every fixture)" begin (function ()
+    for case in _POWSYBL_CASES
+      file = joinpath(_powsybl_fixture(case), case * ".xiidm")
+      source = read(file, String)
+      old = SparlectraAdapters.read_iidm_tables(file)
+      @test count(old.generators.voltage_regulator_on) > 0
+      for version in ("1_18", "1_19")
+        text = _iidm_with_regulation_child(source, version)
+        @test !occursin("voltageRegulatorOn", text) && !occursin("regulatingTerminal", text)
+        new = mktempdir() do dir
+          f = joinpath(dir, case * ".xiidm")
+          write(f, text)
+          SparlectraAdapters.read_iidm_tables(f)
+        end
+        @test new.manifest["iidm_version"] == version
+        differing = [name for name in SparlectraAdapters.POWSYBL_TABLE_NAMES if !isequal(SparlectraAdapters.powsybl_table(old, name), SparlectraAdapters.powsybl_table(new, name))]
+        @test isempty(differing)
+        # a network without complete set points carries another schema name
+        case == "ieee14" && @test _iidm_tables_of(replace(text, "schema/iidm/" => "schema/iidm/equipment/")).generators.voltage_regulator_on == old.generators.voltage_regulator_on
+        isempty(differing) || println("      IIDM $(version) of $(case) differs in: ", join(differing, ", "))
+      end
+    end
+    # a schema version above the newest one the reader knows is refused by name
+    mktempdir() do dir
+      f = joinpath(dir, "newer.xiidm")
+      write(f, replace(read(joinpath(_powsybl_fixture("ieee14"), "ieee14.xiidm"), String), "schema/iidm/1_17" => "schema/iidm/1_20"))
+      err = @test_throws ArgumentError SparlectraAdapters.read_iidm_tables(f)
+      @test occursin("1.20", err.value.msg) && occursin("iidm.export.xml.version", err.value.msg)
+    end
+  end)() end
+
+  @testset "constructs of the IIDM schema versions" begin (function ()
+    SA = SparlectraAdapters
+    build(t) = build_net_from_powsybl(t, PowsyblAdapterOptions())
+    same(a, b) = all(name -> isequal(SA.powsybl_table(a, name), SA.powsybl_table(b, name)), SA.POWSYBL_TABLE_NAMES)
+    ieee14 = read(joinpath(_powsybl_fixture("ieee14"), "ieee14.xiidm"), String)
+    base14 = _iidm_tables_of(ieee14)
+    # the shunt element is named <shunt> up to 1.15
+    @test !isempty(base14.shunt_compensators.id)
+    @test same(base14, _iidm_tables_of(replace(ieee14, "iidm:shuntCompensator" => "iidm:shunt")))
+    # a subnetwork is part of the network
+    first_child = first(findfirst("<iidm:substation", ieee14))
+    closing = first(findlast("</iidm:network>", ieee14))
+    nested = ieee14[1:first_child-1] * "<iidm:network id=\"sub\">" * ieee14[first_child:closing-1] * "</iidm:network>" * ieee14[closing:end]
+    @test same(base14, _iidm_tables_of(nested))
+    # set points of a static var compensator up to 1.2
+    four = read(joinpath(_powsybl_fixture("four_substations"), "four_substations.xiidm"), String)
+    old_names = replace(four, r"<iidm:staticVarCompensator[^>]*>" => s -> replace(s, "voltageSetpoint" => "voltageSetPoint", "reactivePowerSetpoint" => "reactivePowerSetPoint"))
+    @test old_names != four
+    @test same(_iidm_tables_of(four), _iidm_tables_of(old_names))
+
+    # generation at a boundary: subtracted from the injection there
+    boundary = """<iidm:danglingLine id="D" p0="50.0" q0="30.0" r="1.0" x="10.0" g="0.0" b="0.0" generationMinP="0.0" generationMaxP="900.0" generationVoltageRegulationOn="true" generationTargetP="440.0" generationTargetV="400.0" generationTargetQ="10.0" bus="B2" connectableBus="B2"/>"""
+    t = _iidm_tables_of(_iidm_small("1_15"; v2 = boundary))
+    @test (t.dangling_lines.p0, t.dangling_lines.q0) == ([-390.0], [20.0])
+    _, report = build(t)
+    @test any(m -> occursin("boundary line D", m) && occursin("fixed injection", m), report.messages)
+
+    # a tie line with its halves inline (before 1.10) is the pair of
+    # boundary lines newer versions write
+    inline = """<iidm:tieLine id="T" name="tie" ucteXnodeCode="X" bus1="B1" connectableBus1="B1" voltageLevelId1="V1" bus2="B2" connectableBus2="B2" voltageLevelId2="V2" id_1="T1" r_1="0.5" x_1="5.0" g1_1="0.0" b1_1="1.0E-5" g2_1="0.0" b2_1="1.0E-5" id_2="T2" r_2="0.7" x_2="7.0" g1_2="1.0E-6" b1_2="1.0E-5" g2_2="0.0" b2_2="1.0E-5"><iidm:currentLimits1 permanentLimit="1000.0"/></iidm:tieLine>"""
+    half(id, r, x, g, b, bus, limit) = """<iidm:danglingLine id="$(id)" p0="0.0" q0="0.0" r="$(r)" x="$(x)" g="$(g)" b="$(b)" pairingKey="X" bus="$(bus)" connectableBus="$(bus)">$(limit)</iidm:danglingLine>"""
+    old_tie = _iidm_tables_of(_iidm_small("1_9"; net = inline))
+    new_tie = _iidm_tables_of(_iidm_small("1_11"; v1 = half("T1", 0.5, 5.0, 0.0, 2.0e-5, "B1", "<iidm:currentLimits permanentLimit=\"1000.0\"/>"), v2 = half("T2", 0.7, 7.0, 1.0e-6, 2.0e-5, "B2", ""), net = """<iidm:tieLine id="T" name="tie" danglingLineId1="T1" danglingLineId2="T2"/>"""))
+    @test same(old_tie, new_tie)
+    onet, _ = build(old_tie)
+    @test length(onet.branchVec) == 3
+    @test onet.branchVec[2].sn_MVA ≈ sqrt(3.0) * 400.0 * 1000.0 / 1000.0
+
+    # state on the busbar sections (1.0), fictitious injections of nodes
+    nodes = """<iidm:voltageLevel id="V3" nominalV="400.0" topologyKind="NODE_BREAKER"><iidm:nodeBreakerTopology><iidm:busbarSection id="BB" node="0" v="396.0" angle="-2.5"/><iidm:switch id="SW" kind="BREAKER" retained="false" open="false" node1="0" node2="1"/><iidm:inj node="1" fictitiousP0="3.0" fictitiousQ0="1.0"/></iidm:nodeBreakerTopology><iidm:load id="L3" loadType="UNDEFINED" p0="1.0" q0="0.0" node="1"/></iidm:voltageLevel>"""
+    t = _iidm_tables_of(_iidm_small("1_0"; net = nodes))
+    k = findfirst(==("V3_0"), t.bus_breaker_view_buses.id)
+    @test (t.bus_breaker_view_buses.v_mag[k], t.bus_breaker_view_buses.v_angle[k]) == (396.0, -2.5)
+    @test (t.bus_breaker_view_buses.fictitious_p0[k], t.bus_breaker_view_buses.fictitious_q0[k]) == (3.0, 1.0)
+    fnet, _ = build(t)
+    @test sum(something(p.pVal, 0.0) for p in fnet.prosumpsVec if !Sparlectra.isGenerator(p)) ≈ 100.0 + 1.0 + 3.0
+
+    # elements the reader does not know are named
+    t = _iidm_tables_of(_iidm_small("1_17"; net = "<iidm:dcNode id=\"N1\" nominalV=\"500.0\"/><iidm:dcNode id=\"N2\" nominalV=\"500.0\"/>"))
+    @test any(m -> occursin("2 element(s) dcNode", m), last(build(t)).messages)
+  end)() end
+
+  @testset "batteries, limit groups and capability planes of IIDM" begin (function ()
+    SA = SparlectraAdapters
+    build(t) = build_net_from_powsybl(t, PowsyblAdapterOptions())
+    battery(attrs, children = "") = """<iidm:battery id="B" $(attrs) minP="-50.0" maxP="50.0" bus="B2" connectableBus="B2"><iidm:minMaxReactiveLimits minQ="-40.0" maxQ="40.0"/>$(children)</iidm:battery>"""
+    unit(net) = net.prosumpsVec[findfirst(p -> p.maxP == 50.0, net.prosumpsVec)]
+    type_of(net, bus) = Sparlectra.getNodeType(net.nodeVec[net.busDict[bus]])
+    # the set points: p0, q0 before 1.8, targetP, targetQ up to 1.17,
+    # localTargetQ from 1.18
+    gen18 = """localTargetV="400.0" localTargetQ="0.0\""""
+    for (version, attrs, gen) in (("1_7", "p0=\"30.0\" q0=\"5.0\"", nothing), ("1_15", "targetP=\"30.0\" targetQ=\"5.0\"", nothing), ("1_19", "targetP=\"30.0\" localTargetQ=\"5.0\"", gen18))
+      t = _iidm_tables_of(gen === nothing ? _iidm_small(version; v2 = battery(attrs)) : _iidm_small(version; v2 = battery(attrs), gen = gen))
+      net, report = build(t)
+      @test (t.batteries.target_p, t.batteries.target_q, t.batteries.voltage_regulator_on) == ([30.0], [5.0], [false])
+      @test (unit(net).pVal, unit(net).qVal, unit(net).minQ, unit(net).maxQ) == (30.0, 5.0, -40.0, 40.0)
+      @test type_of(net, "B2") == Sparlectra.PQ
+      @test report.counts["battery"].built == 1
+      # the flow over the line: load minus battery
+      _, erg = runpf!(net, 20, 1.0e-10, 0)
+      @test erg == 0
+    end
+    # voltage regulation: the extension before 1.18, a child since
+    extension = """<iidm:extension id="B"><vr:voltageRegulation xmlns:vr="http://www.itesla_project.eu/schema/iidm/ext/voltage_regulation/1_12" voltageRegulatorOn="true" targetV="404.0"/></iidm:extension>"""
+    old = _iidm_tables_of(_iidm_small("1_15"; v2 = battery("targetP=\"30.0\" targetQ=\"5.0\""), net = extension))
+    new = _iidm_tables_of(_iidm_small("1_19"; v2 = battery("targetP=\"30.0\" localTargetQ=\"5.0\" localTargetV=\"404.0\"", "<iidm:voltageRegulation mode=\"VOLTAGE\" regulating=\"true\"/>"), gen = gen18))
+    @test isequal(old.batteries, new.batteries)
+    vnet, _ = build(old)
+    @test type_of(vnet, "B2") == Sparlectra.PV
+    @test unit(vnet).vm_pu ≈ 404.0 / 400.0
+    # a bundle keeps the table, one written without it reads as empty
+    mktempdir() do dir
+      SA.write_powsybl_bundle(old, dir)
+      @test isequal(read_powsybl_bundle(dir).batteries, old.batteries)
+      manifest = SA.scf_json_parse(read(joinpath(dir, "manifest.json"), String))
+      delete!(manifest["tables"], "batteries")
+      write(joinpath(dir, "manifest.json"), SA.scf_json_string(manifest))
+      @test isempty(read_powsybl_bundle(dir).batteries.id)
+    end
+
+    # limit groups: only the selected ones rate the branch
+    groups = """<iidm:operationalLimitsGroup1 id="summer"><iidm:currentLimits permanentLimit="500.0"/></iidm:operationalLimitsGroup1><iidm:operationalLimitsGroup1 id="winter, &quot;cold&quot;"><iidm:currentLimits permanentLimit="800.0"/></iidm:operationalLimitsGroup1>"""
+    line(selection) = """<iidm:line id="LG" $(selection) r="1.0" x="10.0" bus1="B1" connectableBus1="B1" voltageLevelId1="V1" bus2="B2" connectableBus2="B2" voltageLevelId2="V2">$(groups)</iidm:line>"""
+    rating(version, selection) = last(first(build(_iidm_tables_of(_iidm_small(version; net = line(selection))))).branchVec).sn_MVA
+    mva(ampere) = sqrt(3.0) * 400.0 * ampere / 1000.0
+    @test rating("1_15", "selectedOperationalLimitsGroupId1=\"summer\"") ≈ mva(500.0)
+    @test rating("1_17", "selectedOperationalLimitsGroupIds1=\"&quot;winter, &quot;&quot;cold&quot;&quot;&quot;\"") ≈ mva(800.0)
+    @test rating("1_17", "selectedOperationalLimitsGroupIds1=\"&quot;winter, &quot;&quot;cold&quot;&quot;&quot;,summer\"") ≈ mva(500.0)
+    @test rating("1_17", "") === nothing
+
+    # capability planes at P = 100 MW and U = 400 kV:
+    # Q + 0.5 P >= -100 gives Q >= -150, Q + 0.1 U + 0.2 P <= 160 gives Q <= 100
+    planes = """<iidm:reactiveCapabilityShape><iidm:plane coeffU="0.0" coeffP="0.5" coeffQ="1.0" rhs="-100.0" isGreaterOrEqual="true"/><iidm:plane coeffU="0.1" coeffP="0.2" coeffQ="1.0" rhs="160.0" isGreaterOrEqual="false"/></iidm:reactiveCapabilityShape>"""
+    t = _iidm_tables_of(replace(_iidm_small("1_19"; gen = gen18), "<iidm:minMaxReactiveLimits minQ=\"-300.0\" maxQ=\"300.0\"/>" => planes))
+    @test only(t.generators.min_q_at_target_p) ≈ -150.0
+    @test only(t.generators.max_q_at_target_p) ≈ 100.0
+  end)() end
+
+  @testset "equipment of IIDM files beyond the fixtures" begin (function ()
+    build(t; opts...) = build_net_from_powsybl(t, PowsyblAdapterOptions(; opts...))
+    named(report, text) = count(m -> occursin(text, m), report.messages)
+    level(id, kv, bus, inner) = """<iidm:voltageLevel id="$(id)" nominalV="$(kv)" topologyKind="BUS_BREAKER"><iidm:busBreakerTopology><iidm:bus id="$(bus)"/></iidm:busBreakerTopology>$(inner)</iidm:voltageLevel>"""
+
+    # a section of a nonlinear shunt states the sum up to itself
+    shunt(n) = """<iidm:shuntCompensator id="C" sectionCount="$(n)" voltageRegulatorOn="false" bus="B2" connectableBus="B2"><iidm:shuntNonLinearModel><iidm:section b="1.0E-4"/><iidm:section b="2.5E-4" g="1.0E-6"/><iidm:section b="4.0E-4"/></iidm:shuntNonLinearModel></iidm:shuntCompensator>"""
+    sh = _iidm_tables_of(_iidm_small("1_17"; v2 = shunt(2))).shunt_compensators
+    @test (only(sh.b), only(sh.g)) == (2.5e-4, 1.0e-6)
+    @test named(last(build(_iidm_tables_of(_iidm_small("1_17"; v2 = shunt(5))))), "sectionCount 5 of 3 sections") == 1
+
+    # what is no number, and a namespace without a version, is refused
+    small = _iidm_small("1_17")
+    for (from, to, what) in (("r=\"1.0\"", "r=\"1,0\"", "r=\"1,0\" of <line> L12 is not a number"), ("schema/iidm/1_17", "schema/iidm", "no schema version"))
+      err = @test_throws ArgumentError _iidm_tables_of(replace(small, from => to; count = 1))
+      @test occursin(what, err.value.msg)
+    end
+
+    # load models are named, the load stays constant power
+    zip = replace(small, "bus=\"B2\" connectableBus=\"B2\"/>" => "bus=\"B2\" connectableBus=\"B2\"><iidm:zipModel c0p=\"0.0\" c1p=\"0.0\" c2p=\"1.0\" c0q=\"0.0\" c1q=\"0.0\" c2q=\"1.0\"/></iidm:load>"; count = 1)
+    @test named(last(build(_iidm_tables_of(zip))), "load L: zipModel not read") == 1
+
+    # two retained switches in series keep the node between them
+    series = """<iidm:voltageLevel id="V3" nominalV="400.0" topologyKind="NODE_BREAKER"><iidm:nodeBreakerTopology><iidm:busbarSection id="BB" node="0"/><iidm:switch id="S1" kind="BREAKER" retained="true" open="false" node1="0" node2="1"/><iidm:switch id="S2" kind="BREAKER" retained="true" open="false" node1="1" node2="2"/></iidm:nodeBreakerTopology><iidm:load id="L3" p0="7.0" q0="1.0" node="2"/></iidm:voltageLevel>"""
+    link3 = """<iidm:line id="L13" r="1.0" x="10.0" bus1="B1" connectableBus1="B1" voltageLevelId1="V1" node2="0" voltageLevelId2="V3"/>"""
+    t = _iidm_tables_of(_iidm_small("1_17"; net = series * link3))
+    @test filter(startswith("V3"), t.bus_breaker_view_buses.id) == ["V3_0", "V3_1", "V3_2"]
+    net, _ = build(t)
+    @test length(net.linkVec) == 2
+    _, erg = runpf!(net, 20, 1.0e-10, 0)
+    @test erg == 0
+    @test net.nodeVec[net.busDict["V3_2"]]._vm_pu ≈ net.nodeVec[net.busDict["V3_0"]]._vm_pu
+
+    # a static var compensator that regulates a bus of another nominal
+    # voltage: 396 kV at a 400 kV bus are 0.99 pu
+    svc = """<iidm:staticVarCompensator id="SV" bMin="-0.002" bMax="0.002" voltageSetpoint="396.0" regulationMode="VOLTAGE" regulating="true" bus="B3" connectableBus="B3"><iidm:regulatingTerminal id="L"/></iidm:staticVarCompensator>"""
+    l23 = """<iidm:line id="L23" r="1.0" x="10.0" bus1="B2" connectableBus1="B2" voltageLevelId1="V2" bus2="B3" connectableBus2="B3" voltageLevelId2="V3"/>"""
+    remote = _iidm_tables_of(_iidm_small("1_17"; net = level("V3", 380.0, "B3", svc) * l23))
+    net, report = build(remote)
+    @test named(report, "svc SV: remote voltage control of bus B2 at 0.99 pu attached") == 1
+    ctl = only(Sparlectra.machine_controllers(net))
+    @test ctl.target_vm_pu ≈ 0.99
+    net, report = build(remote; remote_regulation = :pq)
+    @test isempty(Sparlectra.machine_controllers(net))
+    @test named(report, "svc SV regulates bus") == 1
+
+    # the limits of a three-winding transformer rate its own legs
+    leg(k, bus, lv) = "r$(k)=\"0.5\" x$(k)=\"10.0\" g$(k)=\"0.0\" b$(k)=\"0.0\" ratedU$(k)=\"400.0\" bus$(k)=\"$(bus)\" connectableBus$(k)=\"$(bus)\" voltageLevelId$(k)=\"$(lv)\""
+    t3 = """<iidm:threeWindingsTransformer id="T3" ratedU0="400.0" $(leg(1, "B1", "V1")) $(leg(2, "B2", "V2")) $(leg(3, "B3", "V3"))><iidm:operationalLimitsGroup1 id="A"><iidm:currentLimits permanentLimit="500.0"/></iidm:operationalLimitsGroup1><iidm:operationalLimitsGroup2 id="A"><iidm:currentLimits permanentLimit="300.0"><iidm:temporaryLimit name="T" acceptableDuration="600" value="400.0"/></iidm:currentLimits></iidm:operationalLimitsGroup2></iidm:threeWindingsTransformer>"""
+    t3 = replace(t3, "ratedU0=" => "selectedOperationalLimitsGroupId1=\"A\" selectedOperationalLimitsGroupId2=\"A\" ratedU0=")
+    net, report = build(_iidm_tables_of(_iidm_small("1_15"; net = level("V3", 400.0, "B3", """<iidm:load id="L3" p0="7.0" q0="1.0" bus="B3" connectableBus="B3"/>""") * t3)))
+    legs = Dict(getCompName(br.comp) => br.sn_MVA for br in net.branchVec)
+    @test legs["T3_leg1"] ≈ sqrt(3.0) * 400.0 * 500.0 / 1000.0
+    @test legs["T3_leg2"] ≈ sqrt(3.0) * 400.0 * 300.0 / 1000.0
+    @test legs["T3_leg3"] === nothing
+    @test report.temporary_limits["T3_leg2"] == [(600, 400.0)]
+
+    # two tie lines with one key meet at two X-nodes; the injection at a
+    # paired boundary line stands for the network the other half brings
+    half(id, bus, p0) = """<iidm:danglingLine id="$(id)" p0="$(p0)" q0="0.0" r="0.5" x="5.0" g="0.0" b="0.0" pairingKey="X" bus="$(bus)" connectableBus="$(bus)"/>"""
+    tie(k) = """<iidm:tieLine id="T$(k)" danglingLineId1="A$(k)" danglingLineId2="B$(k)"/>"""
+    net, report = build(_iidm_tables_of(_iidm_small("1_11"; v1 = half("A1", "B1", 25.0) * half("A2", "B1", 0.0), v2 = half("B1", "B2", 0.0) * half("B2", "B2", 0.0), net = tie(1) * tie(2))))
+    @test issubset(["X_xnode", "T2_xnode"], keys(net.busDict))
+    @test length(net.branchVec) == 5
+    @test named(report, "tie_line T1: injection of A1 (25.0 MW, 0.0 MVAr) not used") == 1
+    @test sum(something(p.pVal, 0.0) for p in net.prosumpsVec if !Sparlectra.isGenerator(p)) ≈ 100.0
+  end)() end
+
+  # the powers of the converter stations against the solution in the file
+  @testset "HVDC losses and converter limits (four_substations)" begin (function ()
+    source = read(joinpath(_powsybl_fixture("four_substations"), "four_substations.xiidm"), String)
+    solved = read_powsybl_bundle(_powsybl_fixture("four_substations"))
+    net, _ = build_net_from_powsybl(solved, PowsyblAdapterOptions())
+    injected(id) = only(p for p in net.prosumpsVec if getCompName(p.comp) == id)
+    for table in (solved.lcc_converter_stations, solved.vsc_converter_stations), i in eachindex(table.id)
+      ps = injected(table.id[i])
+      drawn = Sparlectra.isGenerator(ps) ? -ps.pVal : ps.pVal
+      @test drawn ≈ table.p[i] atol = 1.0e-3
+    end
+    # without results in the file the reactive limits of a station are those
+    # at the set point of its line
+    with_p = _iidm_tables_of(source).vsc_converter_stations
+    bare = replace(source, r"<iidm:vscConverterStation[^>]*>" => s -> replace(s, r" p=\"[^\"]*\"" => "", r" q=\"[^\"]*\"" => ""))
+    @test bare != source
+    without = _iidm_tables_of(bare).vsc_converter_stations
+    @test without.min_q_at_target_p ≈ with_p.min_q_at_target_p rtol = 0.05
+    @test without.max_q_at_target_p ≈ with_p.max_q_at_target_p rtol = 0.05
+  end)() end
+
+  @testset "XML layer of the IIDM reader" begin (function ()
+    SA = SparlectraAdapters
+    text = _iidm_small("1_17")
+    base = _iidm_tables_of(text)
+    # what XML allows around the elements changes nothing
+    dressed = replace(text, "<iidm:substation id=\"S2\">" => "<!-- a <comment> with -- > --><?tool x?><![CDATA[a < b]]><iidm:substation id='S2' >", "r=\"1.0\" x=\"10.0\"" => "\n   r = \"1.0\"\tx\n=\n\"10.0\"")
+    @test isequal(_iidm_tables_of(dressed).lines, base.lines)
+    @test _iidm_tables_of(dressed).substations.id == ["S1", "S2"]
+    # entities, and an encoding other than UTF-8
+    @test _iidm_tables_of(replace(text, "id=\"L12\"" => "id=\"A&amp;B &lt;&#228;&#x20AC;&gt;\"")).lines.id == ["A&B <ä€>"]
+    latin = replace(replace(text, "encoding=\"UTF-8\"" => "encoding=\"ISO-8859-1\""), "id=\"L12\"" => "id=\"Köln\"")
+    mktempdir() do dir
+      f = joinpath(dir, "latin.xiidm")
+      write(f, UInt8[UInt8(c) for c in lstrip(latin)])
+      @test SA.read_iidm_tables(f).lines.id == ["Köln"]
+    end
+    # a text that is not well-formed fails with the line
+    for (from, to, what) in (("</iidm:substation>", "", "does not match"), ("id=\"L12\"", "id=L12", "without quotes"), ("id=\"L12\"", "id=\"&nix;\"", "unknown entity"), ("</iidm:network>", "", "not closed"), ("</iidm:network>", "</iidm:network><b/>", "second root"))
+      err = @test_throws ArgumentError _iidm_tables_of(replace(text, from => to; count = 1))
+      @test occursin("not well-formed XML, line", err.value.msg) && occursin(what, err.value.msg)
+    end
+    # numbers are the nearest Float64, as parse gives it
+    numbers = String["0", "-0.0", "1", "1.1", "-12.5e-3", "1E22", "1e23", "123456789012345678901", "0.1234567890123456789", "4.9E-324", "1.7976931348623157E308", "9007199254740993", "+3.5", ".5", "5.", "0.30000000000000004", "9.65E-5"]
+    append!(numbers, string.(reinterpret.(Float64, hash.(1:2000))))
+    filter!(s -> tryparse(Float64, s) !== nothing, numbers)
+    doc = SA._iidm_scan("<a>" * join("<b p=\"$(s)\"/>" for s in numbers) * "</a>", "numbers")
+    read_back = Float64[SA._iidm_float(a, SparlectraAdapters.key"p") for (_, a, _) in SA._IidmChildren(doc, 1)]
+    @test all(isequal.(read_back, parse.(Float64, numbers)))
+  end)() end
+
   @testset "flat start converges (every fixture)" begin (function ()
     for case in _POWSYBL_CASES
       tables = read_powsybl_bundle(_powsybl_fixture(case))
@@ -146,6 +512,50 @@ function run_powsybl_importer_tests()
     _, unknown = build_net_from_powsybl(tables, PowsyblAdapterOptions(slack_ids = ["NOPE"]))
     @test unknown.slack[1].generator == "B1-G"
     @test any(m -> occursin("NOPE", m), unknown.messages)
+  end)() end
+
+  # the slackTerminal extension names a terminal: of a unit, a load, or one
+  # side of a line; the best voltage-holding unit of that bus gets the
+  # reference, and a bus without one leaves the choice to the ranking
+  @testset "slack bus of the file (ieee14)" begin (function ()
+    text = read(joinpath(_powsybl_fixture("ieee14"), "ieee14.xiidm"), String)
+    terminal = "<slt:slackTerminal id=\"B1-G\"/>"
+    @test occursin(terminal, text)
+    slack(entry; opts...) = build_net_from_powsybl(_iidm_tables_of(replace(text, terminal => entry)), PowsyblAdapterOptions(; opts...))
+    for (entry, unit) in (
+      (terminal, "B1-G"),
+      ("<slt:slackTerminal id=\"B6-L\"/>", "B6-G"),
+      ("<slt:slackTerminal id=\"L6-12-1\" side=\"ONE\"/>", "B6-G"),
+      ("<slt:slackTerminal id=\"L2-3-1\" side=\"TWO\"/>", "B3-G"),
+    )
+      net, report = slack(entry)
+      @test (entry, only(report.slack).generator, only(report.slack).reason) == (entry, unit, "slack bus of the file")
+      @test net.slackVec == [net.busDict[first(split(unit, '-'))]]
+    end
+    _, override = slack("<slt:slackTerminal id=\"B6-L\"/>"; slack_ids = ["B2-G"])
+    @test (override.slack[1].generator, override.slack[1].reason) == ("B2-G", "override")
+    for entry in ("<slt:slackTerminal id=\"L6-12-1\" side=\"TWO\"/>", "")
+      _, ranked = slack(entry)
+      @test ranked.slack[1].generator == "B1-G"
+      @test startswith(ranked.slack[1].reason, "largest unit")
+      @test any(m -> occursin("slack bus B12 of the file not used", m), ranked.messages) == !isempty(entry)
+    end
+  end)() end
+
+  @testset "elements carry the ids of the file" begin (function ()
+    ids(v) = sort(collect(String, v))
+    for case in ("ieee14", "four_substations", "eurostag_tie_lines")
+      tables = SparlectraAdapters.read_iidm_tables(joinpath(_powsybl_fixture(case), case * ".xiidm"))
+      net, _ = build_net_from_powsybl(tables, PowsyblAdapterOptions())
+      branches = ids(br.comp.cName for br in net.branchVec)
+      @test branches == ids(vcat(tables.lines.id, tables.two_windings_transformers.id, tables.dangling_lines.id))
+      units = Set(ps.comp.cName for ps in net.prosumpsVec)
+      @test issubset(vcat(tables.generators.id, tables.loads.id, tables.vsc_converter_stations.id, tables.lcc_converter_stations.id), units)
+      @test ids(sh.comp.cName for sh in net.shuntVec) == ids(tables.shunt_compensators.id)
+    end
+    # the names of the N-1 output are the ids of the file
+    net, _ = build_net_from_powsybl(read_powsybl_bundle(_powsybl_fixture("ieee14")), PowsyblAdapterOptions())
+    @test "L1-2-1" in [only(c.elements) for c in generateN1Branches(net)]
   end)() end
 
   # block E.1 (0.20.0): the PST of four_substations carries its magnetizing

@@ -101,6 +101,7 @@ function calcNetLosses!(net::Net, V::Vector{ComplexF64})
     if state == :open
       @debug "Branch: $(br.comp.cName) is out of service"
       setBranchLosses!(br, 0.0, 0.0)
+      _clear_branch_flow!(br)
       br.open_end_vm_pu = nothing
       br.open_end_va_deg = nothing
       continue

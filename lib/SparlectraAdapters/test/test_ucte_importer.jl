@@ -87,10 +87,48 @@ function run_ucte_importer_tests()
     @test vm("DSUEDA22") ≈ vm("DSUEDA21") atol = 1e-10
   end)() end
 
+  # the format has no shunt element: a reactor or a capacitor is a line with
+  # R = X = 0, its B is a shunt at the joined bus
+  @testset "UCTE shunt written as a line without impedance" begin (function ()
+    mktempdir() do d
+      # -346.260 uS at 380 kV: a reactor of 50.0 MVAr at 380 kV
+      build(status, b, shunt = "AAAAAA11") = begin
+        line(n1, n2, k, st, r, x, b, name) = string(n1, " ", n2, " ", k, " ", st, " ", rpad(r, 6), " ", rpad(x, 6), " ", lpad(b, 8), "   2000 ", name)
+        node = "RRRRRR11 REACTOR      0 0 380.00 0.00000 0.00000 0.00000 0.00000"
+        p = _ucte_file(d, "shunt.uct", ["##C 2007.05.01", "##N", "##ZAA", _UCTE_SLACK_A, _UCTE_NODE_B380, node, "##L",
+                                        line("AAAAAA11", "BBBBBB11", 1, 0, "3.0000", "30.000", "0.0000", "LINE"), line("BBBBBB11", shunt, 1, status, "0.0000", "0.0000", b, "REACTOR 1")])
+        msgs = String[]
+        net = createNetFromUCTEFile(p; messages = msgs)
+        _, erg = runpf!(net, 50, 1e-10, 0)
+        @test erg == 0
+        (net = net, msgs = msgs, v = net.nodeVec[net.busDict["BBBBBB11"]]._vm_pu)
+      end
+      plain = build(0, "0.0000", "RRRRRR11")
+      @test isempty(plain.net.shuntVec)
+      with = build(0, "-346.260", "RRRRRR11")
+      sh = only(with.net.shuntVec)
+      @test sh.comp.cName == "REACTOR 1"
+      @test imag(sh.y_pu_shunt) ≈ -0.5 atol = 1e-5
+      @test any(m -> occursin("mapped as a bus link, reactor of -50.0 MVAr at 1 pu on BBBBBB11", m), with.msgs)
+      # hand calculation at no load: V_B = V_A / |1 + z (jb)|, z = (3 + j30) / 1444
+      z = complex(3.0, 30.0) / 1444.0
+      @test plain.v ≈ 400.0 / 380.0 atol = 1e-9
+      @test with.v ≈ (400.0 / 380.0) / abs(1 + z * im * imag(sh.y_pu_shunt)) atol = 1e-8
+      # a capacitor raises the voltage, out of service there is no shunt
+      @test build(0, "346.2600", "RRRRRR11").v > plain.v
+      off = build(8, "-346.260", "RRRRRR11")
+      @test isempty(off.net.shuntVec)
+      # the same device as a line from the node to itself
+      loop = build(0, "-346.260", "BBBBBB11")
+      @test loop.v ≈ with.v atol = 1e-10
+      @test isempty(loop.net.linkVec)
+    end
+  end)() end
+
   @testset "UCTE regulation against the format formulas" begin (function ()
     mktempdir() do d
       # hand calculation, UCTE-DEF chapter 4 with node 2 = (U2/U1) / rho *
-      # exp(j alpha) * node 1 at no load (the reading of the PowSyBl import)
+      # exp(j alpha) * node 1 at no load
       # asymmetrical, theta = 60 deg, n' = 5, du = 1.5 %:
       #   alpha = atan(n'du sin(theta) / (1 + n'du cos(theta)))
       #   rho = 1 / sqrt((n'du sin(theta))^2 + (1 + n'du cos(theta))^2)

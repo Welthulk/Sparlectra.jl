@@ -700,6 +700,13 @@ function setBranchFlow!(branch::Branch, tfBranchFlow::BranchFlow, fBranchFlow::B
   branch.fBranchFlow = fBranchFlow
 end
 
+# no result: a branch that is out of service in this run keeps no flow of an earlier one
+function _clear_branch_flow!(branch::Branch)
+  branch.tBranchFlow = nothing
+  branch.fBranchFlow = nothing
+  return branch
+end
+
 """
     branch_terminal_state(br::Branch) -> Symbol
 
@@ -972,10 +979,9 @@ function calcBranchRatio(branch::Branch)::ComplexF64
 end
 
 function getBranchComp(Vn_kV::Float64, from::Int, to::Int, idx::Int, kind::String)
-  cTyp = toComponentTyp("Branch")
-  name = "B_$(kind)_$(string(convert(Int,trunc(Vn_kV))))_$(Int(from))_$(Int(to))"
-  cID = "#" * name * "#" * string(idx)
-  return ImpPGMComp(cID, name, cTyp, Vn_kV, from, to)
+  name = _join_name("B_", kind, "_", convert(Int, trunc(Vn_kV)), "_", from, "_", to)
+  cID = _join_name("#", name, "#", idx)
+  return ImpPGMComp(cID, name, BranchC, Vn_kV, from, to)
 end
 
 # The element a branch was built from: :line (ACLineSegment), :transformer
