@@ -196,14 +196,24 @@ Workshops and training are offered separately by the author.
 
 ## Citing
 
+In a bachelor's or master's thesis, a report or a paper:
+
+> Schmitz, U. (2026). *Sparlectra.jl: A Power-Flow and State-Estimation Framework in Julia* (Version 2.3.0) [Computer software]. <https://github.com/Welthulk/Sparlectra.jl>
+
+In LaTeX:
+
 ```bibtex
 @software{sparlectra_jl,
-  title  = {Sparlectra.jl: A Power-Flow and State-Estimation Framework in Julia},
-  author = {Schmitz, Udo},
-  year   = {2026},
-  url    = {https://github.com/Welthulk/Sparlectra.jl}
+  title   = {Sparlectra.jl: A Power-Flow and State-Estimation Framework in Julia},
+  author  = {Schmitz, Udo},
+  year    = {2026},
+  version = {2.3.0},
+  url     = {https://github.com/Welthulk/Sparlectra.jl}
 }
 ```
+
+Take the version you worked with and the year it came out. Add the date you
+opened the link if your university asks for it.
 
 ## License
 
