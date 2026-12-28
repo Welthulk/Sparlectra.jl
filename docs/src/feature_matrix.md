@@ -44,7 +44,7 @@ What Sparlectra can do. Details are on the linked pages.
 | Failures per case | ✅ | | [Contingency](contingency.md) |
 | Parallel execution | ✅ | | [Parallel execution](@ref parallel_execution_processes) |
 | Injection batches | ✅ | `runInjectionBatch` | [Injection batch](@ref contingency_injection_batch) |
-| Remedial actions | ✅ | `runRemedialActions` | [Remedial actions](@ref contingency_remedial) |
+| Remedial actions after an outage | ✅ | `runRemedialActions`, `actions` in the case file, **Scenarios** in the Web UI | [Remedial actions](@ref contingency_remedial) |
 | Results, report | ✅ | | [Contingency](contingency.md) |
 | Web UI | ✅ | | [Web UI](webui.md) |
 
@@ -133,3 +133,4 @@ What Sparlectra can do. Details are on the linked pages.
 | Run API | ✅ | | [Programmatic API](programmatic_api.md) |
 | Service | ✅ | | [Service](powerflow_service.md) |
 | Web UI | ✅ | | [Web UI](webui.md) |
+| Workshops in Jupyter | ✅ | page **Workshops** in the Web UI | [Workshops page](@ref webui_workshops) |
