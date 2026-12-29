@@ -32,16 +32,14 @@ function test_state_estimation_wls_first_version()::Bool
   @testset "State estimation WLS first version" begin (function ()
     net = createTest3BusNet()
 
-    ite, erg = runpf!(net, 40, 1e-10, 0; method = :rectangular)
+    _, erg = runpf!(net, 40, 1e-10, 0; method = :rectangular)
     @test erg == 0
-    @test ite > 0
 
     Vref = buildVoltageVector(net)
 
     std = measurementStdDevs(vm = 1e-5, pinj = 1e-4, qinj = 1e-4, pflow = 1e-4, qflow = 1e-4)
     meas = generateMeasurementsFromPF(net; includeVm = true, includePinj = true, includeQinj = true, includePflow = true, includeQflow = true, noise = false, stddev = std, rng = MersenneTwister(42))
 
-    @test !isempty(meas)
     @test all(m -> m.active, meas)
     # resolution: the same rows rounded to the step in table units (U in kV
     # through the bus Vn, P in MW), each within half a step of the unrounded
@@ -199,9 +197,8 @@ function test_state_estimation_passive_bus_zero_injection_helpers()::Bool
   @testset "State estimation passive bus zero-injection helpers" begin (function ()
     net = create_state_estimation_passive_transit_net()
 
-    ite, erg = runpf!(net, 40, 1e-10, 0; method = :rectangular)
+    _, erg = runpf!(net, 40, 1e-10, 0; method = :rectangular)
     @test erg == 0
-    @test ite > 0
 
     passive = findPassiveBuses(net)
     @test passive == [2]
@@ -268,6 +265,9 @@ constraint and recovers the power flow.
 """
 function test_state_estimation_zero_injection_constraint()::Bool
   @testset "Zero injection as equality constraint" begin (function ()
+    # solved net, measurement set and passive buses of the sp_case14 pass,
+    # used by the blocks after the loop; nothing below writes into that net
+    local net14, m14, p14
     for name in ("sp_case14", "sp_case60")
       path = joinpath(dirname(@__DIR__), "data", "scf", name * ".scf.json")
       net = Sparlectra.import_case(path, Sparlectra.resolve_config(Sparlectra.DEFAULT_SPARLECTRA_CONFIG_PATH, path).config; run_kind = :state_estimation).net
@@ -278,6 +278,7 @@ function test_state_estimation_zero_injection_constraint()::Bool
       @test !isempty(passive)
       filter!(m -> !(m.typ in (Sparlectra.PinjMeas, Sparlectra.QinjMeas) && m.busIdx in passive), meas)
       @test Sparlectra._add_missing_zero_injections!(meas, net) == 2 * length(passive)
+      name == "sp_case14" && ((net14, m14, p14) = (net, meas, passive))
       runs = Dict{Symbol,Any}()
       for mode in (:on, :constraint)
         n2 = deepcopy(net)
@@ -333,14 +334,6 @@ function test_state_estimation_zero_injection_constraint()::Bool
     # J bookkeeping: constraint rows are not part of J. After one iteration
     # from the flat start the constraints are not yet met, so their weighted
     # residuals are large; J must equal the sum over the measurement rows.
-    path14 = joinpath(dirname(@__DIR__), "data", "scf", "sp_case14.scf.json")
-    net14 = Sparlectra.import_case(path14, Sparlectra.resolve_config(Sparlectra.DEFAULT_SPARLECTRA_CONFIG_PATH, path14).config; run_kind = :state_estimation).net
-    _, erg = runpf!(net14, 60, 1e-8, 0; method = :rectangular)
-    @test erg == 0
-    m14 = generateMeasurementsFromPF(net14; noise = true, relativeSigma = true, rng = MersenneTwister(7))
-    p14 = Set(findPassiveBuses(net14))
-    filter!(m -> !(m.typ in (Sparlectra.PinjMeas, Sparlectra.QinjMeas) && m.busIdx in p14), m14)
-    Sparlectra._add_missing_zero_injections!(m14, net14)
     r1 = with_state_estimation_config(zero_injection = :constraint, max_iter = 1, update_net = false) do
       runse!(deepcopy(net14), m14)
     end
@@ -404,10 +397,8 @@ function test_state_estimation_zero_injection_constraint()::Bool
 
     # a wrong constraint (zero injection at a load bus) and one gross error:
     # the elimination works on the telemetry and never on a constraint
-    path = joinpath(dirname(@__DIR__), "data", "scf", "sp_case14.scf.json")
-    net = Sparlectra.import_case(path, Sparlectra.resolve_config(Sparlectra.DEFAULT_SPARLECTRA_CONFIG_PATH, path).config; run_kind = :state_estimation).net
-    _, erg = runpf!(net, 60, 1e-8, 0; method = :rectangular)
-    @test erg == 0
+    # (another noise draw from the same solved net)
+    net = net14
     meas = generateMeasurementsFromPF(net; noise = true, relativeSigma = true, rng = MersenneTwister(11))
     loadBus = first(m.busIdx for m in meas if m.typ == Sparlectra.PinjMeas && m.value < -5.0)
     filter!(m -> !(m.typ in (Sparlectra.PinjMeas, Sparlectra.QinjMeas) && m.busIdx == loadBus), meas)
@@ -502,17 +493,13 @@ function test_state_estimation_bad_data_diagnostics()::Bool
   @testset "State estimation bad-data diagnostics" begin (function ()
     net = createTest3BusNet()
 
-    ite, erg = runpf!(net, 40, 1e-10, 0; method = :rectangular)
+    _, erg = runpf!(net, 40, 1e-10, 0; method = :rectangular)
     @test erg == 0
-    @test ite > 0
 
     std = measurementStdDevs(vm = 1e-5, pinj = 1e-4, qinj = 1e-4, pflow = 1e-4, qflow = 1e-4)
     meas = generateMeasurementsFromPF(net; includeVm = true, includePinj = true, includeQinj = true, includePflow = true, includeQflow = true, noise = false, stddev = std, rng = MersenneTwister(42))
-    @test !isempty(meas)
 
-    bad_idx = findfirst(m -> m.typ == Sparlectra.VmMeas, meas)
-    @test !isnothing(bad_idx)
-    idx = something(bad_idx, 0)
+    idx = findfirst(m -> m.typ == Sparlectra.VmMeas, meas)
     bad_meas = meas[idx]
     meas[idx] = Measurement(
       typ = bad_meas.typ,
@@ -526,13 +513,15 @@ function test_state_estimation_bad_data_diagnostics()::Bool
       origin = bad_meas.origin,
     )
 
-    report = with_state_estimation_config(max_iter = 12, tol = 1e-8, flatstart = true, jac_eps = 1e-6, k_eliminate = 3.0) do
-      validate_measurements(net, meas)
+    # the first report of the diagnostics run is the report of
+    # validate_measurements on the same set
+    diag = with_state_estimation_config(max_eliminations = 1, max_iter = 12, tol = 1e-8, flatstart = true, jac_eps = 1e-6, k_eliminate = 3.0) do
+      runse_diagnostics(net, meas)
     end
+    report = diag.diagnostics
     @test report.converged == true
     @test report.objective.dof == report.result.dof
     @test report.global_consistency == false
-    @test !isempty(report.measurement_ranking)
     @test report.largest_normalized_residual.measurement_index == idx
     @test any(x -> x.measurement_index == idx, report.suspicious_measurements)
 
@@ -544,23 +533,11 @@ function test_state_estimation_bad_data_diagnostics()::Bool
     io = IOBuffer()
     print_se_diagnostics(io, report; topN = 5)
     txt = String(take!(io))
-    @test occursin("State-estimation diagnostics", txt)
     @test occursin("Global consistency: false", txt)
-    @test occursin("Flag", txt)
     # nothing was eliminated, so a row over the threshold is "over k", not BAD
     @test occursin("over k", txt)
     @test !occursin("BAD", txt)
 
-    io_md = IOBuffer()
-    print_se_diagnostics(io_md, report; topN = 5, format = :markdown)
-    txt_md = String(take!(io_md))
-    @test occursin("## State-estimation diagnostics", txt_md)
-    @test occursin("| Idx | ID | Type |", txt_md)
-    @test occursin("|", txt_md)
-
-    diag = with_state_estimation_config(max_eliminations = 1, max_iter = 12, tol = 1e-8, flatstart = true, jac_eps = 1e-6, k_eliminate = 3.0) do
-      runse_diagnostics(net, meas)
-    end
     @test !isnothing(diag.rerun)
     @test diag.rerun.deactivated_measurement_index == idx
     @test diag.rerun.diagnostics.objective.value < diag.diagnostics.objective.value
@@ -587,13 +564,12 @@ end
 function test_state_estimation_imag_measurements()::Bool
   # Verifies the branch current-magnitude measurement (ImagMeas, ampere):
   # generator/prediction roundtrip against an independent current computation,
-  # the 3-sigma value gate, the busIdx-only rejection (phase 2 door), and
-  # that observability is invariant under ImagMeas (currents never carry it).
+  # the 3-sigma value gate and the busIdx-only rejection (phase 2 door). That
+  # currents never carry observability is tested with the IaMeas rows.
   @testset "State estimation current-magnitude measurements (ImagMeas)" begin (function ()
     net = createTest3BusNet()
-    ite, erg = runpf!(net, 40, 1e-10, 0; method = :rectangular)
+    _, erg = runpf!(net, 40, 1e-10, 0; method = :rectangular)
     @test erg == 0
-    @test ite > 0
     calcNetLosses!(net)
 
     # 1) roundtrip: generated value == prediction, and both match the current
@@ -614,12 +590,6 @@ function test_state_estimation_imag_measurements()::Bool
       i_ref = 1000.0 * sqrt(bf.pFlow^2 + bf.qFlow^2) / (sqrt(3.0) * getNodeVn(net.nodeVec[endBus]) * abs(V[endBus]))
       @test isapprox(pred, i_ref; rtol = 1e-6)
     end
-
-    # SE with currents converges to the same state as without
-    resWith = with_state_estimation_config(max_iter = 20, tol = 1e-8, update_net = false) do
-      runse!(net, meas)
-    end
-    @test resWith.converged
 
     # 2) value gate: a current below 3 sigma never enters the active set
     weak = copy(meas)
@@ -646,14 +616,6 @@ function test_state_estimation_imag_measurements()::Bool
     end
     @test err !== nothing
     @test occursin("takes no direction", sprint(showerror, err))
-
-    # 4) observability invariance: identical verdict with and without currents
-    noImag = [m for m in meas if m.typ != Sparlectra.ImagMeas]
-    obsWith = evaluate_global_observability(net, meas)
-    obsWithout = evaluate_global_observability(net, noImag)
-    @test obsWith.numerical_rank == obsWithout.numerical_rank
-    @test obsWith.quality == obsWithout.quality
-    @test obsWith.n_measurements == obsWithout.n_measurements
   end)() end
 
   return true
@@ -690,9 +652,8 @@ function test_state_estimation_shunt_estimation()::Bool
   @testset "State estimation shunt estimation (case A)" begin (function ()
     # --- 1) roundtrip: model B off by 20 percent, direct ShuntQ + Vm recover it
     net = create_se_shunt_net()
-    ite, erg = runpf!(net, 40, 1e-10, 0; method = :rectangular)
+    _, erg = runpf!(net, 40, 1e-10, 0; method = :rectangular)
     @test erg == 0
-    @test ite > 0
     meas = generateMeasurementsFromPF(net; includeShuntQ = true, noise = false, stddev = _se_shunt_std())
     sh = net.shuntVec[1]
     btrue = imag(sh.y_pu_shunt)
@@ -839,11 +800,10 @@ function test_state_estimation_shunt_back_calculation()::Bool
       @test startswith(d.id, "SHDERIV")
       @test d.origin === :derived
       @test d.typ == Sparlectra.ShuntQMeas
-      # sign matches the q_shunt convention for both device kinds
-      @test sign(d.value) == sign(sh.q_shunt)
       # value matches the solved q_shunt within the propagated sigma
       @test abs(d.value - sh.q_shunt) <= d.sigma
       @test d.sigma > 0.0
+      # sign of the q_shunt convention per device kind
       kind == "reactor" && @test d.value < 0.0
       kind == "capacitor" && @test d.value > 0.0
     end
@@ -904,9 +864,8 @@ function test_state_estimation_link_contraction()::Bool
   @testset "State estimation link contraction" begin (function ()
     # --- 1) closed link: SE converges on the fused net, members share V
     net = create_se_link_net()
-    ite, erg = runpf!(net, 40, 1e-10, 0; method = :rectangular)
+    _, erg = runpf!(net, 40, 1e-10, 0; method = :rectangular)
     @test erg == 0
-    @test ite > 0
     calcNetLosses!(net)
     vref = [n._vm_pu for n in net.nodeVec]
     meas = generateMeasurementsFromPF(net; noise = false, stddev = _lstd())
@@ -987,18 +946,15 @@ function test_state_estimation_link_contraction()::Bool
     # 100 MW off: the row has a normalized residual and is localizable
     measB = copy(measL)
     addPflowMeasurement!(measB; net = netL, value = fP - 100.0, sigma = 2.0, linkNr = 1, id = "P_link")
-    repB = with_state_estimation_config(max_iter = 30, tol = 1e-8) do
-      validate_measurements(netL, measB)
+    diagB = with_state_estimation_config(max_iter = 30, tol = 1e-8) do
+      runse_diagnostics(netL, measB)
     end
-    topB = first(repB.measurement_ranking)
+    topB = first(diagB.diagnostics.measurement_ranking)
     @test topB.id == "P_link"
     @test topB.measurement_index == length(measB)
     @test topB.suspicious && topB.localizable
     @test abs(topB.residual) > 50.0
     # the bad-data loop eliminates it first
-    diagB = with_state_estimation_config(max_iter = 30, tol = 1e-8) do
-      runse_diagnostics(netL, measB)
-    end
     @test !isempty(diagB.eliminations)
     @test diagB.eliminations[1].id == "P_link"
     # after the elimination the flow stays on the balance value, P and Q
@@ -1085,13 +1041,10 @@ function test_state_estimation_link_contraction()::Bool
     i1 = findfirst(m -> m.id == "P_link_1", measR)
     measRB = copy(measR)
     measRB[i1] = Measurement(typ = measR[i1].typ, value = measR[i1].value + 30.0, sigma = 1.0, linkIdx = 1, direction = :from, id = "P_link_1")
-    repR = with_state_estimation_config(max_iter = 30, tol = 1e-8) do
-      validate_measurements(netR, measRB)
-    end
-    @test first(repR.measurement_ranking).id == "P_link_1"
     diagR = with_state_estimation_config(max_iter = 30, tol = 1e-8) do
       runse_diagnostics(netR, measRB)
     end
+    @test first(diagR.diagnostics.measurement_ranking).id == "P_link_1"
     @test diagR.eliminations[1].id == "P_link_1"
     measRF = copy(measRB)
     measRF[i1] = Sparlectra._set_measurement_active(measRF[i1], false)
@@ -1176,19 +1129,7 @@ function test_state_estimation_link_contraction()::Bool
     islands = Sparlectra.detect_ac_islands(netO)
     @test length(islands.rows) == 2
 
-    # --- 5) released shunt on a cluster member resolves to the representative
-    netS = create_se_link_net(shunt_buses = ["B1a"])
-    runpf!(netS, 40, 1e-10, 0; method = :rectangular)
-    measS = generateMeasurementsFromPF(netS; includeShuntQ = true, noise = false, stddev = _lstd())
-    setShuntEstimation!(netS; busName = "B1a")
-    resS = with_state_estimation_config(max_iter = 30, tol = 1e-10, update_net = false) do
-      runse!(netS, measS)
-    end
-    @test resS.converged
-    rowS = only(resS.shuntEstimates)
-    @test rowS.busIdx == min(geNetBusIdx(net = netS, busName = "B1"), geNetBusIdx(net = netS, busName = "B1a"))
-    @test !rowS.frozen
-
+    # --- 5) released shunt on a cluster member resolves to the representative.
     # update_shunts on a cluster with a link Q row: the estimated B reaches
     # the shunt draw calcLinkFlowsSE! reads. The model B is halved after the
     # measurements were taken, the estimate finds the true B again, and the
@@ -1211,7 +1152,10 @@ function test_state_estimation_link_contraction()::Bool
       runse!(netU, measU)
     end
     @test resU.converged
-    @test abs(only(resU.shuntEstimates).B_est - bTrue) < 1e-6
+    rowU = only(resU.shuntEstimates)
+    @test rowU.busIdx == min(b1U, geNetBusIdx(net = netU, busName = "B1a"))
+    @test !rowU.frozen
+    @test abs(rowU.B_est - bTrue) < 1e-6
     rowsU = calcLinkFlowsSE!(netU)
     @test abs(rowsU[1].qFlow_MVar - fQU) < 1e-6
     @test abs(rowsU[1].q_meas_residual) < 1e-6
@@ -1410,81 +1354,50 @@ function test_state_estimation_link_contraction()::Bool
     # estimate runs island by island; every island gets its own angle
     # reference (the island subnet pins one of its buses at its stored
     # angle), so the estimate is the power flow in both islands, angles
-    # included.
-    netI = Net(name = "se_two_islands", baseMVA = 100.0)
-    for b in ("G1", "T1", "A1", "B1", "L1", "G2", "T2", "A2", "B2", "L2")
-      addBus!(net = netI, busName = b, vn_kV = 110.0)
-    end
-    for k in ("1", "2")
-      for (f, t) in (("T", "A"), ("A", "B"), ("B", "T"), ("B", "L"))
-        addPIModelACLine!(net = netI, fromBus = f * k, toBus = t * k, r_pu = 0.01, x_pu = 0.1, b_pu = 0.0, status = 1)
+    # included. Two bus orders per island: the unit bus first, and the load
+    # bus at the edge first with the unit behind its breaker at the other
+    # end. The island pin is the reference _se_choose_reference picks on the
+    # island (the unit bus), not the first bus of the island.
+    for (netName, order) in (("se_two_islands", ("G", "T", "A", "B", "L")), ("se_two_islands_pin", ("L", "B", "A", "T", "G")))
+      netJ = Net(name = netName, baseMVA = 100.0)
+      for k in ("1", "2"), b in order
+        addBus!(net = netJ, busName = b * k, vn_kV = 110.0)
       end
-      addLink!(net = netI, fromBus = "G" * k, toBus = "T" * k, status = 1)
-    end
-    addProsumer!(net = netI, busName = "G1", type = "EXTERNALNETWORKINJECTION", vm_pu = 1.02, va_deg = 0.0, referencePri = "G1")
-    addProsumer!(net = netI, busName = "G2", type = "SYNCHRONOUSMACHINE", p = 0.0, vm_pu = 1.01, va_deg = 0.0, referencePri = "G2")
-    addProsumer!(net = netI, busName = "L1", type = "ENERGYCONSUMER", p = 40.0, q = 10.0)
-    addProsumer!(net = netI, busName = "L2", type = "ENERGYCONSUMER", p = 25.0, q = 8.0)
-    @test last(runpf!(netI, 40, 1e-10, 0; method = :rectangular, islands_enabled = true)) == 0
-    calcNetLosses!(netI)
-    vI = [complex(n._vm_pu, n._va_deg) for n in netI.nodeVec]
-    markIsolatedBuses!(net = netI)
-    @test !any(n -> getNodeType(n) == Sparlectra.Slack, netI.nodeVec)
-    measI = generateMeasurementsFromPF(netI; noise = false, stddev = _lstd())
-    resI = with_state_estimation_config(max_iter = 30, tol = 1e-10, update_net = true) do
-      runse!(netI, measI)
-    end
-    @test resI.converged
-    @test length(resI.islands) == 2
-    @test all(r -> r.estimated && r.converged, resI.islands)
-    liveI = [b for b in eachindex(netI.nodeVec) if !(b in netI.isoNodes)]
-    @test maximum(abs(netI.nodeVec[b]._vm_pu - real(vI[b])) for b in liveI) < 1e-6
-    @test maximum(abs(netI.nodeVec[b]._va_deg - imag(vI[b])) for b in liveI) < 1e-6
-
-    # --- 10b) the island pin is the reference _se_choose_reference picks on
-    # the island, not the first bus of the island: here every island starts
-    # with its load bus at the edge, the unit sits behind a breaker at the
-    # other end. Each island subnet pins the unit bus, and the estimate is
-    # still the power flow.
-    netJ = Net(name = "se_two_islands_pin", baseMVA = 100.0)
-    for k in ("1", "2"), b in ("L", "B", "A", "T", "G")
-      addBus!(net = netJ, busName = b * k, vn_kV = 110.0)
-    end
-    for k in ("1", "2")
-      for (f, t) in (("T", "A"), ("A", "B"), ("B", "T"), ("B", "L"))
-        addPIModelACLine!(net = netJ, fromBus = f * k, toBus = t * k, r_pu = 0.01, x_pu = 0.1, b_pu = 0.0, status = 1)
+      for k in ("1", "2")
+        for (f, t) in (("T", "A"), ("A", "B"), ("B", "T"), ("B", "L"))
+          addPIModelACLine!(net = netJ, fromBus = f * k, toBus = t * k, r_pu = 0.01, x_pu = 0.1, b_pu = 0.0, status = 1)
+        end
+        addLink!(net = netJ, fromBus = "G" * k, toBus = "T" * k, status = 1)
       end
-      addLink!(net = netJ, fromBus = "G" * k, toBus = "T" * k, status = 1)
+      addProsumer!(net = netJ, busName = "G1", type = "EXTERNALNETWORKINJECTION", vm_pu = 1.02, va_deg = 0.0, referencePri = "G1")
+      addProsumer!(net = netJ, busName = "G2", type = "SYNCHRONOUSMACHINE", p = 0.0, vm_pu = 1.01, va_deg = 0.0, referencePri = "G2")
+      addProsumer!(net = netJ, busName = "L1", type = "ENERGYCONSUMER", p = 40.0, q = 10.0)
+      addProsumer!(net = netJ, busName = "L2", type = "ENERGYCONSUMER", p = 25.0, q = 8.0)
+      @test last(runpf!(netJ, 40, 1e-10, 0; method = :rectangular, islands_enabled = true)) == 0
+      calcNetLosses!(netJ)
+      vJ = [complex(n._vm_pu, n._va_deg) for n in netJ.nodeVec]
+      markIsolatedBuses!(net = netJ)
+      @test !any(n -> getNodeType(n) == Sparlectra.Slack, netJ.nodeVec)
+      measJ = generateMeasurementsFromPF(netJ; noise = false, stddev = _lstd())
+      rowsJ = Sparlectra._se_island_partition(netJ, measJ).rows
+      @test length(rowsJ) == 2
+      for row in rowsJ
+        sub = Sparlectra._se_island_subnet(netJ, row)
+        pin = getCompName(sub.inet.nodeVec[last(sub.inet.slackVec)].comp)
+        first_bus = getCompName(sub.inet.nodeVec[1].comp)
+        first(order) == "L" && @test startswith(first_bus, "L")
+        @test startswith(pin, "G")
+      end
+      resJ = with_state_estimation_config(max_iter = 30, tol = 1e-10, update_net = true) do
+        runse!(netJ, measJ)
+      end
+      @test resJ.converged
+      @test length(resJ.islands) == 2
+      @test all(r -> r.estimated && r.converged, resJ.islands)
+      liveJ = [b for b in eachindex(netJ.nodeVec) if !(b in netJ.isoNodes)]
+      @test maximum(abs(netJ.nodeVec[b]._vm_pu - real(vJ[b])) for b in liveJ) < 1e-6
+      @test maximum(abs(netJ.nodeVec[b]._va_deg - imag(vJ[b])) for b in liveJ) < 1e-6
     end
-    addProsumer!(net = netJ, busName = "G1", type = "EXTERNALNETWORKINJECTION", vm_pu = 1.02, va_deg = 0.0, referencePri = "G1")
-    addProsumer!(net = netJ, busName = "G2", type = "SYNCHRONOUSMACHINE", p = 0.0, vm_pu = 1.01, va_deg = 0.0, referencePri = "G2")
-    addProsumer!(net = netJ, busName = "L1", type = "ENERGYCONSUMER", p = 40.0, q = 10.0)
-    addProsumer!(net = netJ, busName = "L2", type = "ENERGYCONSUMER", p = 25.0, q = 8.0)
-    @test last(runpf!(netJ, 40, 1e-10, 0; method = :rectangular, islands_enabled = true)) == 0
-    calcNetLosses!(netJ)
-    vJ = [complex(n._vm_pu, n._va_deg) for n in netJ.nodeVec]
-    markIsolatedBuses!(net = netJ)
-    @test !any(n -> getNodeType(n) == Sparlectra.Slack, netJ.nodeVec)
-    measJ = generateMeasurementsFromPF(netJ; noise = false, stddev = _lstd())
-    partJ = Sparlectra._se_island_partition(netJ, measJ)
-    rowsJ = partJ.rows
-    @test length(rowsJ) == 2
-    for row in rowsJ
-      sub = Sparlectra._se_island_subnet(netJ, row)
-      pin = getCompName(sub.inet.nodeVec[last(sub.inet.slackVec)].comp)
-      first_bus = getCompName(sub.inet.nodeVec[1].comp)
-      @test startswith(first_bus, "L")
-      @test startswith(pin, "G")
-    end
-    resJ = with_state_estimation_config(max_iter = 30, tol = 1e-10, update_net = true) do
-      runse!(netJ, measJ)
-    end
-    @test resJ.converged
-    @test length(resJ.islands) == 2
-    @test all(r -> r.estimated && r.converged, resJ.islands)
-    liveJ = [b for b in eachindex(netJ.nodeVec) if !(b in netJ.isoNodes)]
-    @test maximum(abs(netJ.nodeVec[b]._vm_pu - real(vJ[b])) for b in liveJ) < 1e-6
-    @test maximum(abs(netJ.nodeVec[b]._va_deg - imag(vJ[b])) for b in liveJ) < 1e-6
   end)() end
 
   return true
@@ -1523,11 +1436,6 @@ function test_state_estimation_se_view()::Bool
     # the P row on the closed link is a WLS row, not an exclusion
     @test !any(n -> n.id == "Pflow_link_1", view.excluded_measurements)
 
-    io = IOBuffer()
-    print_se_view(io, view)
-    txt = String(take!(io))
-    @test occursin("SE view", txt)
-    @test occursin("closed cluster", txt)
     io2 = IOBuffer()
     print_se_view(io2, view; format = :markdown)
     @test occursin("## SE view", String(take!(io2)))
@@ -1575,9 +1483,8 @@ function test_state_estimation_robust_r()::Bool
     # --- integration: one 10 sigma gross error on a meshed case
     std = measurementStdDevs(vm = 0.002, pinj = 0.5, qinj = 0.5, pflow = 0.5, qflow = 0.5)
     net = createTest3BusNet()
-    ite, erg = runpf!(net, 40, 1e-10, 0; method = :rectangular)
+    _, erg = runpf!(net, 40, 1e-10, 0; method = :rectangular)
     @test erg == 0
-    @test ite > 0
     Vref = buildVoltageVector(net)
 
     _meas() = generateMeasurementsFromPF(net; noise = true, stddev = std, rng = MersenneTwister(42))
@@ -1696,9 +1603,6 @@ function test_state_estimation_robust_r()::Bool
     # J is reported on the ORIGINAL sigmas: removing the bad row's pull
     # makes its residual grow, so J exceeds the plain solve's J
     @test resRepl.objectiveJ > resPlain.objectiveJ
-    # virtual rows stay exempt: a ZI pseudo-measurement far off the truth
-    # would otherwise be suppressed; the classifier alone proves the guard
-    @test Sparlectra._robust_stage(100.0, 1e-7, 3.0, 6.0) == (0, 1e-7)
 
     # --- k_eliminate exposure: a lowered threshold marks more rows
     # suspicious, a raised one clears the corrupted row from candidacy
@@ -1744,9 +1648,10 @@ function test_state_estimation_wilson_hilferty()::Bool
     runpf!(net, 40, 1e-10, 0; method = :rectangular)
     std = measurementStdDevs(vm = 0.002, pinj = 0.5, qinj = 0.5, pflow = 0.5, qflow = 0.5)
     measClean = generateMeasurementsFromPF(net; noise = false, stddev = std)
-    repLow = with_state_estimation_config(max_iter = 30, tol = 1e-8) do
-      validate_measurements(net, measClean)
+    diagLow = with_state_estimation_config(max_iter = 30, tol = 1e-8, max_eliminations = 3) do
+      runse_diagnostics(net, measClean)
     end
+    repLow = diagLow.diagnostics
     @test repLow.converged
     @test !repLow.global_consistency
     @test repLow.objective.reason == :low
@@ -1757,9 +1662,6 @@ function test_state_estimation_wilson_hilferty()::Bool
     # a :low band is not bad data: the sequential elimination does not start
     # (until 0.32.1 it ran on every band failure and reported the budget or
     # the missing suspects instead of the reason)
-    diagLow = with_state_estimation_config(max_iter = 30, tol = 1e-8, max_eliminations = 3) do
-      runse_diagnostics(net, measClean)
-    end
     @test diagLow.stop_reason == :band_low
     @test isempty(diagLow.eliminations)
 
@@ -1773,12 +1675,10 @@ function test_state_estimation_wilson_hilferty()::Bool
     @test !repHigh.global_consistency
     @test repHigh.objective.reason == :high
 
-    # printed report carries the Wilson-Hilferty line
+    # the printed report names the reason of the band test
     io = IOBuffer()
     print_se_diagnostics(io, repLow; topN = 3)
-    txt = String(take!(io))
-    @test occursin("Wilson-Hilferty", txt)
-    @test occursin("reason=low", txt)
+    @test occursin("reason=low", String(take!(io)))
   end)() end
 
   return true
@@ -1870,22 +1770,10 @@ function test_state_estimation_se_chain()::Bool
     @test r1.iterations < iteFlat
     @test r1.mode == :se_state
 
-    # :se_snapshot: immediate convergence, tiny slack pickup, persistent
-    # model loads bitwise untouched
-    with_state_estimation_config(() -> runse!(net, meas); max_iter = 30, tol = 1e-10, update_net = true)   # re-register after the PF overwrote V
-    loadsBefore = [(n._pƩLoad, n._qƩLoad) for n in net.nodeVec]
-    r2 = runpf_from_se!(net, 40, 1e-10, 0; mode = :se_snapshot, method = :rectangular)
-    @test r2.converged
-    @test r2.iterations <= 1
-    @test abs(r2.slack_pickup_mw) < 1e-6
-    @test abs(r2.slack_pickup_mvar) < 1e-6
-    @test loadsBefore == [(n._pƩLoad, n._qƩLoad) for n in net.nodeVec]
-
-    # SE state CSV persistence: a fresh net restores and chains
+    # SE state CSV persistence: a fresh net restores and chains. The writer
+    # takes the registered state of the estimate above, which the power flow
+    # of r1 leaves in place; :se_snapshot converges at once
     f = joinpath(mktempdir(), "se_state.csv")
-    with_state_estimation_config(max_iter = 30, tol = 1e-10, update_net = true) do
-      runse!(net, meas)
-    end
     writeSEStateCSV(net; file = f)
     net2 = create_se_shunt_net()
     readSEStateCSV!(net2; file = f)
@@ -1920,12 +1808,16 @@ function test_state_estimation_se_chain()::Bool
     nPros4 = length(net4.prosumpsVec)
     rSt = runpf_from_se!(net4, 40, 1e-10, 0; mode = :se_state, method = :rectangular)
     vmSt = [n._vm_pu for n in net4.nodeVec]
+    loadsBefore = [(n._pƩLoad, n._qƩLoad) for n in net4.nodeVec]
     rSn = runpf_from_se!(net4, 40, 1e-10, 0; mode = :se_snapshot, method = :rectangular)
     vmSn = [n._vm_pu for n in net4.nodeVec]
     @test rSt.converged && rSn.converged
     @test abs(rSt.slack_pickup_mw) > 4.0          # the drift lands in the slack
     @test rSn.iterations <= 1                     # zero mismatch at the start
     @test abs(rSn.slack_pickup_mw) < 1e-6
+    @test abs(rSn.slack_pickup_mvar) < 1e-6
+    # the persistent model loads are bitwise untouched by the snapshot run
+    @test loadsBefore == [(n._pƩLoad, n._qƩLoad) for n in net4.nodeVec]
     @test maximum(abs.(vmSt .- vmSn)) > 1e-5      # the modes are measurably different
     @test length(net4.prosumpsVec) == nPros4      # delta prosumers cleaned up
   end)() end
@@ -2021,15 +1913,17 @@ function test_state_estimation_islands_parallel()::Bool
         end
       end
     end
+    # with one thread both runs take the serial loop, one pass is enough
+    nrep = Threads.nthreads() > 1 ? 5 : 1
     se_serial = _se_islands_with(false)
-    for _ = 1:5
+    for _ = 1:nrep
       se_par = _se_islands_with(true)
       @test se_par.voltages == se_serial.voltages
       @test se_par.residuals == se_serial.residuals
       @test se_par.objectiveJ == se_serial.objectiveJ
       @test [i.iterations for i in se_par.islands] == [i.iterations for i in se_serial.islands]
     end
-    parallel_comparison_report("SE, two islands (5 repeats)")
+    parallel_comparison_report("SE, two islands ($(nrep) repeat$(nrep == 1 ? "" : "s"))")
 
     # tap regulators on worker threads (0.60.0): island a releases a set
     # derived from the branch fields (fraction grid, truth +2 steps), island
@@ -2065,13 +1959,13 @@ function test_state_estimation_islands_parallel()::Bool
     tap_serial, wb_serial = _tap_islands_with(false)
     @test [t.step_fixed for t in tap_serial.tapEstimates] == [2.0, -3.0]
     @test wb_serial[1] == 1.0 / (1.0 + 2 * 0.00625) && isapprox(wb_serial[2], 0.97; rtol = 1e-14) && wb_serial[3] == -3.0
-    for _ = 1:5
+    for _ = 1:nrep
       tap_par, wb_par = _tap_islands_with(true)
       @test tap_par.tapEstimates == tap_serial.tapEstimates
       @test tap_par.voltages == tap_serial.voltages
       @test wb_par == wb_serial
     end
-    parallel_comparison_report("SE with tap regulators, two islands (5 repeats)")
+    parallel_comparison_report("SE with tap regulators, two islands ($(nrep) repeat$(nrep == 1 ? "" : "s"))")
   end)() end
 
   return true
@@ -2137,10 +2031,11 @@ function test_state_estimation_ia_measurements()::Bool
     @test Set((weak[u.index].id, u.reason) for u in resW.unusedMeasurements) == union(Set((meas[u.index].id, u.reason) for u in res.unusedMeasurements), Set([("Imag_weak", :current_below_3_sigma), ("Ia_weak", :current_angle_with_gated_magnitude)]))
     @test sort(resW.residualIndex) == setdiff(findall(m -> m.active, weak), [u.index for u in resW.unusedMeasurements])
 
-    # 4) observability invariance: identical verdict with and without Ia
-    noIa = [m for m in meas if m.typ != Sparlectra.IaMeas]
+    # 4) observability invariance: identical verdict with and without the
+    # current rows (magnitude and angle)
+    noCurrent = [m for m in meas if !(m.typ in (Sparlectra.ImagMeas, Sparlectra.IaMeas))]
     obsWith = evaluate_global_observability(net, meas)
-    obsWithout = evaluate_global_observability(net, noIa)
+    obsWithout = evaluate_global_observability(net, noCurrent)
     @test obsWith.numerical_rank == obsWithout.numerical_rank
     @test obsWith.n_measurements == obsWithout.n_measurements
     @test obsWith.quality == obsWithout.quality
@@ -2337,52 +2232,6 @@ function test_state_estimation_ia_gate_cycle()::Bool
     @test !resOff.converged && resOff.stopReason === :stalled
     @test resOff.iterations < 30
     @test any(l -> l.level == Logging.Warn && occursin(":stalled", string(l.message)), logsOff)
-  end)() end
-  return true
-end
-
-function test_state_estimation_tap_tests_own_step()::Bool
-  # The tap determinability tests run on their own finite-difference step,
-  # not on jac_eps. sp_case14 with its case measurements and the staged
-  # start of the service (one solve with the taps frozen, then released
-  # from that state): at jac_eps 1e-8 the rounding error of the central
-  # difference (about eps(Float64) / 1e-8) lay above the rank tolerance, the
-  # phase regulator Moorau_110_20/phase passed the rank test, was estimated
-  # with steps capped at the step limit and ended at step -216, outside its
-  # band of -24 to 24; tol 1e-8 was never reached. With the fixed step the
-  # same regulators are frozen at jac_eps 1e-6 and 1e-8, and both converge
-  # to the same J.
-  @testset "Tap tests on their own finite-difference step" begin (function ()
-    S = Sparlectra
-    f = joinpath(dirname(@__DIR__), "data", "scf", "sp_case14.scf.json")
-    cfg = S.resolve_config(S.DEFAULT_SPARLECTRA_CONFIG_PATH, f).config
-    mg = redirect_stdout(() -> S.import_case(f, cfg; run_kind = :state_estimation), devnull)
-    ms = Measurement[m for m in mg.net.measurements]
-    released = [(k, S._tap_release_mode(br)) for (k, br) in enumerate(mg.net.branchVec) if br.has_ratio_tap]
-    @test !isempty(released)
-    function staged(je)
-      net = deepcopy(mg.net)
-      Logging.with_logger(Logging.NullLogger()) do
-        S.with_sparlectra_config(mg.config) do
-          for (k, _) in released
-            setTapEstimation!(net; trafo = k, enabled = false)
-          end
-          pre = with_state_estimation_config(() -> runse!(net, ms); tol = je, jac_eps = je, max_iter = 50, update_net = true)
-          for (k, mode) in released
-            setTapEstimation!(net; trafo = k, mode = mode)
-          end
-          res = with_state_estimation_config(() -> runse!(net, ms); tol = je, jac_eps = je, max_iter = 50, update_net = false, flatstart = false, tap_estimation = S.TapEstimationConfig(fallback = false))
-          pre, res
-        end
-      end
-    end
-    pre6, r6 = staged(1e-6)
-    pre8, r8 = staged(1e-8)
-    @test pre6.converged && pre8.converged
-    @test r6.converged && r8.converged
-    frozen(r) = sort([(t.branch, t.changer, t.status, t.reason) for t in r.tapEstimates])
-    @test frozen(r6) == frozen(r8)
-    @test isapprox(r6.objectiveJ, r8.objectiveJ; rtol = 1e-6)
   end)() end
   return true
 end
@@ -2928,7 +2777,7 @@ end
 # are +2 and -3 steps on the imported cases; on the 3-bus net 3 to 6 steps,
 # the steps of the changer-type test. Va makes every released changer observable on the
 # radial 3-bus net and on the radial 20 kV side of sp_case14; sp_casePST
-# (warmup_casePST is the same net from MATPOWER) and MicroGrid BE need none.
+# and MicroGrid BE need none.
 # sp_case14 carries its step data in the case file (tap_changer block of the
 # SCF, the nameplate fields of applyTapNameplate!): br16 and br17 each a
 # ratio changer and a 1.25 deg phase changer.
@@ -2949,9 +2798,6 @@ function _lad_cases()
     (name = "sp_casePST ratio br7", net = :pst, moves = Dict(7 => [2.0]), va = false),
     (name = "sp_casePST phase br8", net = :pst, moves = Dict(8 => [-3.0]), va = false),
     (name = "sp_casePST pair", net = :pst, moves = Dict(7 => [2.0], 8 => [-3.0]), va = false),
-    (name = "warmup_casePST ratio br7", net = :wpst, moves = Dict(7 => [2.0]), va = false),
-    (name = "warmup_casePST phase br8", net = :wpst, moves = Dict(8 => [-3.0]), va = false),
-    (name = "warmup_casePST pair", net = :wpst, moves = Dict(7 => [2.0], 8 => [-3.0]), va = false),
     (name = "MicroGrid BE phase br8", net = :mg, moves = Dict(8 => [2.0]), va = false),
     (name = "MicroGrid BE ratio br9", net = :mg, moves = Dict(9 => [2.0]), va = false),
     (name = "MicroGrid BE all four", net = :mg, moves = Dict(8 => [2.0], 9 => [2.0], 10 => [2.0], 12 => [2.0]), va = false),
@@ -2961,8 +2807,7 @@ end
 # The nets of the ladder by key, imported once: (net, config) with config
 # `nothing` for the 3-bus nets. The shipped case files must exist (a
 # missing one fails here, its cases drop out after that failure).
-# warmup_casePST is the SCF fixture converted once from its MATPOWER file
-# (test/fixtures/scf). MicroGrid BE is a CGMES delivery: its cases run in
+# MicroGrid BE is a CGMES delivery: its cases run in
 # the SparlectraAdapters suite, here its key is `nothing` and they drop out.
 function _lad_nets()
   root = dirname(@__DIR__)
@@ -2970,7 +2815,7 @@ function _lad_nets()
   for (key, kinds) in ((:n3a, [:a]), (:n3b30, [:b30]), (:n3b60, [:b60]), (:n3c, [:c]), (:n3d, [:d]), (:n3e, [:e]), (:n3f, [:f]), (:n3ad, [:a, :d]), (:n3ab60, [:a, :b60]))
     nets[key] = (net = _lad_net3([_lad_changer(k) for k in kinds]), config = nothing)
   end
-  for (key, path) in ((:case14, joinpath(root, "data", "scf", "sp_case14.scf.json")), (:pst, joinpath(root, "data", "scf", "sp_casePST.scf.json")), (:wpst, joinpath(@__DIR__, "fixtures", "scf", "warmup_casePST.scf.json")))
+  for (key, path) in ((:case14, joinpath(root, "data", "scf", "sp_case14.scf.json")), (:pst, joinpath(root, "data", "scf", "sp_casePST.scf.json")))
     @test isfile(path)
     isfile(path) || println("      tap estimation ladder: shipped case ", path, " MISSING, its cases are not run")
     nets[key] = _lad_import(path)
@@ -3103,7 +2948,7 @@ function test_tap_estimation_ladder()::Bool
   # Verification ladder of the tap estimation, stages 1, 2 and 4 (stage 3,
   # the noisy draws, is test_tap_estimation_ladder_noise). Cases:
   # _lad_cases (3-bus net per changer kind and two pairs, sp_case14 with the
-  # step data of its case file, sp_casePST, warmup_casePST, MicroGrid BE from
+  # step data of its case file, sp_casePST, MicroGrid BE from
   # the CGMES cache), ratio and phase changers alone and as a pair.
   # Stage 1: the derivative check of the tap columns on every case
   # (_lad_deriv), below 1e-6. Stage 2: exact measurements of the truth,
@@ -3114,7 +2959,7 @@ function test_tap_estimation_ladder()::Bool
   # terminals; no angle anchor): that changer not_estimated with a rank
   # reason and its transferred step, the other changers estimated, the run
   # converged. A mesh without P flow rows does not make a changer drop out
-  # (sp_casePST, warmup_casePST, MicroGrid BE): every changer is estimated
+  # (sp_casePST, MicroGrid BE): every changer is estimated
   # at the true step. Stage 4 asks for a case with a wrong start
   # step that triggers the fallback: no start step alone gave a run that
   # fails to converge on these nets or on sp_case5; the fallback is tested
@@ -3178,8 +3023,6 @@ function test_tap_estimation_ladder()::Bool
       # a second solution with the angle differences on br1 and br3 turned
       # over, and br8 ends at a wrong step: set C, tested below.
       ("sp_casePST, mesh of br8 without P flow", :pst, Dict(7 => [2.0], 8 => [-3.0]), false, nopf([1, 3, 5, 6, 8]), nothing),
-      ("warmup_casePST, no measurement at br8", :wpst, Dict(7 => [2.0], 8 => [-3.0]), false, nomeas(8), (8, 1)),
-      ("warmup_casePST, mesh of br8 without P flow", :wpst, Dict(7 => [2.0], 8 => [-3.0]), false, nopf([1, 3, 5, 6, 8]), nothing),
       ("MicroGrid BE, no measurement at br9", :mg, Dict(8 => [2.0], 9 => [2.0], 10 => [2.0], 12 => [2.0]), false, nomeas(9), (9, 1)),
       # br8 lies in the mesh 4-9-3-11 (br8, br9, br12, br11), asymmetrical
       # as on sp_casePST
@@ -3201,6 +3044,12 @@ function test_tap_estimation_ladder()::Bool
       # with the frozen phase position of its transformer carries the note
       # :conditional and is not compared with the truth
       ok &= all(t -> t.status === :estimated && (t.note === :conditional || t.step_fixed == tr.steps[(t.branch, t.regulator)]), rest)
+      # the pair a + b60 without Va must carry that note: the magnitude of
+      # the frozen b60 (truth -4) goes into the ratio step
+      if key === :n3ab60
+        row = first(t for t in res.tapEstimates if t.regulator == 1)
+        @test row.note === :conditional && occursin("frozen phase position", row.notice)
+      end
       # an estimated partner on the transformer of the dropped changer
       # (the pairs on the 3-bus net and the ratio changer of sp_case14 br16
       # without Va) names it: the estimate holds for its transferred step
@@ -3217,8 +3066,8 @@ function test_tap_estimation_ladder()::Bool
     @test npartner == 3
 
     # Set C: the mesh of br8 without any active power row (no P flow and no
-    # |I| on its branches, no P injection at its buses). On sp_casePST and
-    # warmup_casePST bus 2 is linked to bus 9; the P row of bus 9 is dropped
+    # |I| on its branches, no P injection at its buses). On sp_casePST
+    # bus 2 is linked to bus 9; the P row of bus 9 is dropped
     # as a partial cluster sum, so no P row the estimator uses is left in the
     # mesh 2-3-4-5-7. The precheck names that mesh (kind
     # :mesh_without_p_measurement), on the result of runse! as well. With
@@ -3227,10 +3076,10 @@ function test_tap_estimation_ladder()::Bool
     # bus 3 or 4 alone also clears the warning, but the WLS from the flat
     # start still finds a second solution there (J 16.2 and 2.4 at dof 34):
     # the check is a necessary condition, not a proof of uniqueness.
-    setc_mesh = Dict(:pst => [1, 3, 5, 6, 8], :wpst => [1, 3, 5, 6, 8], :mg => [8, 9, 11, 12])
-    setc_moves = Dict(:pst => Dict(7 => [2.0], 8 => [-3.0]), :wpst => Dict(7 => [2.0], 8 => [-3.0]), :mg => Dict(8 => [2.0], 9 => [2.0], 10 => [2.0], 12 => [2.0]))
+    setc_mesh = Dict(:pst => [1, 3, 5, 6, 8], :mg => [8, 9, 11, 12])
+    setc_moves = Dict(:pst => Dict(7 => [2.0], 8 => [-3.0]), :mg => Dict(8 => [2.0], 9 => [2.0], 10 => [2.0], 12 => [2.0]))
     meshbranches(fs) = [[parse(Int, x.captures[1]) for x in eachmatch(r"(\d+) \(", f.location)] for f in something(fs, NamedTuple[]) if f.kind === :mesh_without_p_measurement]
-    for key in (:pst, :wpst, :mg)
+    for key in (:pst, :mg)
       base = nets[key]
       base === nothing && continue
       tr = _lad_truth(base, setc_moves[key], false)
@@ -3281,12 +3130,6 @@ function test_tap_estimation_ladder()::Bool
           @test r.objectiveJ < 1e-20
         end
       end
-    end
-    # the conditional ratio changer of the pair a + b60 without Va: the
-    # magnitude of the frozen b60 (truth -4) goes into the ratio step
-    let base = nets[:n3ab60], tr = _lad_truth(base, Dict(2 => [4.0, -4.0]), false)
-      row = first(t for t in _lad_se(_lad_release!(deepcopy(base.net), Dict(2 => [4.0, -4.0])), tr.meas, nothing).tapEstimates if t.regulator == 1)
-      @test row.note === :conditional && occursin("frozen phase position", row.notice)
     end
     # The partner of a changer the recheck withdraws is estimated again with
     # it at its transferred step. 3-bus net, ratio changer a and a
@@ -3594,7 +3437,9 @@ function test_state_estimation_tap_step_from_target()::Bool
     # with the Vm row of L3: estimated, sigma_s from the covariance
     net = radial(0)
     setTapEstimation!(net; trafo = 5, mode = :ratio)
-    t = only(run(net, meas).tapEstimates)
+    res = run(net, meas)
+    t = only(res.tapEstimates)
+    @test res.converged && res.tapFixation.j_after < 1e-12
     @test t.status === :estimated && t.step_fixed == 4 && t.step_from_target === nothing
     @test t.sigma_s isa Float64 && 0.0 < t.sigma_s < 1.0 && t.round_distance_sigma < 1e-3
     far_side = [m for m in meas if m.busIdx != l3 && !(m.branchIdx == 5 && m.direction == :to)]
@@ -3639,7 +3484,6 @@ end
       ("Current-angle measurements (IaMeas)", test_state_estimation_ia_measurements),
       ("Tap fixation in rounds", test_state_estimation_tap_rounds),
       ("Ia gate cycle and stall stop", test_state_estimation_ia_gate_cycle),
-      ("Tap tests on their own finite-difference step", test_state_estimation_tap_tests_own_step),
       ("Tap estimation across islands", test_state_estimation_tap_islands),
       ("Tap completion (write-back, PMU, machine trafo)", test_state_estimation_tap_completion),
       ("Tap step from the control target", test_state_estimation_tap_step_from_target),

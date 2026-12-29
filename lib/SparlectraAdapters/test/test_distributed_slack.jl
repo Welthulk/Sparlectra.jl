@@ -13,31 +13,9 @@
 # limitations under the License.
 #
 # file: test/test_distributed_slack.jl
-# purpose: regression and feature tests for the distributed active-power
-# slack (issue #192): off-path identity, conservation, REF equivalence,
-# weight modes (pg/explicit/imported via MATPOWER APF), fallback behavior,
-# Q-limit interaction, and independent per-island lambda_P.
-
-# Small 4-bus test net: REF (external injection) + two PV generators + one
-# PQ load. The deliberate P imbalance (70 MW load vs 50 MW scheduled
-# generation plus losses) is what lambda_P must absorb.
-function _dslack_testnet(; qmax_b2::Float64 = 50.0)
-  net = Net(name = "dslack_test", baseMVA = 100.0)
-  for b in ("B1", "B2", "B3", "B4")
-    addBus!(net = net, busName = b, vn_kV = 110.0)
-  end
-  addPIModelACLine!(net = net, fromBus = "B1", toBus = "B2", r_pu = 0.01, x_pu = 0.08, b_pu = 0.02, status = 1)
-  addPIModelACLine!(net = net, fromBus = "B2", toBus = "B3", r_pu = 0.02, x_pu = 0.10, b_pu = 0.02, status = 1)
-  addPIModelACLine!(net = net, fromBus = "B3", toBus = "B4", r_pu = 0.01, x_pu = 0.06, b_pu = 0.02, status = 1)
-  addPIModelACLine!(net = net, fromBus = "B1", toBus = "B4", r_pu = 0.03, x_pu = 0.12, b_pu = 0.02, status = 1)
-  addProsumer!(net = net, busName = "B1", type = "EXTERNALNETWORKINJECTION", vm_pu = 1.0, va_deg = 0.0, referencePri = "B1")
-  addProsumer!(net = net, busName = "B2", type = "GENERATOR", p = 30.0, vm_pu = 1.01, qMin = -50.0, qMax = qmax_b2, pMax = 100.0, pMin = 0.0)
-  addProsumer!(net = net, busName = "B3", type = "GENERATOR", p = 20.0, vm_pu = 1.0, qMin = -50.0, qMax = 50.0, pMax = 100.0, pMin = 0.0)
-  addProsumer!(net = net, busName = "B4", type = "ENERGYCONSUMER", p = 70.0, q = 20.0)
-  return net
-end
-
-_dslack_vmva(net) = ([n._vm_pu for n in net.nodeVec], [n._va_deg for n in net.nodeVec])
+# purpose: the distributed active-power slack (issue #192) with weights
+# imported from the MATPOWER APF column. The other modes are tested in the
+# core package.
 
 # Per-bus P residual P_calc(V) - P_spec at the solved voltages. With
 # distributed slack this must equal alpha .* lambda_P; classically it is the
@@ -77,69 +55,8 @@ mpc.branch = [
   return path
 end
 
-# Hand case with lossless lines: reference A scheduled 30 MW, PV B 20 MW,
-# load C 80 MW. pg_weighted gives alpha 0.6/0.4 and lambda_P = 30 MW, so A
-# delivers 48 MW and B 32 MW. With `link = true` B sits behind a closed bus
-# link at A (bus "A2"), so the solver sees both units at one bus.
-function _dslack_hand_net(; link::Bool = false)
-  b = link ? "A2" : "B"
-  net = Net(name = link ? "dslack_hand_link" : "dslack_hand", baseMVA = 100.0)
-  for name in ("A", b, "C")
-    addBus!(net = net, busName = name, vn_kV = 110.0)
-  end
-  addPIModelACLine!(net = net, fromBus = "A", toBus = "C", r_pu = 0.0, x_pu = 0.1, b_pu = 0.0, status = 1)
-  if link
-    addLink!(net = net, fromBus = "A", toBus = b, status = 1)
-  else
-    addPIModelACLine!(net = net, fromBus = b, toBus = "C", r_pu = 0.0, x_pu = 0.1, b_pu = 0.0, status = 1)
-  end
-  addProsumer!(net = net, busName = "A", type = "EXTERNALNETWORKINJECTION", p = 30.0, vm_pu = 1.0, va_deg = 0.0, referencePri = "A")
-  addProsumer!(net = net, busName = b, type = "SYNCHRONOUSMACHINE", p = 20.0, vm_pu = 1.0)
-  addProsumer!(net = net, busName = "C", type = "ENERGYCONSUMER", p = 80.0, q = 0.0)
-  return net
-end
-
-# Pg and Pg eff cells (MW) of one bus row of the printed bus table, NaN for
-# an empty cell.
-function _dslack_table_pg(rendered::String, bus::String)
-  lines = split(rendered, '\n')
-  header = strip.(split(lines[findfirst(l -> occursin("Pg eff MW", l), lines)], '|'))
-  row = strip.(split(lines[findfirst(l -> length(split(l, '|')) > 3 && strip(split(l, '|')[3]) == bus, lines)], '|'))
-  cell(name) = something(tryparse(Float64, row[findfirst(==(name), header)]), NaN)
-  return cell("Pg [MW]"), cell("Pg eff MW")
-end
-
-# Two electrically disconnected islands, each with its own reference and one
-# PV participant, so the per-island lambda_P values must be independent.
-function _dslack_two_island_net()
-  net = Net(name = "dslack_islands", baseMVA = 100.0)
-  for b in ("A1", "A2", "A3", "C1", "C2", "C3")
-    addBus!(net = net, busName = b, vn_kV = 110.0)
-  end
-  addPIModelACLine!(net = net, fromBus = "A1", toBus = "A2", r_pu = 0.01, x_pu = 0.08, b_pu = 0.02, status = 1)
-  addPIModelACLine!(net = net, fromBus = "A2", toBus = "A3", r_pu = 0.02, x_pu = 0.10, b_pu = 0.02, status = 1)
-  addPIModelACLine!(net = net, fromBus = "C1", toBus = "C2", r_pu = 0.01, x_pu = 0.08, b_pu = 0.02, status = 1)
-  addPIModelACLine!(net = net, fromBus = "C2", toBus = "C3", r_pu = 0.02, x_pu = 0.10, b_pu = 0.02, status = 1)
-  addProsumer!(net = net, busName = "A1", type = "EXTERNALNETWORKINJECTION", vm_pu = 1.0, va_deg = 0.0, referencePri = "A1")
-  addProsumer!(net = net, busName = "A2", type = "GENERATOR", p = 30.0, vm_pu = 1.0, qMin = -50.0, qMax = 50.0)
-  addProsumer!(net = net, busName = "A3", type = "ENERGYCONSUMER", p = 50.0, q = 10.0)
-  addProsumer!(net = net, busName = "C1", type = "EXTERNALNETWORKINJECTION", vm_pu = 1.0, va_deg = 0.0, referencePri = "C1")
-  addProsumer!(net = net, busName = "C2", type = "GENERATOR", p = 10.0, vm_pu = 1.0, qMin = -50.0, qMax = 50.0)
-  addProsumer!(net = net, busName = "C3", type = "ENERGYCONSUMER", p = 20.0, q = 5.0)
-  return net
-end
-
 function run_distributed_slack_tests()
   @testset "Distributed slack (#192)" begin (function ()
-    # Classical baseline shared by several sub-tests.
-    net0 = _dslack_testnet()
-    _, erg0 = runpf_rectangular!(net0, 30, 1e-8, 0)
-    @test erg0 == 0
-    vm0, va0 = _dslack_vmva(net0)
-    resid0 = _dslack_p_residual(net0)
-    # Classically the REF bus absorbs the whole imbalance alone.
-    @test abs(sum(resid0) - resid0[1]) < 1e-7
-
     @testset "modes: imported via MATPOWER APF column" begin (function ()
       dir = mktempdir()
       path_apf = _dslack_write_matpower_case(dir, "case4_apf", apf2 = 0.75, apf3 = 0.25)
@@ -152,10 +69,9 @@ function run_distributed_slack_tests()
       @test any(==(0.25), skipmissing(replace(pf_by_gen, nothing => missing)))
       @test all(pf === nothing for pf in (ps.participationFactor for ps in net_zero.prosumpsVec if Sparlectra.isGenerator(ps)))
       # enabled with :imported: shares proportional to APF (0.75 : 0.25)
-      net_imp = SparlectraAdapters.createNetFromMatPowerFile(filename = path_apf)
-      _, ergi = runpf_rectangular!(net_imp, 30, 1e-8, 0; distributed_slack_enabled = true, distributed_slack_p_mode = :imported)
+      _, ergi = runpf_rectangular!(net_apf, 30, 1e-8, 0; distributed_slack_enabled = true, distributed_slack_p_mode = :imported)
       @test ergi == 0
-      resid = _dslack_p_residual(net_imp)
+      resid = _dslack_p_residual(net_apf)
       @test isapprox(resid[2] / resid[3], 3.0; atol = 1e-4)
     end)() end
 

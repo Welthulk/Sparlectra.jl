@@ -127,6 +127,8 @@ function run_short_circuit_parallel_tests()
     for parallel in (false, true)
       tak = runShortCircuit!(net; case = :max, sweep_method = :takahashi, parallel_enabled = parallel, parallel_min_work_items = 2)
       @test length(tak.rows) == length(solves_ref.rows)
+      # the serial takahashi sweep is deterministic: a repeated run is bitwise equal
+      parallel || @test isequal(tak.rows, tak_ref.rows)
       for i in eachindex(solves_ref.rows)
         a, b = solves_ref.rows[i], tak.rows[i]
         @test a.status === b.status
@@ -140,10 +142,6 @@ function run_short_circuit_parallel_tests()
         end
       end
     end
-    # the takahashi sweep is deterministic: repeated runs are bitwise equal
-    tak1 = runShortCircuit!(net; case = :max, sweep_method = :takahashi, parallel_enabled = false)
-    tak2 = runShortCircuit!(net; case = :max, sweep_method = :takahashi, parallel_enabled = false)
-    @test isequal(tak1.rows, tak2.rows)
 
     # parallel sweep equality with buses = :all on the shipped operated
     # grid (load_fixture_net: runs on every install; the case declares

@@ -91,7 +91,7 @@ function run_factorized_linear_solver_tests()
     @test norm(J_ok * x_ok - [2.0, 3.0]) < 1e-12
   end)() end
 
-  @testset "State estimation linear solver: umfpack default, klu switch" begin (function ()
+  @testset "State estimation linear algebra switches: linear_solver (umfpack default, klu), symmetric_gain" begin (function ()
     @test Sparlectra.StateEstimationConfig(Dict{String,Any}()).linear_solver === :umfpack
     raw_klu = Dict{String,Any}("state_estimation" => Dict{String,Any}("linear_solver" => "klu"))
     @test Sparlectra.StateEstimationConfig(raw_klu).linear_solver === :klu
@@ -129,10 +129,8 @@ function run_factorized_linear_solver_tests()
     else
       println("      state estimation klu backend: SKIPPED (KLU.jl not loadable in this session)")
     end
-  end)() end
 
-  @testset "State estimation gain matrix: symmetric_gain mirrors the upper triangle" begin (function ()
-    # the plain product H'WH is symmetric only up to rounding; this H
+    # symmetric_gain mirrors the upper triangle: the plain product H'WH is symmetric only up to rounding; this H
     # is chosen so it is not (precondition, otherwise the test proves
     # nothing), and then the plain G goes to LU
     rng = Random.Xoshiro(1)
@@ -154,16 +152,9 @@ function run_factorized_linear_solver_tests()
     @test Sparlectra.StateEstimationConfig(Dict{String,Any}("state_estimation" => Dict{String,Any}("symmetric_gain" => true))).symmetric_gain === true
     # the key reaches the estimator: same iterations, estimates at the
     # rounding level of the other factorization
-    scf_dir = joinpath(dirname(@__DIR__), "data", "scf")
-    load14() = begin
-      net = importSCF(joinpath(scf_dir, "sp_case14.scf.json"))
-      readMeasurementTable!(net; file = joinpath(scf_dir, "sp_case14.measurements.csv"), zero_injection = false)
-      net
-    end
-    ref = runse!(load14())
-    res = with_state_estimation_config(() -> runse!(load14()); symmetric_gain = true)
-    @test res.converged == ref.converged && res.iterations == ref.iterations
-    @test maximum(abs.(res.voltages .- ref.voltages)) <= 1e-9
+    res_sym = with_state_estimation_config(() -> runse!(load14()); symmetric_gain = true)
+    @test res_sym.converged == ref.converged && res_sym.iterations == ref.iterations
+    @test maximum(abs.(res_sym.voltages .- ref.voltages)) <= 1e-9
   end)() end
 
   @testset "compute_backend without the CUDA extension" begin (function ()

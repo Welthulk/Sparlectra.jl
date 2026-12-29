@@ -26,11 +26,18 @@ using Random
 using LinearAlgebra
 using Logging
 
+const _MA_CASE118 = Ref{Any}(nothing)
+
+# the solved sp_case118, imported and solved once per process; every caller
+# gets its own copy
 function _ma_case118()
   path = joinpath(pkgdir(Sparlectra), "data", "scf", "sp_case118.scf.json")
-  net = Sparlectra.import_case(path, Sparlectra.load_sparlectra_config()).net
-  runpf!(net, 60, 1e-10, 0)
-  return net, path
+  if _MA_CASE118[] === nothing
+    net = Sparlectra.import_case(path, Sparlectra.load_sparlectra_config()).net
+    runpf!(net, 60, 1e-10, 0)
+    _MA_CASE118[] = net
+  end
+  return deepcopy(_MA_CASE118[]), path
 end
 
 # The area runs of one pass on worker threads against the serial loop. Run
@@ -48,13 +55,15 @@ function run_multi_area_parallel_tests()
       return Sparlectra.with_sparlectra_config(() -> runse_multi_area!(deepcopy(net), meas; compare_integrated = false, update_net = false), cfg)
     end
     serial = _ma_with(false)
-    for _ = 1:5
+    # single-threaded both sides take the serial loop, one comparison is enough
+    repeats = Threads.nthreads() > 1 ? 5 : 1
+    for _ = 1:repeats
       par = _ma_with(true)
       @test par.voltages == serial.voltages
       @test par.objectiveJ == serial.objectiveJ
       @test par.border_change == serial.border_change
     end
-    parallel_comparison_report("multi-area SE, three areas (5 repeats)")
+    parallel_comparison_report("multi-area SE, three areas ($(repeats) repeat$(repeats == 1 ? "" : "s"))")
   end)() end
 end
 

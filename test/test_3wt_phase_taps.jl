@@ -27,41 +27,23 @@ end
 
 function run_3wt_phase_taps_tests()
 
-  @testset "phase_tap_side attaches PhaseTapChangerModel to exactly one winding" begin (function ()
+  @testset "create3WTWindings! phase taps: one winding, shared winding, keyword validation" begin (function ()
     tmp1, tmp2, tmp3, tapSettings = _3wt_phase_taps_fixtures()
     psc = PhaseTapChangerModel(kind = :asymmetrical, step = 0, lowStep = -8, highStep = 8, neutralStep = 0, winding_connection_angle_deg = 60.0)
-    w1, w2, w3 = create3WTWindings!(u_kV = [110.0, 20.0, 10.0], sn_MVA = [100.0, 80.0, 20.0], addEx_Side = [tmp1, tmp2, tmp3], sh_deg = [0.0, 0.0, 0.0], tap_side = 1, tap = tapSettings, phase_tap_side = 2, phase_taps = psc)
 
+    # the model goes to exactly the winding named by phase_tap_side
+    w1, w2, w3 = create3WTWindings!(u_kV = [110.0, 20.0, 10.0], sn_MVA = [100.0, 80.0, 20.0], addEx_Side = [tmp1, tmp2, tmp3], sh_deg = [0.0, 0.0, 0.0], tap_side = 1, tap = tapSettings, phase_tap_side = 2, phase_taps = psc)
     @test isnothing(w1.phase_taps)
     @test isnothing(w3.phase_taps)
-    @test !isnothing(w2.phase_taps)
+    @test w2.phase_taps === psc
 
-    m = w2.phase_taps
-    @test m.kind === :asymmetrical
-    @test m.winding_connection_angle_deg == 60.0
-    @test m.step == 0
-    @test m.lowStep == -8
-    @test m.highStep == 8
-    @test m.neutralStep == 0
-  end)() end
-
-  @testset "ratio tap and phase tap can share the same winding" begin (function ()
-    tmp1, tmp2, tmp3, tapSettings = _3wt_phase_taps_fixtures()
-    psc = PhaseTapChangerModel(kind = :asymmetrical, step = 0, lowStep = -8, highStep = 8, neutralStep = 0, winding_connection_angle_deg = 60.0)
-    # tap_side = 0 is the only value for which the pre-existing loop actually preserves `tap`
-    # (it matches on the very first iteration, before the destructive overwrite occurs) — see the
-    # snapshot test above. Used here only to exercise "ratio tap and phase tap coexist on winding 1".
-    w1, w2, w3 = create3WTWindings!(u_kV = [110.0, 20.0, 10.0], sn_MVA = [100.0, 80.0, 20.0], addEx_Side = [tmp1, tmp2, tmp3], sh_deg = [0.0, 0.0, 0.0], tap_side = 0, tap = tapSettings, phase_tap_side = 1, phase_taps = psc)
-
-    @test !isnothing(w1.taps)
-    @test !isnothing(w1.phase_taps)
-    @test isnothing(w2.taps) && isnothing(w2.phase_taps)
-    @test isnothing(w3.taps) && isnothing(w3.phase_taps)
-  end)() end
-
-  @testset "create3WTWindings! phase-tap keyword validation" begin (function ()
-    tmp1, tmp2, tmp3, tapSettings = _3wt_phase_taps_fixtures()
-    psc = PhaseTapChangerModel(kind = :asymmetrical, step = 0, lowStep = -8, highStep = 8, neutralStep = 0, winding_connection_angle_deg = 60.0)
+    # ratio tap and phase tap on the same winding; tap_side = 0 is the value
+    # for which the winding loop keeps `tap` on winding 1
+    s1, s2, s3 = create3WTWindings!(u_kV = [110.0, 20.0, 10.0], sn_MVA = [100.0, 80.0, 20.0], addEx_Side = [tmp1, tmp2, tmp3], sh_deg = [0.0, 0.0, 0.0], tap_side = 0, tap = tapSettings, phase_tap_side = 1, phase_taps = psc)
+    @test !isnothing(s1.taps)
+    @test !isnothing(s1.phase_taps)
+    @test isnothing(s2.taps) && isnothing(s2.phase_taps)
+    @test isnothing(s3.taps) && isnothing(s3.phase_taps)
 
     # phase_tap_side set without a model
     @test_throws ArgumentError create3WTWindings!(u_kV = [110.0, 20.0, 10.0], sn_MVA = [100.0, 80.0, 20.0], addEx_Side = [tmp1, tmp2, tmp3], sh_deg = [0.0, 0.0, 0.0], tap_side = 1, tap = tapSettings, phase_tap_side = 2)

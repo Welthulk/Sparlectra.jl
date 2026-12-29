@@ -67,15 +67,16 @@ function test_topology_stage1()::Bool
     @test occursin("no findings", pre.summary)
     @test pre.n_checked_branches == 4
 
-    # 1) open element with measured flow: the status contradiction
-    net = _topo_net()
-    meas = _topo_measurements(net)
-    setBranchStatus!(net.branchVec[2], false)
-    pre = validate_topology(net, meas)
+    # 1) open element with measured flow: the status contradiction. The
+    # precheck writes nothing into the net, so the blocks below share the
+    # solved net and its set; a block that changes the net takes a copy
+    netB = deepcopy(net)
+    setBranchStatus!(netB.branchVec[2], false)
+    pre = validate_topology(netB, meas)
     @test any(f -> f.kind == :open_element_with_flow && occursin("branch 2", f.location), pre.findings)
     # the estimation still runs (advisory) and carries the findings
     res = with_state_estimation_config(max_iter = 40, tol = 1e-8) do
-      runse!(net, meas)
+      runse!(netB, meas)
     end
     @test res.topologyFindings !== nothing
     @test any(f -> f.kind == :open_element_with_flow, res.topologyFindings)
@@ -83,8 +84,6 @@ function test_topology_stage1()::Bool
     # 2) closed branch reading dead while the model expects a clear flow
     # (issue #372): branch 1 (H1-H2) carries about 13 MW in the solved
     # state the net holds after _topo_measurements
-    net = _topo_net()
-    meas = _topo_measurements(net)
     isdeadrow(m) = m.typ in (Sparlectra.PflowMeas, Sparlectra.QflowMeas, Sparlectra.ImagMeas)
     dead = [m.branchIdx == 1 && isdeadrow(m) ? _meas_with(m; value = 0.001) : m for m in meas]
     pre = validate_topology(net, dead)
@@ -99,12 +98,6 @@ function test_topology_stage1()::Bool
     light = [m.branchIdx == 2 && isdeadrow(m) ? (m.typ == Sparlectra.ImagMeas ? _meas_with(m; active = false) : _meas_with(m; value = 0.001)) : m for m in meas]
     pre = validate_topology(net, light)
     @test !any(f -> f.kind == :closed_element_without_flow, pre.findings)
-    # no expectation, no verdict: a flat start state expects no flow
-    # anywhere, so even an all-dead set fires nothing
-    flat = _topo_net()
-    alldead = [isdeadrow(m) ? _meas_with(m; value = 0.0001) : m for m in meas]
-    pre = validate_topology(flat, alldead)
-    @test !any(f -> f.kind == :closed_element_without_flow, pre.findings)
     # the shipped sp_case14 measurement set against the shipped case: the
     # weakly loaded mesh line Moorau-Wehrden used to fire (issue #372)
     net14 = importSCF(joinpath(pkgdir(Sparlectra), "data", "scf", "sp_case14.scf.json"))
@@ -113,23 +106,17 @@ function test_topology_stage1()::Bool
     @test !any(f -> f.kind == :closed_element_without_flow, pre.findings)
 
     # 3) closed link with disagreeing voltage measurements on both sides
-    net = _topo_net()
-    meas = _topo_measurements(net)
     b3 = 3   # bus B3
     mism = [m.typ == Sparlectra.VmMeas && m.busIdx == b3 ? _meas_with(m; value = m.value + 0.05) : m for m in meas]
     pre = validate_topology(net, mism)
     @test any(f -> f.kind == :closed_link_voltage_mismatch && occursin("link 1", f.location), pre.findings)
     # an OPEN link may disagree freely (real separation): no finding
-    net = _topo_net()
-    measO = _topo_measurements(net)
-    net.linkVec[1].status = 0
-    mismO = [m.typ == Sparlectra.VmMeas && m.busIdx == b3 ? _meas_with(m; value = m.value + 0.05) : m for m in measO]
-    pre = validate_topology(net, mismO)
+    netO = deepcopy(net)
+    netO.linkVec[1].status = 0
+    pre = validate_topology(netO, mism)
     @test !any(f -> f.kind == :closed_link_voltage_mismatch, pre.findings)
 
     # 4) node balance at a completely measured node
-    net = _topo_net()
-    meas = _topo_measurements(net)
     l2 = 5   # bus L2
     kcl = [m.typ == Sparlectra.PinjMeas && m.busIdx == l2 ? _meas_with(m; value = m.value + 20.0) : m for m in meas]
     pre = validate_topology(net, kcl)

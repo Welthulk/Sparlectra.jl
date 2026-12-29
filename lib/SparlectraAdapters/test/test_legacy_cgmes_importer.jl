@@ -24,10 +24,6 @@ function run_legacy_cgmes_importer_tests()
   # cut from testset: CGMES importer
   (function ()
       store = _cgmes_synth_store()
-      # The service legs on in-memory deliveries: the synthetic 3W delivery
-      # packed as a ZIP is the healthy case, the synthetic EQ with an absent
-      # prerequisite the broken one, and a MATPOWER case covers the non-CGMES
-      # rejections (the healthy runs on a checked-in delivery are above).
       # --- self-built deliveries (data/cgmes_demo) --------------------------
       #
       # The three checked-in deliveries are exports of shipped cases, written
@@ -468,6 +464,111 @@ function run_legacy_cgmes_importer_tests()
         end
         # the re-read case is a fixed point of the writer
         @test read(exportSCF(back3; file = joinpath(d, "lin2.scf.json"), source_format = "cgmes"), String) == read(exportSCF(importSCF(joinpath(d, "lin2.scf.json")); file = joinpath(d, "lin3.scf.json"), source_format = "cgmes"), String)
+      end)() end
+
+      @testset "leaf bus with SvVoltage 0 starts at its neighbour, a star point is left alone" begin (function ()
+        # a leaf bus with SvVoltage v = 0 behind an EquivalentBranch of 0.02 pu
+        # with a P = Q = 0 EquivalentInjection, on a copy whose SV angles are
+        # all shifted by -40 deg: started at 1.0 pu / 0 deg, Newton ends with
+        # the leaf at 0 V, a short circuit that pulls its neighbour down to
+        # 0.3 pu; from the neighbour's start it solves at the neighbour voltage
+        leaf_store = loadCGMES(cgmes_fixture_dir("sp_case14"))
+        for sv in objectsOf(leaf_store, :SvVoltage)
+          sv.attrs[:angle] = string(num(sv, :angle, 0.0) - 40.0)
+        end
+        leaf_host = first(sort(collect(objectsOf(leaf_store, :SvVoltage)); by = sv -> num(sv, :angle, 0.0))).refs[:TopologicalNode]
+        leaf_add!(mrid, class, attrs, refs = Dict{Symbol,String}()) = (leaf_store.objects[mrid] = SparlectraAdapters.CGMESImporter.CIMObject(mrid, class, Dict{Symbol,String}(attrs), Dict{Symbol,String}(refs), "leaf_test"); push!(get!(Vector{String}, leaf_store.byclass, class), mrid))
+        leaf_term!(eq, tn, seq) = leaf_add!(string(eq, "_t", seq), :Terminal, Dict(:sequenceNumber => string(seq), :connected => "true"), Dict(:ConductingEquipment => eq, :TopologicalNode => tn))
+        leaf_add!("_leaf_tn", :TopologicalNode, Dict(:name => "LEAF"), Dict(:BaseVoltage => leaf_store.objects[leaf_host].refs[:BaseVoltage]))
+        leaf_add!("_leaf_sv", :SvVoltage, Dict(:v => "0", :angle => "0"), Dict(:TopologicalNode => "_leaf_tn"))
+        leaf_add!("_leaf_eb", :EquivalentBranch, Dict(:name => "LEAF_EB", :r => "0.3", :x => "2.4"))
+        leaf_term!("_leaf_eb", leaf_host, 1)
+        leaf_term!("_leaf_eb", "_leaf_tn", 2)
+        leaf_add!("_leaf_ei", :EquivalentInjection, Dict(:name => "LEAF_EI", :p => "0", :q => "0"))
+        leaf_term!("_leaf_ei", "_leaf_tn", 1)
+        leaf = importCGMES(path = leaf_store, name = "leaf")
+        leaf_bus = leaf.topo.bus_name["_leaf_tn"]
+        @test leaf.no_sv_buses == [leaf_bus]
+        leaf_node = leaf.net.nodeVec[leaf.net.busDict[leaf_bus]]
+        host_node = leaf.net.nodeVec[leaf.net.busDict[leaf.topo.bus_name[leaf_host]]]
+        @test host_node._va_deg < -40.0
+        @test (leaf_node._vm_pu, leaf_node._va_deg) == (host_node._vm_pu, host_node._va_deg)
+        solve_fixture!(leaf.net)
+        @test leaf_node._vm_pu > 0.9
+        @test isapprox(leaf_node._vm_pu, host_node._vm_pu; atol = 1e-6)
+        @test isapprox(leaf_node._va_deg, host_node._va_deg; atol = 1e-4)
+        # a listed star point is left alone, and a listed bus reachable only
+        # through it keeps its start (it used to look up bus index 0)
+        star_net = Net(name = "star_no_sv", baseMVA = 100.0)
+        for b in ("H", "S", "M")
+          addBus!(net = star_net, busName = b, vn_kV = 110.0)
+        end
+        addPIModelACLine!(net = star_net, fromBus = "H", toBus = "S", r_pu = 0.02, x_pu = 0.2, b_pu = 0.0, status = 1)
+        addPIModelACLine!(net = star_net, fromBus = "S", toBus = "M", r_pu = 0.02, x_pu = 0.2, b_pu = 0.0, status = 1)
+        Sparlectra.setVmVa!(node = star_net.nodeVec[star_net.busDict["H"]], vm_pu = 1.01, va_deg = -20.0)
+        star_ctx = SparlectraAdapters.CGMESImporter._MapCtx()
+        push!(star_ctx.star_buses, star_net.busDict["S"])
+        star_start = [(nd._vm_pu, nd._va_deg) for nd in star_net.nodeVec]
+        @test SparlectraAdapters.CGMESImporter._startNoSvBusesFromNeighbours!(star_net, star_ctx, ["M", "S"]) == 0
+        @test [(nd._vm_pu, nd._va_deg) for nd in star_net.nodeVec] == star_start
+      end)() end
+
+      @testset "isolated bus as the smallest bus of a fed switch group" begin (function ()
+        # C keeps only its switch to the loaded bus B and is the smallest bus
+        # of the group: the import types it Isolated, and the solver starts
+        # the merged node {C, B} from C. C starts at the voltage of B, so the
+        # solve ends on the high-voltage solution, not on the low-voltage
+        # branch a 0 V start reaches
+        net, _, s2 = isolated_first_cgmes_snapshots()
+        rk = redirect_stdout(() -> importCGMES(path = s2, name = "isolated_first"), devnull)
+        n = rk.net
+        bB, bC = n.busDict["B"], n.busDict["C"]
+        @test bC == 1 && Sparlectra._active_link_representative_map(n)[bB] == bC
+        @test Sparlectra.isIsolated(n.nodeVec[bC]) && bC in n.isoNodes
+        @test (n.nodeVec[bC]._vm_pu, n.nodeVec[bC]._va_deg) == (n.nodeVec[bB]._vm_pu, n.nodeVec[bB]._va_deg)
+        redirect_stdout(() -> runpf!(n, 30, 1e-8, 0), devnull)
+        ref = isolated_first_reference(net)
+        @test n.nodeVec[bB]._vm_pu ≈ ref._vm_pu atol = 1e-6
+        @test n.nodeVec[bB]._va_deg ≈ ref._va_deg atol = 1e-4
+      end)() end
+
+      @testset "test configuration cache: a half unpack is unpacked again" begin (function ()
+        # a stand-in for the ENTSO-E package in a temporary cache: one plain
+        # file and one nested ZIP, so nothing is downloaded
+        C = SparlectraAdapters.CGMESImporter
+        cache = mktempdir()
+        function zipbytes(entries)
+          io = IOBuffer()
+          ZipArchives.ZipWriter(io) do w
+            for (name, data) in entries
+              ZipArchives.zip_newfile(w, name)
+              write(w, data)
+            end
+          end
+          return take!(io)
+        end
+        inner = zipbytes(["inner_EQ.xml" => "<eq/>"])
+        pkg = joinpath(cache, "TestConfigurations_packageCASv2.0.zip")
+        write(pkg, zipbytes(["top/readme.txt" => "top", "top/set.zip" => inner]))
+        extracted = joinpath(cache, "extracted")
+        # what an interrupted unzip of an older version left: the folder
+        # exists, the nested set is missing, no completion marker
+        mkpath(joinpath(extracted, "top"))
+        write(joinpath(extracted, "top", "readme.txt"), "top")
+        @test C.ensureCGMESTestConfigurations(; cache = cache) == extracted
+        @test isfile(joinpath(extracted, "top", "set", "inner_EQ.xml"))
+        @test isfile(joinpath(extracted, ".complete"))
+        @test !any(startswith(n, "extracted.partial.") for n in readdir(cache))
+        # a complete cache is used as it is, without the package ZIP
+        rm(pkg)
+        @test C.ensureCGMESTestConfigurations(; cache = cache) == extracted
+        # a broken package leaves no extracted folder and no partial folder
+        rm(extracted; recursive = true)
+        write(pkg, "not a zip")
+        @test_throws ArgumentError C.ensureCGMESTestConfigurations(; cache = cache)
+        @test !ispath(extracted)
+        @test !any(startswith(n, "extracted.partial.") for n in readdir(cache))
+        rm(cache; recursive = true, force = true)
       end)() end
 
   end)()

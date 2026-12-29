@@ -145,6 +145,47 @@ function _ref_olf_input_matches(case::AbstractString)
   return bytes2hex(SHA.sha256(text)) == m.captures[2]
 end
 
+# Y-bus of the PowSyBl ieee14 against MATPOWER case14, read from the
+# shipped OLF input case14.m (branch r, x, b, ratio and bus Gs, Bs are the
+# MATPOWER values; the file adds names and flat voltages). Branches 7-8
+# (14/20 kV) and 7-9 (14/12 kV) carry tap 1 in MATPOWER and are lines
+# between voltage levels in PowSyBl's IEEE-CDF import, with large opposite
+# b1/b2 that turn the physical conductor into the nominal-ratio
+# transformer; the per-terminal arms of the branch reproduce them without
+# any bus shunt, so the identity holds everywhere.
+function _ref_check_ieee14_ybus(net, tables)
+  @testset "Y-bus against MATPOWER case14" begin (function ()
+    mp = createNetFromMatPowerFile(filename = joinpath(_REF_OLF_NETS, "case14.m"))
+    # bus-breaker ids B1..B14 in bus order, MATPOWER buses 1..14 in bus order
+    order = sortperm([parse(Int, match(r"(\d+)$", b).match) for b in tables.bus_breaker_view_buses.id])
+    Y = Matrix(createYBUS(net = net))[order, order]
+    Ym = Matrix(createYBUS(net = mp))
+    @test maximum(abs.(Y .- Ym)) <= 1e-9
+  end)() end
+  return nothing
+end
+
+# line flows of the solved net against the OLF columns of the lines table
+function _ref_check_line_flows(net, tables)
+  @testset "line flows against the OLF columns" begin (function ()
+    ln = tables.lines
+    checked = 0
+    for i in eachindex(ln.id)
+      f = net.busDict[ln.bus_breaker_bus1_id[i]]
+      t = net.busDict[ln.bus_breaker_bus2_id[i]]
+      br = findfirst(b -> (b.fromBus == f && b.toBus == t) || (b.fromBus == t && b.toBus == f), net.branchVec)
+      br === nothing && continue
+      flow = getBranchFlow(net.branchVec[br], net.nodeVec[f], net.nodeVec[t])
+      (flow === nothing || flow.pFlow === nothing) && continue
+      @test abs(flow.pFlow - ln.p1[i]) <= 1e-3
+      @test abs(flow.qFlow - ln.q1[i]) <= 1e-3
+      checked += 1
+    end
+    @test checked == length(ln.id)
+  end)() end
+  return nothing
+end
+
 function run_ref_openloadflow_tests()
   @testset "PowSyBl bundles: power flow against OpenLoadFlow ($(case))" for case in _REF_POWSYBL_CASES
     (function ()
@@ -163,12 +204,14 @@ function run_ref_openloadflow_tests()
       # default options: micro_grid_be regulates remote buses, mapped as
       # OpenLoadFlow does it (remote_regulation = remote)
       net, _ = build_net_from_powsybl(tables, PowsyblAdapterOptions())
+      case == "ieee14" && _ref_check_ieee14_ybus(net, tables)
       res = run_sparlectra(net = net, config = _ref_olf_config())
       @test res.numerical_converged
       dev = _ref_powsybl_voltage_deviation(net, tables, dir)
       dv_band, da_band = bands[case]
       @test dev.max_dv <= dv_band
       @test dev.max_da <= da_band
+      case == "ieee14" && _ref_check_line_flows(net, tables)
       # generator outputs: OLF writes p and q of every generator in load
       # sign; summed per bus they are the bus generation of the result
       # report. Not on four_substations: its generators sit on node-breaker
@@ -215,46 +258,6 @@ function run_ref_openloadflow_tests()
     @test ctrl.status === :converged
     @test abs(ctrl.achieved_vm_pu - ctrl.target_vm_pu) <= 1e-4
     @test _ref_powsybl_voltage_deviation(net, tables, dir).max_dv <= 1e-4
-  end)() end
-
-  @testset "PowSyBl ieee14: line flows against the OLF columns" begin (function ()
-    tables = read_powsybl_bundle(_ref_powsybl_fixture("ieee14"))
-    net, _ = build_net_from_powsybl(tables, PowsyblAdapterOptions())
-    res = run_sparlectra(net = net, config = _ref_olf_config())
-    @test res.numerical_converged
-    ln = tables.lines
-    checked = 0
-    for i in eachindex(ln.id)
-      f = net.busDict[ln.bus_breaker_bus1_id[i]]
-      t = net.busDict[ln.bus_breaker_bus2_id[i]]
-      br = findfirst(b -> (b.fromBus == f && b.toBus == t) || (b.fromBus == t && b.toBus == f), net.branchVec)
-      br === nothing && continue
-      flow = getBranchFlow(net.branchVec[br], net.nodeVec[f], net.nodeVec[t])
-      (flow === nothing || flow.pFlow === nothing) && continue
-      @test abs(flow.pFlow - ln.p1[i]) <= 1e-3
-      @test abs(flow.qFlow - ln.q1[i]) <= 1e-3
-      checked += 1
-    end
-    @test checked == length(ln.id)
-  end)() end
-
-  # Y-bus of the PowSyBl ieee14 against MATPOWER case14, read from the
-  # shipped OLF input case14.m (branch r, x, b, ratio and bus Gs, Bs are the
-  # MATPOWER values; the file adds names and flat voltages). Branches 7-8
-  # (14/20 kV) and 7-9 (14/12 kV) carry tap 1 in MATPOWER and are lines
-  # between voltage levels in PowSyBl's IEEE-CDF import, with large opposite
-  # b1/b2 that turn the physical conductor into the nominal-ratio
-  # transformer; the per-terminal arms of the branch reproduce them without
-  # any bus shunt, so the identity holds everywhere.
-  @testset "PowSyBl ieee14: Y-bus against MATPOWER case14" begin (function ()
-    tables = read_powsybl_bundle(_ref_powsybl_fixture("ieee14"))
-    net, _ = build_net_from_powsybl(tables, PowsyblAdapterOptions())
-    mp = createNetFromMatPowerFile(filename = joinpath(_REF_OLF_NETS, "case14.m"))
-    # bus-breaker ids B1..B14 in bus order, MATPOWER buses 1..14 in bus order
-    order = sortperm([parse(Int, match(r"(\d+)$", b).match) for b in tables.bus_breaker_view_buses.id])
-    Y = Matrix(createYBUS(net = net))[order, order]
-    Ym = Matrix(createYBUS(net = mp))
-    @test maximum(abs.(Y .- Ym)) <= 1e-9
   end)() end
 
   return true

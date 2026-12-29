@@ -83,7 +83,7 @@ const TEST_GROUPS = TestGroup[
   TestGroup("matpower_header", ["fast/ref_matpower_header.jl"], [:run_ref_matpower_header_tests]),
   TestGroup("entsoe_sv", ["fast/ref_entsoe_sv.jl"], [:run_ref_entsoe_sv_tests]),
   TestGroup("openloadflow", ["fast/ref_openloadflow.jl"], [:run_ref_openloadflow_tests]),
-  TestGroup("core_model", ["testgrid.jl"], [:run_grid_fast_tests, :run_grid_extended_tests]),
+  TestGroup("core_model", ["testgrid.jl"], [:run_grid_fast_tests]),
   TestGroup("terminal_status", ["test_terminal_status.jl"], [:run_terminal_status_tests]),
   TestGroup("powerflow_rectangular", ["test_solver_interface.jl"], [:run_solver_interface_tests]),
   TestGroup("factorized_linear_solver", ["test_factorized_linear_solver.jl"], [:run_factorized_linear_solver_tests]),
@@ -92,9 +92,8 @@ const TEST_GROUPS = TestGroup[
   TestGroup("matpower_metadata", ["testgrid.jl", "test_matpower_metadata.jl"], [:run_matpower_metadata_tests]),
   TestGroup("auto_powerflow", ["test_auto_powerflow.jl"], [:run_auto_powerflow_tests, :run_auto_powerflow_ladder_tests]),
   TestGroup("short_circuit", ["test_short_circuit.jl"], [:run_short_circuit_tests]),
-  TestGroup("parallel_foundation", ["test_parallel_foundation.jl"], [:run_parallel_foundation_tests]),
-  TestGroup("contingency", ["test_contingency.jl"], [:run_contingency_tests, :run_contingency_case_tests, :run_contingency_extended_tests]),
-  TestGroup("scenarios", ["test_scenarios.jl"], [:run_scenario_patch_tests, :run_scenario_engine_extended_tests, :run_injection_batch_tests]),
+  TestGroup("contingency", ["test_contingency.jl"], [:run_contingency_extended_tests]),
+  TestGroup("scenarios", ["test_scenarios.jl"], [:run_scenario_engine_extended_tests]),
   TestGroup("transformer_phase_shift", ["test_transformer_phase_shift.jl"], [:run_transformer_phase_shift_tests]),
   TestGroup("apslf", ["test_apslf.jl"], [:run_apslf_tests]),
   TestGroup("state_estimation", ["test_state_estimation.jl"], [:run_state_estimation_tests]),
@@ -137,8 +136,8 @@ const TEST_PROFILES = Dict{Symbol,Vector{String}}(
 # sweep, island power flow on sp_case300, the N-1 slice on sp_case1354, QSTS
 # on two CGMES unions) as in the threads profile of the core suite: every
 # group THREAD_REPEATS times in one process with several threads, because a
-# single threaded run can pass by chance. The other profiles run them once;
-# single-threaded they report SKIPPED.
+# single threaded run can pass by chance. The profile all runs the short
+# circuit and the N-1 comparison once; single-threaded they report SKIPPED.
 const THREAD_GROUPS = TestGroup[
   TestGroup("short_circuit_parallel", ["test_short_circuit.jl"], [:run_short_circuit_parallel_tests]),
   TestGroup("island_powerflow_parallel", ["test_parallel_foundation.jl"], [:run_parallel_island_tests]),

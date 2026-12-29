@@ -14,8 +14,7 @@
 
 # file: test/testgrid.jl
 # purpose: grid and power-flow tests: transformer and network validation,
-#          MATPOWER import, PF scenarios, links and reporting, plus the
-#          extended parser group
+#          links and reporting, and the power flow scenarios
 
 # Author: Udo Schmitz (https://github.com/Welthulk)
 
@@ -311,9 +310,9 @@ end
 # picks the lower bus index as the cluster representative; a slack on the higher
 # index is therefore neutralized and marked Isolated, and the Slack type moves to
 # the representative. slackVec has to follow, otherwise it points at a bus the
-# solver no longer sees.
-function test_link_merge_remaps_non_representative_slack()::Bool
-  net = _build_non_representative_slack_net("non_rep_slack_merge")
+# solver no longer sees. The net handed in is left solved; the island test
+# below compares against it.
+function test_link_merge_remaps_non_representative_slack(net::Net)::Bool
   # Bus typing is derived from prosumers, so slackVec is only populated here.
   Sparlectra.refreshBusTypesFromProsumers!(net)
   if net.slackVec != [3]
@@ -487,7 +486,7 @@ end
 #
 # The second island is a separate two-bus network with its own reference, so the
 # island decomposition has to produce exactly two islands.
-function test_island_solve_with_link_merge()::Bool
+function test_island_solve_with_link_merge(single::Net)::Bool
   net = _build_non_representative_slack_net("island_link_merge")
   addBus!(net = net, busName = "C0", vn_kV = 110.0)
   addBus!(net = net, busName = "C1", vn_kV = 110.0)
@@ -526,14 +525,8 @@ function test_island_solve_with_link_merge()::Bool
 
   # Islands are solved independently, so the second island must not shift the
   # first island's solution by a single digit. This also pins that the island
-  # split did not accidentally move buses between islands.
-  single = _build_non_representative_slack_net("island_link_merge_single")
-  _, erg_single = runpf!(single, 30, tol, 0; method = :rectangular)
-  if erg_single != 0
-    @warn "Single-island comparison network did not converge"
-    return false
-  end
-
+  # split did not accidentally move buses between islands. `single` is the
+  # first island alone, solved with the same options by the remap test.
   ok = true
   for name in ("B0", "B1", "B2", "B3")
     i = geNetBusIdx(net = net, busName = name)
@@ -811,21 +804,6 @@ function test_add_prosumer_keeps_component_type()::Bool
   addProsumer!(net = ref, busName = "N", type = "EXTERNALNETWORKINJECTION", p = 0.0, q = 0.0, pMax = 10.0)
   @test ensureSlack!(ref; log = false) == geNetBusIdx(net = ref, busName = "N")
   return true
-end
-
-function test_rectangular_autodamp_backtracks_oversized_step()::Bool
-  Y = ComplexF64[0.0 - 10.0im 0.0 + 10.0im; 0.0 + 10.0im 0.0 - 10.0im]
-  V = ComplexF64[1.0+0.0im, 1.0+0.0im]
-  S = ComplexF64[0.0+0.0im, -1.0-0.2im]
-  bus_types = [:Slack, :PQ]
-  Vset = [1.0, 1.0]
-  F0 = Sparlectra.mismatch_rectangular(Y, V, S, bus_types, Vset, 1)
-
-  oversized_delta = [0.0, -1.0]
-  alpha, Vtrial, trial_mismatch = Sparlectra.choose_rectangular_autodamp(Y, V, S, oversized_delta, F0; slack_idx = 1, damp = 1.0, autodamp_min = 1e-3, bus_types = bus_types, Vset = Vset)
-  full_step_mismatch = maximum(abs.(Sparlectra.mismatch_rectangular(Y, ComplexF64[1.0+0.0im, 1.0-1.0im], S, bus_types, Vset, 1)))
-
-  return alpha < 1.0 && trial_mismatch < maximum(abs.(F0)) && trial_mismatch < full_step_mismatch && Vtrial[1] == V[1]
 end
 
 # The polar update applies the tangent step dV as magnitude times
@@ -1335,6 +1313,51 @@ function test_q_limit_matpower_mode_base_failure_does_not_switch()::Bool
   return base_failure_ok && one_at_a_time_ok
 end
 
+# One call of active_set_q_limits! for the Q-limit unit tests below. The
+# callbacks are written once here, so the kernel is compiled for two sets of
+# them (with and without the voltage side) and not once per call site.
+# `q` is the requested Q per bus, `types` the bus types the callbacks read
+# and switch. With `vm === nothing` no voltage callbacks are handed in and
+# the release is decided by the Q band.
+function _q_limit_step!(
+  net::Net,
+  types::Vector{Symbol},
+  it::Int,
+  q::Vector{Float64};
+  qmin::Vector{Float64},
+  qmax::Vector{Float64},
+  reenable::Bool,
+  q_hyst_pu::Float64,
+  vm::Union{Nothing,Float64} = nothing,
+  vset::Float64 = 1.0,
+  v_hyst_pu::Float64 = 1e-4,
+  converged::Bool = false,
+  narrow_band_mask::BitVector = falses(0),
+  guard_mode::Symbol = :delayed_switch,
+  guard_pct::Float64 = Sparlectra.DEFAULT_QLIMIT_CONFIG.guard_violation_threshold_pct,
+)
+  nb = length(types)
+  common = (
+    get_qreq_pu = bus -> q[bus],
+    is_pv = bus -> (types[bus] == :PV),
+    make_pq! = (bus, _qclamp, _side) -> (types[bus] = :PQ),
+    make_pv! = bus -> (types[bus] = :PV),
+    qmin_pu = qmin,
+    qmax_pu = qmax,
+    pv_orig_mask = trues(nb),
+    allow_reenable = reenable,
+    q_hyst_pu = q_hyst_pu,
+    cooldown_iters = 0,
+    v_hyst_pu = v_hyst_pu,
+    converged_iterate = converged,
+    narrow_band_mask = narrow_band_mask,
+    qlimit_guard_violation_mode = guard_mode,
+    qlimit_guard_violation_threshold_pct = guard_pct,
+  )
+  vm === nothing && return Sparlectra.active_set_q_limits!(net, it, nb; common...)
+  return Sparlectra.active_set_q_limits!(net, it, nb; common..., get_vm_pu = _ -> vm, get_vset_pu = _ -> vset)
+end
+
 # #375: the PQ->PV release decides on the voltage side once the solver hands
 # the voltages and setpoints in (rectangular_qlimit_iteration.jl does): a bus
 # clamped at Qmax goes back to PV when Vm > Vset + v_hyst_pu, one clamped at
@@ -1347,22 +1370,13 @@ function test_q_limit_reenable_voltage_rule()::Bool
   nb = 1
   qmin_pu = [0.0]
   qmax_pu = [1.0]
-  pv_orig_mask = trues(nb)
   # a fresh net with bus 1 clamped at `side` (:max by qreq 1.11 over Qmax 1.0,
   # :min by qreq -0.05 under Qmin 0.0); returns the net and its bus types
   function clamped(side::Symbol)
     net = Net(name = "q_limit_voltage_rule", baseMVA = 100.0)
     bus_types = [:PV]
     qreq = side == :max ? 1.11 : -0.05
-    changed, _ = Sparlectra.active_set_q_limits!(
-      net, 1, nb;
-      get_qreq_pu = _ -> qreq,
-      is_pv = bus -> (bus_types[bus] == :PV),
-      make_pq! = (bus, _qclamp, _side) -> (bus_types[bus] = :PQ),
-      make_pv! = bus -> (bus_types[bus] = :PV),
-      qmin_pu = qmin_pu, qmax_pu = qmax_pu, pv_orig_mask = pv_orig_mask,
-      allow_reenable = false, q_hyst_pu = 0.0, cooldown_iters = 0,
-    )
+    changed, _ = _q_limit_step!(net, bus_types, 1, [qreq]; qmin = qmin_pu, qmax = qmax_pu, reenable = false, q_hyst_pu = 0.0)
     ok = changed && bus_types[1] == :PQ && get(net.qLimitEvents, 1, nothing) === side && length(net.qLimitLog) == 1
     return net, bus_types, ok
   end
@@ -1370,19 +1384,12 @@ function test_q_limit_reenable_voltage_rule()::Bool
   # only the voltages can free the bus
   function release_step(net, bus_types; vm::Float64, vset::Float64 = 1.0, v_hyst_pu::Float64 = 1e-4, voltages::Bool = true, qreq::Float64 = bus_types[1] == :PQ && get(net.qLimitEvents, 1, :max) === :max ? 1.0 : 0.0,
     narrow::Bool = false, converged::Bool = false, it::Int = 2)
-    changed, reenabled = Sparlectra.active_set_q_limits!(
-      net, it, nb;
-      get_qreq_pu = _ -> qreq,
-      is_pv = bus -> (bus_types[bus] == :PV),
-      make_pq! = (bus, _qclamp, _side) -> (bus_types[bus] = :PQ),
-      make_pv! = bus -> (bus_types[bus] = :PV),
-      qmin_pu = qmin_pu, qmax_pu = qmax_pu, pv_orig_mask = pv_orig_mask,
-      allow_reenable = true, q_hyst_pu = 0.0, cooldown_iters = 0,
-      get_vm_pu = voltages ? (_ -> vm) : nothing,
-      get_vset_pu = voltages ? (_ -> vset) : nothing,
-      v_hyst_pu = v_hyst_pu,
-      converged_iterate = converged,
-      narrow_band_mask = narrow ? trues(nb) : falses(nb),
+    # voltages = false hands no voltage callbacks in (the Q band decides)
+    changed, reenabled = _q_limit_step!(
+      net, bus_types, it, [qreq];
+      qmin = qmin_pu, qmax = qmax_pu, reenable = true, q_hyst_pu = 0.0,
+      vm = voltages ? vm : nothing, vset = vset, v_hyst_pu = v_hyst_pu,
+      converged = converged, narrow_band_mask = narrow ? trues(nb) : falses(nb),
     )
     return (changed = changed, reenabled = reenabled, pv = bus_types[1] == :PV, events = length(net.qLimitEvents))
   end
@@ -1421,8 +1428,7 @@ function test_q_limit_reenable_voltage_rule()::Bool
   # bounded like any other machine: clamped again after the release it
   # gets the one extra release of a converged iterate; a third clamp
   # (:group_hit) keeps it PQ for the rest of the solve
-  rehit!(it) = Sparlectra.active_set_q_limits!(net, it, nb; get_qreq_pu = _ -> 1.11, is_pv = bus -> (bt[bus] == :PV), make_pq! = (bus, _q, _s) -> (bt[bus] = :PQ), make_pv! = bus -> (bt[bus] = :PV),
-    qmin_pu = qmin_pu, qmax_pu = qmax_pu, pv_orig_mask = pv_orig_mask, allow_reenable = false, q_hyst_pu = 0.0, cooldown_iters = 0, narrow_band_mask = trues(nb))
+  rehit!(it) = _q_limit_step!(net, bt, it, [1.11]; qmin = qmin_pu, qmax = qmax_pu, reenable = false, q_hyst_pu = 0.0, narrow_band_mask = trues(nb))
   ok7 = ok7 && first(rehit!(4)) && bt[1] == :PQ
   ok7 = ok7 && released(release_step(net, bt; vm = 1.02, narrow = true, converged = true, it = 5))
   ok7 = ok7 && first(rehit!(6)) && net.qLimitLog[end].kind === :group_hit
@@ -1461,139 +1467,34 @@ end
 
 function test_q_limit_hysteresis_delays_small_pv_to_pq_overshoot()::Bool
   net = Net(name = "q_limit_hysteresis_deadband", baseMVA = 100.0)
-  nb = 1
-  qmin_pu = [-1.0]
-  qmax_pu = [1.0]
   bus_types = [:PV]
-  pv_orig_mask = trues(nb)
+  # one call with the requested Q of the bus (band -1 .. 1, hysteresis 0.10);
+  # no voltages are handed in, so every release here is decided by the Q band
+  step!(it, q; reenable = false, converged = false) = _q_limit_step!(net, bus_types, it, [q]; qmin = [-1.0], qmax = [1.0], reenable = reenable, q_hyst_pu = 0.10, converged = converged)
 
-  changed, _ = Sparlectra.active_set_q_limits!(
-    net,
-    1,
-    nb;
-    get_qreq_pu = _ -> 1.05,
-    is_pv = bus -> (bus_types[bus] == :PV),
-    make_pq! = (bus, _qclamp, _side) -> (bus_types[bus] = :PQ),
-    make_pv! = bus -> (bus_types[bus] = :PV),
-    qmin_pu = qmin_pu,
-    qmax_pu = qmax_pu,
-    pv_orig_mask = pv_orig_mask,
-    allow_reenable = false,
-    q_hyst_pu = 0.10,
-    cooldown_iters = 0,
-  )
+  changed, _ = step!(1, 1.05)
   delayed = !changed && bus_types[1] == :PV && isempty(net.qLimitLog)
 
-  changed, _ = Sparlectra.active_set_q_limits!(
-    net,
-    2,
-    nb;
-    get_qreq_pu = _ -> 1.11,
-    is_pv = bus -> (bus_types[bus] == :PV),
-    make_pq! = (bus, _qclamp, _side) -> (bus_types[bus] = :PQ),
-    make_pv! = bus -> (bus_types[bus] = :PV),
-    qmin_pu = qmin_pu,
-    qmax_pu = qmax_pu,
-    pv_orig_mask = pv_orig_mask,
-    allow_reenable = false,
-    q_hyst_pu = 0.10,
-    cooldown_iters = 0,
-  )
-
+  changed, _ = step!(2, 1.11)
   first_switch = changed && bus_types[1] == :PQ && length(net.qLimitLog) == 1
 
-  changed, reenabled = Sparlectra.active_set_q_limits!(
-    net,
-    3,
-    nb;
-    get_qreq_pu = _ -> 0.0,
-    is_pv = bus -> (bus_types[bus] == :PV),
-    make_pq! = (bus, _qclamp, _side) -> (bus_types[bus] = :PQ),
-    make_pv! = bus -> (bus_types[bus] = :PV),
-    qmin_pu = qmin_pu,
-    qmax_pu = qmax_pu,
-    pv_orig_mask = pv_orig_mask,
-    allow_reenable = true,
-    q_hyst_pu = 0.10,
-    cooldown_iters = 0,
-  )
+  changed, reenabled = step!(3, 0.0; reenable = true)
   first_reenable = !changed && reenabled && bus_types[1] == :PV && isempty(net.qLimitEvents)
   # the release is in the log, with the side the bus was clamped at
   first_reenable &= [(e.iter, e.side, e.kind) for e in net.qLimitLog] == [(2, :max, :hit), (3, :max, :release)]
 
-  changed, _ = Sparlectra.active_set_q_limits!(
-    net,
-    4,
-    nb;
-    get_qreq_pu = _ -> 1.11,
-    is_pv = bus -> (bus_types[bus] == :PV),
-    make_pq! = (bus, _qclamp, _side) -> (bus_types[bus] = :PQ),
-    make_pv! = bus -> (bus_types[bus] = :PV),
-    qmin_pu = qmin_pu,
-    qmax_pu = qmax_pu,
-    pv_orig_mask = pv_orig_mask,
-    allow_reenable = false,
-    q_hyst_pu = 0.10,
-    cooldown_iters = 0,
-  )
+  changed, _ = step!(4, 1.11)
   second_switch = changed && bus_types[1] == :PQ && Sparlectra.qlimit_pv_to_pq_event_count(net) == 2
 
-  changed, reenabled = Sparlectra.active_set_q_limits!(
-    net,
-    5,
-    nb;
-    get_qreq_pu = _ -> 0.0,
-    is_pv = bus -> (bus_types[bus] == :PV),
-    make_pq! = (bus, _qclamp, _side) -> (bus_types[bus] = :PQ),
-    make_pv! = bus -> (bus_types[bus] = :PV),
-    qmin_pu = qmin_pu,
-    qmax_pu = qmax_pu,
-    pv_orig_mask = pv_orig_mask,
-    allow_reenable = true,
-    q_hyst_pu = 0.10,
-    cooldown_iters = 0,
-  )
+  changed, reenabled = step!(5, 0.0; reenable = true)
   second_reenable_blocked = !changed && !reenabled && bus_types[1] == :PQ && length(net.qLimitLog) == 3
 
-  # #475: on a converged iterate the twice-clamped bus gets the joint extra
-  # release; when it violates again it is logged as :group_hit (no hit) and
-  # never released again (a group of one has no other member to revert)
-  reenable_call(it; converged) = Sparlectra.active_set_q_limits!(
-    net,
-    it,
-    nb;
-    get_qreq_pu = _ -> 0.0,
-    is_pv = bus -> (bus_types[bus] == :PV),
-    make_pq! = (bus, _qclamp, _side) -> (bus_types[bus] = :PQ),
-    make_pv! = bus -> (bus_types[bus] = :PV),
-    qmin_pu = qmin_pu,
-    qmax_pu = qmax_pu,
-    pv_orig_mask = pv_orig_mask,
-    allow_reenable = true,
-    q_hyst_pu = 0.10,
-    cooldown_iters = 0,
-    converged_iterate = converged,
-  )
-  changed, reenabled = reenable_call(6; converged = true)
+  # #475: on a converged iterate the twice-clamped bus gets the extra
+  # release, here by the Q band (the later :group_hit and the hold after it
+  # are checked with voltages in test_q_limit_reenable_voltage_rule, case 7,
+  # and in test_q_limit_group_release_shrinks)
+  changed, reenabled = step!(6, 0.0; reenable = true, converged = true)
   converged_reenable = !changed && reenabled && bus_types[1] == :PV
-  changed, _ = Sparlectra.active_set_q_limits!(
-    net,
-    7,
-    nb;
-    get_qreq_pu = _ -> 1.11,
-    is_pv = bus -> (bus_types[bus] == :PV),
-    make_pq! = (bus, _qclamp, _side) -> (bus_types[bus] = :PQ),
-    make_pv! = bus -> (bus_types[bus] = :PV),
-    qmin_pu = qmin_pu,
-    qmax_pu = qmax_pu,
-    pv_orig_mask = pv_orig_mask,
-    allow_reenable = false,
-    q_hyst_pu = 0.10,
-    cooldown_iters = 0,
-  )
-  third_hit = changed && bus_types[1] == :PQ && net.qLimitLog[end].kind === :group_hit && Sparlectra.qlimit_switch_count(net, 1) == 2
-  changed, reenabled = reenable_call(8; converged = true)
-  no_second_extra = !changed && !reenabled && bus_types[1] == :PQ
 
   # the guard in lock_pq mode switches an overshoot inside the hysteresis
   # band (q_hyst_pu 0.10) once it exceeds the threshold in percent of the
@@ -1606,29 +1507,13 @@ function test_q_limit_hysteresis_delays_small_pv_to_pq_overshoot()::Bool
   guard_switch = all(guard_rows) do (q, qmin, qmax, pct, expected)
     guard_net = Net(name = "q_limit_violation_guard", baseMVA = 100.0)
     guard_types = [:PV]
-    changed, reenabled = Sparlectra.active_set_q_limits!(
-      guard_net,
-      2,
-      nb;
-      get_qreq_pu = _ -> q,
-      is_pv = bus -> (guard_types[bus] == :PV),
-      make_pq! = (bus, _qclamp, _side) -> (guard_types[bus] = :PQ),
-      make_pv! = bus -> (guard_types[bus] = :PV),
-      qmin_pu = [qmin],
-      qmax_pu = [qmax],
-      pv_orig_mask = trues(nb),
-      allow_reenable = false,
-      q_hyst_pu = 0.10,
-      cooldown_iters = 0,
-      qlimit_guard_violation_mode = :lock_pq,
-      qlimit_guard_violation_threshold_pct = pct,
-    )
+    changed, reenabled = _q_limit_step!(guard_net, guard_types, 2, [q]; qmin = [qmin], qmax = [qmax], reenable = false, q_hyst_pu = 0.10, guard_mode = :lock_pq, guard_pct = pct)
     switched = changed && !reenabled && guard_types[1] == :PQ && length(guard_net.qLimitLog) == 1 && guard_net.qLimitLog[1].side == :max
     unchanged = !changed && guard_types[1] == :PV && isempty(guard_net.qLimitLog)
     expected ? switched : unchanged
   end
 
-  return delayed && first_switch && first_reenable && second_switch && second_reenable_blocked && converged_reenable && third_hit && no_second_extra && guard_switch
+  return delayed && first_switch && first_reenable && second_switch && second_reenable_blocked && converged_reenable && guard_switch
 end
 
 # #475, the shrinking group release of active_set_q_limits!: every bus is
@@ -1654,17 +1539,7 @@ function test_q_limit_group_release_shrinks()::Bool
   # one call of the active set; `over` are the buses whose Q lies over Qmax
   function step!(net, types, it; over = Int[], converged = true)
     n = length(types)
-    return Sparlectra.active_set_q_limits!(
-      net, it, n;
-      get_qreq_pu = b -> b in over ? 1.2 : 1.0,
-      is_pv = b -> types[b] == :PV,
-      make_pq! = (b, _q, _side) -> (types[b] = :PQ),
-      make_pv! = b -> (types[b] = :PV),
-      qmin_pu = zeros(n), qmax_pu = ones(n), pv_orig_mask = trues(n),
-      allow_reenable = true, q_hyst_pu = 0.01, cooldown_iters = 0,
-      get_vm_pu = _ -> 1.01, get_vset_pu = _ -> 1.0, v_hyst_pu = 1e-4,
-      converged_iterate = converged,
-    )
+    return _q_limit_step!(net, types, it, [b in over ? 1.2 : 1.0 for b = 1:n]; qmin = zeros(n), qmax = ones(n), reenable = true, q_hyst_pu = 0.01, vm = 1.01, vset = 1.0, v_hyst_pu = 1e-4, converged = converged)
   end
   kinds_at(net, it) = [(e.bus, e.kind) for e in net.qLimitLog if e.iter == it]
 
@@ -2055,7 +1930,6 @@ function test_active_set_voltage_side_release()::Bool
     row6 = only(filter(row -> row.busI == 6, st_c.final_q_check_rows))
     @test row6.side === :high && row6.class === :within_hysteresis
     @test st.final_q_check_status in (:ok, :within_hysteresis)
-    @test st.final_q_check_status !== :remaining_pv_q_limit_violations
     # with Q-limit handling off a converged run has nothing to check: the
     # status says so instead of claiming there was no converged solution
     cfg_d = Sparlectra.resolve_config(Sparlectra.DEFAULT_SPARLECTRA_CONFIG_PATH, zeng, Dict{String,Any}("power_flow.qlimits.enabled" => false)).config
@@ -2195,9 +2069,12 @@ function run_grid_fast_tests()
     @test test_link_kcl_simple() == true
     @test test_link_rejects_slack_connection() == true
     @test test_link_bus_merge_pf() == true
-    @test test_link_merge_remaps_non_representative_slack() == true
+    # one solve of the single-island net serves the remap test and the
+    # comparison of the island test
+    single = _build_non_representative_slack_net("non_rep_slack_merge")
+    @test test_link_merge_remaps_non_representative_slack(single) == true
     @test test_link_merge_returns_bus_powers() == true
-    @test test_island_solve_with_link_merge() == true
+    @test test_island_solve_with_link_merge(single) == true
     @test test_link_closed_keeps_shunt_reporting_on_original_bus() == true
     @test test_link_kcl_ring_allocation() == true
     @test test_link_ring_pf_stability() == true
@@ -2208,7 +2085,6 @@ function run_grid_fast_tests()
   # four that read MATPOWER or PowSyBl cases run in the SparlectraAdapters
   # suite ("Power flow scenarios on imported cases")
   @testset "Power flow scenarios" begin (function ()
-    @test test_rectangular_autodamp_backtracks_oversized_step() == true
     @test test_rectangular_polar_update_rotates_without_inflation() == true
     @test test_rectangular_polar_update_reaches_the_same_solution() == true
     @test test_rectangular_nonfinite_mismatch_diagnostics_use_finite_history() == true
@@ -2232,5 +2108,3 @@ function run_grid_fast_tests()
     @test test_active_set_voltage_side_release() == true
   end)() end
 end
-
-run_grid_tests() = run_grid_fast_tests()

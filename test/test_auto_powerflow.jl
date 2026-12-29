@@ -58,6 +58,9 @@ function run_auto_powerflow_tests()
     # Q bands, one synchronous island, all the features this classifier
     # reads)
     net14 = Sparlectra.import_case(abspath(joinpath(dirname(@__DIR__), "data", "scf", "sp_case14.scf.json")), cfg; run_kind = :state_estimation).net
+    # copies for classes 3 and 4, taken before the first extraction
+    netres = deepcopy(net14)
+    netisl = deepcopy(net14)
     f14 = Sparlectra.collect_auto_pf_features(net14)
     @test f14.n_bus == 14
     @test f14.n_ac_islands == 1
@@ -68,9 +71,7 @@ function run_auto_powerflow_tests()
     netpst = Sparlectra.import_case(joinpath(@__DIR__, "fixtures", "scf", "warmup_casePST.scf.json"), cfg; run_kind = :state_estimation).net
     fpst = Sparlectra.collect_auto_pf_features(netpst)
     @test fpst.n_phase_shifters >= 1
-    # class 3: resistive network (R > X on every branch; test-local mutation
-    # AFTER the read-only extraction contract was already exercised above)
-    netres = Sparlectra.import_case(abspath(joinpath(dirname(@__DIR__), "data", "scf", "sp_case14.scf.json")), cfg; run_kind = :state_estimation).net
+    # class 3: resistive network (R > X on every branch, mutated on the copy)
     for br in netres.branchVec
       br.r_pu = 2.0 * abs(br.x_pu) + 0.01
     end
@@ -78,7 +79,6 @@ function run_auto_powerflow_tests()
     @test fres.share_r_gt_x == 1.0
     @test fres.rx_median > 1.0
     # class 4: multi-island (open enough branches to isolate bus 14)
-    netisl = Sparlectra.import_case(abspath(joinpath(dirname(@__DIR__), "data", "scf", "sp_case14.scf.json")), cfg; run_kind = :state_estimation).net
     for br in netisl.branchVec
       (Int(br.fromBus) == 14 || Int(br.toBus) == 14) && (br.status = 0)
     end

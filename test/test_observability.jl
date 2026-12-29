@@ -555,7 +555,6 @@ function test_observability_takahashi_diagnostics(fx)::Bool
     @test H1[vmRow, colVm(2)] != 0.0
     @test H1[vmRow, colVm(1)] == 0.0 && H1[vmRow, colVm(3)] == 0.0
     @test H1[vmRow, 1] == 0.0 && H1[vmRow, 2] == 0.0   # no theta dependence
-    @test count(iszero, H1) > 0
 
     # 2) released shunt plus link contraction
     net2 = deepcopy(fx.net_link_shunt)
@@ -876,6 +875,8 @@ function test_observability_islands(fx)::Bool
     res = _obs_mode(() -> runse!(est, meas), :observable_islands)
     oi = res.observableIslands
     @test res.converged
+    # this mode restores nothing, the schedule rows belong to :scheduled
+    @test res.restoredRows === nothing
     @test [(r.label, r.network_island, r.estimated, r.reason) for r in res.islands] == [("1.1", 1, true, :estimated), ("1.2", 1, true, :estimated)]
     @test res.islands[1].buses == [1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14] && res.islands[2].buses == [8]
     @test (res.islands[1].reference_bus, res.islands[1].relative_angles) == (1, true)
@@ -1346,7 +1347,6 @@ function test_observability_restore(fx)::Bool
     res = _obs_mode(() -> runse!(deepcopy(net), meas), :scheduled; zero_injection = :off)
     @test res.converged && res.observableIslands === nothing
     @test [r.id for r in res.restoredRows] == ["restore_Pinj_bus_8"]
-    @test _obs_mode(() -> runse!(deepcopy(net), meas), :observable_islands).restoredRows === nothing
     rz = _obs_cfg(() -> restore_observability(net, meas))
     zs = Sparlectra.state_estimation_config().zero_injection_sigma_mva
     @test [(r.id, r.bus, r.quantity, r.value, r.sigma, r.source) for r in rz.restored] == [("restore_Pinj_bus_7", 7, :P, 0.0, zs, :passive)]

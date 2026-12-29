@@ -74,9 +74,8 @@ function run_piline_g_tests()
     addACLinePerKm!(net = noloss, fromBus = "B1", toBus = "B2", length_km = len, r_ohm_per_km = r_km, x_ohm_per_km = x_km, c_nf_per_km = c_km)
     br = noloss.branchVec[end]
     @test br.g_pu == 0.0
-    # 2π·50 Hz·9.5 nF/km·20 km = 59.69 µS, times Z_base 121 ohm
+    # 2π·50 Hz·9.5 nF/km·20 km = 59.69 µS, times Z_base 121 ohm = 0.0072225 pu
     @test isapprox(br.b_pu, 2.0 * pi * 50.0 * 9.5e-9 * 20.0 * 121.0; rtol = 1e-14)
-    @test isapprox(br.b_pu, 0.0072225; rtol = 1e-4)
 
     # the frequency is a property of the network (net.nominal_frequency_hz):
     # 60 Hz gives 6/5 times b, x is untouched (no input in inductance exists)

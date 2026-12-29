@@ -13,37 +13,15 @@
 # limitations under the License.
 
 # file: lib/SparlectraAdapters/test/test_solver_interface.jl
-# purpose: tests the external solver interface (PFModel/PFSolution) and the
-#          rectangular solver's control paths: Q-limit modes, merit line
-#          search, trust region, AC islands, and the rescue ladder
+# purpose: tests the configured MATPOWER batch run and the argument checks
+#          of the framework runners
 
 using Test
 using Sparlectra
 
-"""
-    test_external_solver_interface() -> Bool
-
-Minimal unit test for the external solver interface:
-- PFModel construction
-- canonical mismatch evaluation
-- solution write-back into Net
-
-Returns `true` if all checks pass.
-"""
-function test_external_solver_interface()::Bool
-
-
-  return true
-end
-
 function run_solver_interface_tests()
-  # Covers solver-interface integration and option behavior:
-  # external model API, Q-limit reporting/autocorrection, PV->PQ locking, and final-limit reporting.
+  # Covers the configured MATPOWER batch run and the argument checks of the framework runners.
   @testset "Solver interface" begin (function ()
-
-
-    test_external_solver_interface()
-
     @testset "Configured MATPOWER batch parsing and deterministic local execution" begin (function ()
       cfg_cases = SparlectraConfig(Dict("runtime" => Dict("cases" => [" case_a.m ", "case_b.m"])))
       @test cfg_cases.runtime.cases == ["case_a.m", "case_b.m"]
@@ -82,7 +60,6 @@ mpc.branch = [
         results = run_sparlectra_cases(config = cfg_precedence, path = tmpdir)
         @test length(results) == 2
         @test [result.net.name for result in results] == ["case_a", "case_b"]
-        @test all(result -> result isa SparlectraRunResult, results)
         @test all(result -> result.numerical_converged, results)
         @test active_sparlectra_config() === active_before
       end
@@ -91,7 +68,6 @@ mpc.branch = [
     @testset "Framework runner input validation" begin (function ()
       net = createTest3BusNet()
       @test_throws ArgumentError run_sparlectra(net = net, casefile = "case3.m")
-      @test_throws ArgumentError run_sparlectra()
       @test_throws ArgumentError run_sparlectra(net = net, path = "unused")
       @test_throws ArgumentError run_acpflow(net = net, casefile = "case3.m")
       @test_throws ArgumentError run_acpflow()

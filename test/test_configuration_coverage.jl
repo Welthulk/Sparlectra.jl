@@ -211,22 +211,17 @@ function test_configuration_move_from_1x()
     full_cfg = @test_logs min_level = Logging.Warn Sparlectra.load_sparlectra_config(full; reload = true)
     @test [l.vn_kv for l in full_cfg.state_estimation.sigma_by_voltage_level] == [380.0, 110.0]
     @test length(full_cfg.control.controllers) == 2
-    # keys a 1.x file may still carry that 2.0 no longer has: a notice naming
-    # the key, never an abort; the rest of the file applies
+    # a deprecated key a 1.x file may still carry: a notice naming the key,
+    # never an abort; the rest of the file applies. Removed and unknown keys
+    # are in "Unknown keys warn in a stored file and fail in an override".
     base = read(CONFIG_1_4_1_FIXTURE, String)
-    for (anchor, entry, pattern) in (
-      ("  observability:", "    enabled: true", r"state_estimation\.observability\.enabled is ignored"),
-      ("diagnostics:", "  console_summary: true", r"diagnostics\.console_summary is deprecated"),
-      ("power_flow:", "  no_longer_a_key: 1", r"Unknown Sparlectra configuration key power_flow\.no_longer_a_key is ignored"),
-    )
-      path = test_scratch_path(".yaml")
-      # the entry goes right below the line that opens its block in the template
-      text = replace(base, "\n" * anchor * "\n" => "\n" * anchor * "\n" * entry * "\n"; count = 1)
-      @test text != base
-      write(path, text)
-      loaded = @test_logs (:warn, pattern) match_mode = :any Sparlectra.load_sparlectra_config(path; reload = true)
-      @test loaded.powerflow.max_iter == reference.powerflow.max_iter
-    end
+    deprecated = test_scratch_path(".yaml")
+    # the entry goes right below the line that opens its block in the template
+    text = replace(base, "\ndiagnostics:\n" => "\ndiagnostics:\n  console_summary: true\n"; count = 1)
+    @test text != base
+    write(deprecated, text)
+    loaded = @test_logs (:warn, r"diagnostics\.console_summary is deprecated") match_mode = :any Sparlectra.load_sparlectra_config(deprecated; reload = true)
+    @test loaded.powerflow.max_iter == reference.powerflow.max_iter
     # a version-less 1.x file with a key that moved
     # (matpower_import.bus_shunt_model became model.bus_shunt_model): the
     # alias applies with a notice
@@ -310,28 +305,23 @@ power_flow:
     # 24 MVAr whatever hysteresis_pu said. With hysteresis_pu 0 the bus is
     # clamped: PQ at Qmax, voltage below its set point 1.07 pu. Reference
     # values: the same run with the four net fields set by hand to the
-    # configured values.
+    # configured values. The run of this mode with the default hysteresis is
+    # in testgrid.jl, "Active set re-enable on the voltage side (#375)".
     # cooldown_iters and reenable_v_hyst_pu are not read by the classic modes;
-    # the third row shows they reach the net as well.
+    # the net fields show that they arrive as well.
     quiet = Sparlectra.OutputConfig(logfile_results = :off, console_summary = false, startup_latency_hint = false)
     zeng_a = joinpath(@__DIR__, "fixtures", "scf", "case14_zeng.scf.json")
-    for (extra, type6, q6, vm6) in (("", "PV", 24.678, 1.07), ("    hysteresis_pu: 0.0\n", "PQ", 24.0, 1.0687),
-                                    ("    hysteresis_pu: 0.0\n    cooldown_iters: 4\n    reenable_v_hyst_pu: 0.002\n", "PQ", 24.0, 1.0687))
-      cfgfile = test_scratch_path(".yaml")
-      write(cfgfile, "config_version: 1\npower_flow:\n  rescue: false\n  qlimits:\n    enforcement_mode: classic_one_at_a_time\n" * extra)
-      cfg = Sparlectra.load_sparlectra_config(cfgfile; reload = true)
-      run_cfg = Sparlectra.SparlectraConfig(powerflow = cfg.powerflow, output = quiet)
-      # the default run leaves bus 6 PV inside the hysteresis over its Qmax,
-      # the clamped runs hold it at Qmax: every run satisfies the stability
-      # conditions and warns about nothing
-      r = @test_logs min_level = Logging.Warn run_sparlectra(net = Sparlectra.importSCF(zeng_a), config = run_cfg)
-      ql = cfg.powerflow.qlimits
-      @test (r.net.q_hyst_pu, r.net.final_q_accept_pu, r.net.cooldown_iters, r.net.reenable_v_hyst_pu) == (ql.hysteresis_pu, ql.final_q_accept_pu, ql.cooldown_iters, ql.reenable_v_hyst_pu)
-      @test r.final_converged
-      Sparlectra.calcNetLosses!(r.net)
-      b6 = only(row for row in Sparlectra.buildACPFlowReport(r.net).nodes if row.bus == 6)
-      @test (b6.type, round(b6.q_gen_MVar; digits = 3), round(b6.vm_pu; digits = 4)) == (type6, q6, vm6)
-    end
+    clamp_file = test_scratch_path(".yaml")
+    write(clamp_file, "config_version: 1\npower_flow:\n  rescue: false\n  qlimits:\n    enforcement_mode: classic_one_at_a_time\n    hysteresis_pu: 0.0\n    cooldown_iters: 4\n    reenable_v_hyst_pu: 0.002\n")
+    clamp_pf = Sparlectra.load_sparlectra_config(clamp_file; reload = true).powerflow
+    # the clamped run satisfies the stability conditions and warns about nothing
+    clamped = @test_logs min_level = Logging.Warn run_sparlectra(net = Sparlectra.importSCF(zeng_a), config = Sparlectra.SparlectraConfig(powerflow = clamp_pf, output = quiet))
+    ql = clamp_pf.qlimits
+    @test (clamped.net.q_hyst_pu, clamped.net.final_q_accept_pu, clamped.net.cooldown_iters, clamped.net.reenable_v_hyst_pu) == (ql.hysteresis_pu, ql.final_q_accept_pu, ql.cooldown_iters, ql.reenable_v_hyst_pu)
+    @test clamped.final_converged
+    Sparlectra.calcNetLosses!(clamped.net)
+    b6 = only(row for row in Sparlectra.buildACPFlowReport(clamped.net).nodes if row.bus == 6)
+    @test (b6.type, round(b6.q_gen_MVar; digits = 3), round(b6.vm_pu; digits = 4)) == ("PQ", 24.0, 1.0687)
     # one default per key: the packaged template, the struct (a library run
     # without a configuration file) and the loader fallback (a user file
     # that omits the key) agree field by field; guard.max_switches was 3 in

@@ -66,6 +66,7 @@ function run_contingency_tests()
         @test !r.converged
         @test r.error == "islanded: load-only, 19.0 MW load disconnected"
         @test r.shed_load_mw == 19.0
+        @test isnan(r.severity)
       end
       # a unit at a single bus the same outage cuts off is named with the load
       pair = Net(name = "n1_nothing_left", baseMVA = 100.0)
@@ -168,30 +169,10 @@ function run_contingency_tests()
     @testset "lost load decides between cases of equal severity" begin (function ()
       row(name, severity, shed) = ContingencyResult(name, :branch, [name], 1.0, !isnan(severity), 3, :warm, 1.0, 1.0, 50.0, severity, OverloadRecord[], String[], 1, shed, nothing)
       results = [row("clean", 0.0, 0.0), row("small", 0.0, 2.0), row("overload", 5.0, 0.0), row("failed", NaN, 0.0), row("large", 0.0, 9.0), row("failed_load", NaN, 3.0)]
-      lines = split(sprint(io -> printContingencyResults(io, results)), '\n')
-      order = [String(first(split(l))) for l in lines if !isempty(l) && any(r -> startswith(l, string(r.name, " ")), results)]
-      @test order == ["failed_load", "failed", "overload", "large", "small", "clean"]
-    end)() end
-
-    @testset "non-convergence and unknown elements are reported" begin (function ()
-      net = Net(name = "n1_diverge", baseMVA = 100.0)
-      for b in ("A", "B", "C")
-        addBus!(net = net, busName = b, vn_kV = 110.0)
-      end
-      addProsumer!(net = net, busName = "A", type = "EXTERNALNETWORKINJECTION", referencePri = "A", vm_pu = 1.0, va_deg = 0.0)
-      addProsumer!(net = net, busName = "C", type = "ENERGYCONSUMER", p = 350.0, q = 100.0)
-      addPIModelACLine!(net = net, fromBus = "A", toBus = "B", r_pu = 0.01, x_pu = 0.08, b_pu = 0.0, status = 1)
-      addPIModelACLine!(net = net, fromBus = "B", toBus = "C", r_pu = 0.01, x_pu = 0.08, b_pu = 0.0, status = 1)
-      addPIModelACLine!(net = net, fromBus = "A", toBus = "C", r_pu = 0.01, x_pu = 0.08, b_pu = 0.0, status = 1)
-      ok, _ = validate!(net = net)
-      @test ok
-      direct = getCompName(getNetBranch(net = net, fromBus = "A", toBus = "C").comp)
-      results = runContingencies!(net, [ContingencyCase(direct), ContingencyCase("NO_SUCH_BRANCH")]; parallel_enabled = false)
-      @test length(results) == 2
-      @test !results[1].converged
-      @test results[1].error !== nothing
-      @test !results[2].converged
-      @test occursin("unknown branch", results[2].error)
+      printed(sort_by) = [String(first(split(l))) for l in split(sprint(io -> printContingencyResults(io, results; sort_by = sort_by)), '\n') if any(r -> startswith(l, string(r.name, " ")), results)]
+      @test printed(:severity) == ["failed_load", "failed", "overload", "large", "small", "clean"]
+      # :none keeps the order of the input
+      @test printed(:none) == [r.name for r in results]
     end)() end
 
     @testset "an outage that cuts off a bus is reported as islanding" begin (function ()
@@ -237,9 +218,9 @@ function run_contingency_tests()
       report = buildContingencyReport(res)
       @test report.n_islanded == 2
       @test report.total_shed_load_mw == 7.0
-      # the outage of the feeding unit removes the only reference: with
-      # the unit at G takes over and the row names its bus; with
-      # auto_slack = false the case ends on the missing reference
+      # the outage of the feeding unit removes the only reference: the unit
+      # at G takes over and the row names its bus (auto_slack = false:
+      # testset "generator outages")
       units = generateN1Generators(net)
       handed = redirect_stdout(devnull) do
         runContingencies!(net, units; parallel_enabled = false)
@@ -248,8 +229,6 @@ function run_contingency_tests()
       @test length(taken) == 1
       @test taken[1].converged
       @test !occursin("island", taken[1].error)
-      plain = runContingencies!(net, units; parallel_enabled = false, auto_slack = false)
-      @test any(r -> !r.converged && occursin("no slack bus", r.error), plain)
 
       # a three-winding transformer (star equivalent) trips as a whole: one
       # case named after it, no single-winding case unless asked for; with
@@ -308,7 +287,7 @@ end
 
 # The N-1 batch on worker threads against the serial batch.
 # run_contingency_tests runs it in the pf profile; the threads profile
-# (tools/run_gates.sh threads) repeats it with four threads.
+# (tools/run_gates.sh threads) runs it five times with four threads.
 function run_contingency_parallel_tests()
   @testset "sp_case14 full N-1: serial and parallel identical" begin (function ()
     net = load_fixture_net("sp_case14")
@@ -320,16 +299,16 @@ function run_contingency_parallel_tests()
     # three of the outages cut off a part of the feeder with load only
     @test all(r -> r.converged, serial)
     @test sort([r.shed_load_mw for r in serial if r.shed_load_mw > 0.0]) == [3.0, 7.0, 8.0, 12.0, 18.0]
-    for max_tasks in (1, Threads.nthreads())
+    for max_tasks in unique((1, Threads.nthreads()))
       par = runContingencies!(net, cases; parallel_enabled = true, parallel_max_tasks = max_tasks, parallel_min_work_items = 2)
       @test all(_contingency_results_equal(serial[i], par[i]) for i in eachindex(serial))
     end
     # progress callback (Web UI N-1 counter): one call per
     # finished outage, serial and parallel, each value of 1:total exactly
     # once with the right total, and the results unchanged by it.
-    # Repeated 5x per path (threads rule: a single parallel run can pass
-    # by luck); the callback runs on worker threads, so it locks.
-    for parallel in (false, true), rep in 1:5
+    # The callback runs on worker threads, so it locks. A single parallel run
+    # can pass by luck: the threads profile runs this function five times.
+    for parallel in (false, true)
       seen = Tuple{Int,Int}[]
       seen_lock = ReentrantLock()
       cb = (done, total) -> lock(() -> push!(seen, (done, total)), seen_lock)
@@ -352,7 +331,7 @@ function run_contingency_parallel_tests()
     # the base net is never mutated: same branch count, same voltages
     @test length(net.branchVec) == before_branches
     @test isequal([n._vm_pu for n in net.nodeVec], before_vm)
-    parallel_comparison_report("N-1 batch on sp_case14 (5 repeats with progress)")
+    parallel_comparison_report("N-1 batch on sp_case14, also with progress")
   end)() end
 end
 
@@ -437,7 +416,7 @@ function run_contingency_case_tests()
         @test_throws ArgumentError ContingencyCase("x", :branch, "x", -1.0)
       end)() end
 
-      @testset "printer row limit and CSV writer" begin (function ()
+      @testset "printer row limit, CSV writer, case weights (#331 Phase 2)" begin (function ()
         net = load_fixture_net("sp_case14")
         cases = generateN1Branches(net)[1:5]
         results = runContingencies!(net, cases; parallel_enabled = false)
@@ -454,19 +433,11 @@ function run_contingency_case_tests()
         csv_de = joinpath(mktempdir(), "n1_de.csv")
         @test writeContingencyResultsCSV(csv_de, results; format = "excel_de") == csv_de
         @test startswith(readlines(csv_de)[1], "name;kind;elements;weight;converged;iterations;start_used")
-      end)() end
-
-      @testset "case weights (#331 Phase 2)" begin (function ()
-        net = load_fixture_net("sp_case14")
-        cases = generateN1Branches(net)[1:5]
 
         # applyContingencyWeights: looked up by name, default for unlisted names
-        weights = Dict(cases[1].name => 3.0, cases[2].name => 0.25)
+        weights = Dict(cases[1].name => 3.0, cases[2].name => 0.25, cases[3].name => 0.0)
         weighted = applyContingencyWeights(cases, weights; default = 0.5)
-        @test length(weighted) == length(cases)
-        @test weighted[1].weight == 3.0
-        @test weighted[2].weight == 0.25
-        @test weighted[3].weight == 0.5           # unlisted name -> default
+        @test [c.weight for c in weighted] == [3.0, 0.25, 0.0, 0.5, 0.5]
 
         # readContingencyWeightsCSV: semicolon, header + comment lines skipped
         dir = mktempdir()
@@ -493,21 +464,17 @@ function run_contingency_case_tests()
         end
         @test_throws ArgumentError readContingencyWeightsCSV(p3)
 
-        # the weight is carried through to the result and shown in the table
-        results = runContingencies!(net, weighted; parallel_enabled = false)
-        @test all(results[i].weight == weighted[i].weight for i in eachindex(results))
-        @test occursin("weight", sprint(io -> printContingencyResults(io, results)))
-
-        # weight 0 is a pure ranking weight, NOT a skip switch: solving a case
-        # with weight 0 gives the same outcome as weight 1, only the weight field
-        # differs, so nothing is skipped. Dropping an outage is the filters' job.
-        r1 = runContingencies!(net, [ContingencyCase(cases[1].name, :branch, only(cases[1].elements), 1.0)]; parallel_enabled = false)[1]
-        r0 = runContingencies!(net, [ContingencyCase(cases[1].name, :branch, only(cases[1].elements), 0.0)]; parallel_enabled = false)[1]
+        # the weight is carried through to the result and ranks only: every case
+        # has the outcome of the run without weights, also the one with weight 0,
+        # which is not skipped. Dropping an outage is the filters' job.
+        outcome(r) = (r.name, r.converged, r.iterations, r.error)
+        with_weights = runContingencies!(net, weighted; parallel_enabled = false)
+        @test [r.weight for r in with_weights] == [c.weight for c in weighted]
+        @test outcome.(with_weights) == outcome.(results)
+        # a single case runs on the working copy, the five above on arrays
+        r0 = only(runContingencies!(net, [ContingencyCase(cases[1].name, :branch, only(cases[1].elements), 0.0)]; parallel_enabled = false))
         @test r0.weight == 0.0
-        @test r1.weight == 1.0
-        @test r0.converged == r1.converged    # same solve outcome, not skipped
-        @test r0.iterations == r1.iterations
-        @test r0.error == r1.error
+        @test outcome(r0) == outcome(results[1])
       end)() end
 
       @testset "generator outages (#331 Phase 3)" begin (function ()
@@ -532,10 +499,14 @@ function run_contingency_case_tests()
 
         # serial vs parallel identity for generator cases: run_contingency_parallel_tests
 
-        # unknown generator element is reported, not thrown
-        unk = runContingencies!(net, [ContingencyCase("NO_SUCH_GEN", :gen, "NO_SUCH_GEN")]; parallel_enabled = false)
-        @test !unk[1].converged
-        @test occursin("unknown generator", unk[1].error)
+        # an unknown element is reported in its own row, not thrown, and the
+        # real outage of the same batch is solved
+        unk = redirect_stdout(devnull) do
+          runContingencies!(net, [gcases[1], ContingencyCase("NO_SUCH_GEN", :gen, "NO_SUCH_GEN"), ContingencyCase("NO_SUCH_BRANCH")]; parallel_enabled = false)
+        end
+        @test [(r.name, r.converged) for r in unk] == [(gcases[1].name, true), ("NO_SUCH_GEN", false), ("NO_SUCH_BRANCH", false)]
+        @test occursin("unknown generator", unk[2].error)
+        @test occursin("unknown branch", unk[3].error)
 
         # reference hand-over fixture (non-pegase): two separate areas, area
         # 2 = bus C (a regulating PV generator AND a fixed-injection PQ
@@ -633,40 +604,15 @@ function run_contingency_case_tests()
         @test rep.worst_severity > 0.0
         @test rep.worst_severity_case != ""
         @test !isempty(rep.top_overloaded)
-        txt = sprint(printContingencyReport, rep)
-        @test occursin("Contingency report", txt)
-        @test occursin("most-overloaded branches", txt)
+        # the printed report lists the branch overloaded most often with its count
+        name, cnt = first(rep.top_overloaded)
+        @test any(l -> startswith(lstrip(l), name) && occursin(" $(cnt) contingenc", l), split(sprint(printContingencyReport, rep), '\n'))
         # parallel circuits share a name: three overload records of one name in
         # ONE contingency count that contingency once (case6495rte reported a
         # branch overloaded by 21045 of 9019 contingencies)
         rec = OverloadRecord("PAR", 112.0, 90.0, 22.0, 112.0, 100.0)
         twins = [ContingencyResult("out$(k)", :branch, ["out$(k)"], 1.0, true, 3, :warm, 1.0, 0.95, 112.0, 12.0, [rec, rec, rec], String[], 1, 0.0, nothing) for k in 1:2]
         @test buildContingencyReport(twins).top_overloaded == ["PAR" => 2]
-
-        # the printer sorts a failed case to the top: cutting S-M leaves
-        # nothing but load behind the slack
-        isl = Net(name = "n1_shed", baseMVA = 100.0)
-        for b in ("S", "M", "L1", "L2")
-          addBus!(net = isl, busName = b, vn_kV = 110.0)
-        end
-        addProsumer!(net = isl, busName = "S", type = "EXTERNALNETWORKINJECTION", referencePri = "S", vm_pu = 1.0, va_deg = 0.0)
-        addProsumer!(net = isl, busName = "M", type = "ENERGYCONSUMER", p = 2.0, q = 1.0)
-        addProsumer!(net = isl, busName = "L1", type = "ENERGYCONSUMER", p = 7.0, q = 2.0)
-        addProsumer!(net = isl, busName = "L2", type = "ENERGYCONSUMER", p = 3.0, q = 1.0)
-        addPIModelACLine!(net = isl, fromBus = "S", toBus = "M", r_pu = 0.01, x_pu = 0.08, b_pu = 0.0, status = 1)
-        addPIModelACLine!(net = isl, fromBus = "M", toBus = "L1", r_pu = 0.01, x_pu = 0.08, b_pu = 0.0, status = 1)
-        addPIModelACLine!(net = isl, fromBus = "L1", toBus = "L2", r_pu = 0.01, x_pu = 0.08, b_pu = 0.0, status = 1)
-        validate!(net = isl)
-        cut = getCompName(getNetBranch(net = isl, fromBus = "S", toBus = "M").comp)
-        sres = runContingencies!(isl, [ContingencyCase(cut)]; parallel_enabled = false)
-        # a failed/islanded case has NaN severity so it sorts to the TOP
-        @test isnan(sres[1].severity)
-        combined = vcat(sres, res)
-        out = sprint(io -> printContingencyResults(io, combined))          # default :severity sort
-        @test findfirst(sres[1].name, out)[1] < findfirst(over[1].name, out)[1]
-        # :none keeps input order (islanded case first, as given)
-        out_input = sprint(io -> printContingencyResults(io, combined; sort_by = :none))
-        @test findfirst(sres[1].name, out_input)[1] < findfirst(res[end].name, out_input)[1]
       end)() end
 
       @testset "start-value ladder (#331 Phase 1)" begin (function ()
@@ -687,8 +633,6 @@ function run_contingency_case_tests()
         warm_flag = runContingencies!(flagged, cases; tol = 1e-8)
         @test [r.iterations for r in warm_flag] == [r.iterations for r in base]
         @test all(isapprox(a.min_vm_pu, b.min_vm_pu; atol = 1e-9) || (isnan(a.min_vm_pu) && isnan(b.min_vm_pu)) for (a, b) in zip(warm_flag, base))
-        # the table gains a start column, the CSV a start_used field
-        @test occursin("start", sprint(io -> printContingencyResults(io, base[1:3])))
 
         # ladder validation: non-empty, allowed stages only, no duplicates
         @test_throws ArgumentError runContingencies!(net, cases[1:1]; rescue_ladder = Symbol[])

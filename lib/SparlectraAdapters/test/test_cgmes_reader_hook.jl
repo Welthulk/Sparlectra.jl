@@ -17,10 +17,11 @@
 #          whole delivery: a placeholder reader with its own header pass (and
 #          one with only a document pass) registers, is selected by the keyword
 #          of loadCGMES and importCGMES, by cgmes_import.reader and through the
-#          case import, and gives the same store and the same net as the
-#          built-in reader on every demo CGMES set and on a ZIP delivery with
-#          boundary documents; an unknown name, the reserved name :default and
-#          a reader that breaks the contract give clear errors.
+#          case import, and gives the same store as the built-in reader on
+#          every demo CGMES set and on a ZIP delivery with boundary documents,
+#          and the same net on that ZIP delivery and on sp_case14; an unknown
+#          name, the reserved name :default and a reader that breaks the
+#          contract give clear errors.
 
 using Test
 using Sparlectra
@@ -109,8 +110,9 @@ function run_cgmes_reader_hook_tests()
       @test err isa ArgumentError && err.msg == "unknown CGMES reader :unknown_reader; registered readers: :default, :placeholder, :placeholder_documents"
       @test_throws ArgumentError importCGMES(path = joinpath(demo, first(cases)), reader = :unknown_reader)
 
-      # selected by keyword: the same store and the same net on every demo
-      # set; one header pass and one document pass per delivery
+      # selected by keyword: the same store on every demo set, one header pass
+      # and one document pass per delivery. The import reads the store only,
+      # so the nets are compared on the ZIP delivery and on sp_case14 below
       @test length(cases) == 4
       for c in cases
         path = joinpath(demo, c)
@@ -121,11 +123,6 @@ function run_cgmes_reader_hook_tests()
         @test header_calls[] == document_calls[] == 1
         @test documents_read[] == length(s_alt.files) > 0
         @test _reader_hook_same(s_default, s_alt)
-        reset_counters!()
-        n_default = importCGMES(path = path, name = c).net
-        n_alt = importCGMES(path = path, name = c, reader = :placeholder).net
-        @test header_calls[] == document_calls[] == 1
-        @test _reader_hook_same(n_default, n_alt)
       end
       # the comparison tells two different deliveries apart
       @test !_reader_hook_same(CI.loadCGMES(joinpath(demo, cases[1])), CI.loadCGMES(joinpath(demo, cases[2])))

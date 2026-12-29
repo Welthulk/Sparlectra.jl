@@ -117,9 +117,17 @@ function run_remedial_tests()
     scr = _remedial_run(net, ScenarioSet(mode = :n1_all); index = idx, actions = actions, screening_mode = :flag)
     @test [(r.status, r.action) for r in scr] == [(r.status, r.action) for r in res]
 
-    # a case list instead of a scenario set
-    cases = [c for c in generateN1Branches(net; names = contingency_names(net, idx)) if c.name == "Westtal_Nordsee"]
-    @test only(_remedial_run(net, cases; index = idx, actions = actions)).action == "tap at Waldhof"
+    # a case list instead of a scenario set; the generated unit outages hold
+    # the external grid as well
+    names = contingency_names(net, idx)
+    cases = vcat(generateN1Branches(net; names = names), generateN1Generators(net; names = names))
+    listed = _remedial_run(net, cases; index = idx, actions = actions)
+    @test [(r.outage.name, r.status, r.action) for r in listed] == [(r.outage.name, r.status, r.action) for r in res]
+    # without an overload the voltage tells which action comes closest
+    low = [c for c in cases if c.name == "Ostdorf_Westtal"]
+    birk_at(p) = RemedialAction("unit at $(p) MW", [_remedial_op(idx, birk; op = :set, field = :p, value = p)])
+    v = only(_remedial_run(net, low; index = idx, actions = [birk_at(39.0), birk_at(41.0)]))
+    @test (v.status, v.action) == (:not_remedied, "unit at 41.0 MW") && v.after.min_vm_pu > v.outage.min_vm_pu
 
     text = sprint(io -> printRemedialActions(io, res; trials = true))
     @test occursin("85 outage(s), 4 with a violation or load to supply again, 3 remedied", text) && occursin("tap at Waldhof", text)
@@ -198,19 +206,6 @@ function run_remedial_tests()
     for list in ([a, b], [b, a])
       @test only(_remedial_run(net, ScenarioSet(scenarios = [Scenario(name = "out", ops = [line])]); index = idx, actions = list)).action == "scaled"
     end
-
-    # the generated unit outages hold the external grid as well
-    _, net60, idx60 = _remedial_case("sp_case60")
-    names = contingency_names(net60, idx60)
-    tap = RemedialAction("tap", [_remedial_op(idx60, component_id(idx60, "Waldhof_110_20"); op = :set, field = :tap_pos, value = 6.0)])
-    cases = vcat(generateN1Branches(net60; names = names), generateN1Generators(net60; names = names))
-    listed = _remedial_run(net60, cases; index = idx60, actions = [tap])
-    @test [(x.outage.name, x.status) for x in listed] == [(x.outage.name, x.status) for x in _remedial_run(net60, ScenarioSet(mode = :n1_all); index = idx60, actions = [tap])]
-    # without an overload the voltage tells which action comes closest
-    low = [c for c in cases if c.name == "Ostdorf_Westtal"]
-    unit(p) = RemedialAction("unit at $(p) MW", [_remedial_op(idx60, 162; op = :set, field = :p, value = p)])
-    o = only(_remedial_run(net60, low; index = idx60, actions = [unit(39.0), unit(41.0)]))
-    @test (o.status, o.action) == (:not_remedied, "unit at 41.0 MW") && o.after.min_vm_pu > o.outage.min_vm_pu
 
     # sp_case9 with a weak line 8-9: opening the transformer of a unit helps,
     # but the unit is gone; less power from it is the action that counts

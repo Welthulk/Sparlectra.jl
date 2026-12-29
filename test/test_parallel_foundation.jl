@@ -202,7 +202,7 @@ end
 
 # The island fan-out of the power flow against the serial island loop.
 # run_parallel_foundation_tests runs it in the pf profile; the threads profile
-# (tools/run_gates.sh threads) repeats it with four threads.
+# (tools/run_gates.sh threads) runs it five times with four threads.
 function run_parallel_island_tests()
 
   @testset "island parallel identity (Phase 2; by size since 0.30.2)" begin (function ()
@@ -237,14 +237,12 @@ function run_parallel_island_tests()
     serial = solve_mode(:serial)
     # BITWISE identity required (Phase 0 review item 5), for max_tasks=1
     # (falls back to the serial loop, same functions) and max_tasks=auto
-    for max_tasks in (1, Threads.nthreads())
+    for max_tasks in unique((1, Threads.nthreads()))
       par = solve_mode(:parallel; max_tasks = max_tasks)
       @test par.erg == 0
       @test par.it == serial.it
-      for i in eachindex(serial.net.nodeVec)
-        @test par.net.nodeVec[i]._vm_pu == serial.net.nodeVec[i]._vm_pu
-        @test par.net.nodeVec[i]._va_deg == serial.net.nodeVec[i]._va_deg
-      end
+      different = [(i, f) for i in eachindex(serial.net.nodeVec) for f in (:_vm_pu, :_va_deg) if getfield(par.net.nodeVec[i], f) != getfield(serial.net.nodeVec[i], f)]
+      @test (max_tasks, different) == (max_tasks, Tuple{Int,Symbol}[])
       # phase-name set identical to serial (parallel adds only the wall clock)
       par_phases = Set(keys(par.profile[:timings]))
       delete!(par_phases, :parallel_wall_time)
@@ -335,7 +333,7 @@ function run_parallel_island_tests()
       only_b = qsolve(solver, (:B,))
       @test clamped(only_b) == Dict("B2" => :max)
       @test isempty(clamped(only_a))
-      runs = solver === :rectangular && Threads.nthreads() > 1 ? vcat([false], fill(true, 5)) : [false]
+      runs = solver === :rectangular && Threads.nthreads() > 1 ? [false, true] : [false]
       for parallel in runs
         both = qsolve(solver, (:A, :B); parallel = parallel)
         @test (solver, parallel, clamped(both)) == (solver, parallel, Dict("B2" => :max))
@@ -345,7 +343,7 @@ function run_parallel_island_tests()
       end
     end
     # APSLF solves islands serially; only the rectangular solver runs parallel
-    parallel_comparison_report("Q limits per island, rectangular solver (5 repeats)")
+    parallel_comparison_report("Q limits per island, rectangular solver")
     # bus lists of internal positions go to the islands in their own
     # numbering: locking A2 (position 2 of the net) must not lock B2,
     # position 2 of the second island

@@ -225,14 +225,16 @@ function run_powsybl_importer_tests()
   # IIDM 1.18 moved the voltage regulation from attributes of the element
   # into a voltageRegulation child. The same network in the forms of 1.17,
   # 1.18 and 1.19 gives the same tables, so the same regulating generators,
-  # converter stations, compensators, shunts and tap changers.
-  @testset "regulation model of IIDM 1.18 and 1.19 (every fixture)" begin (function ()
+  # converter stations, compensators, shunts and tap changers. The reader
+  # takes 1.19 as it takes 1.18, so every fixture is read as 1.18 and ieee14
+  # also as 1.19.
+  @testset "regulation model of IIDM 1.18 and 1.19" begin (function ()
     for case in _POWSYBL_CASES
       file = joinpath(_powsybl_fixture(case), case * ".xiidm")
       source = read(file, String)
       old = SparlectraAdapters.read_iidm_tables(file)
       @test count(old.generators.voltage_regulator_on) > 0
-      for version in ("1_18", "1_19")
+      for version in (case == "ieee14" ? ["1_18", "1_19"] : ["1_18"])
         text = _iidm_with_regulation_child(source, version)
         @test !occursin("voltageRegulatorOn", text) && !occursin("regulatingTerminal", text)
         new = mktempdir() do dir
@@ -498,26 +500,11 @@ function run_powsybl_importer_tests()
     end
   end)() end
 
-  @testset "slack override (ieee14)" begin (function ()
-    tables = read_powsybl_bundle(_powsybl_fixture("ieee14"))
-    net, report = build_net_from_powsybl(tables, PowsyblAdapterOptions(slack_ids = ["B2-G"]))
-    @test length(report.slack) == 1
-    @test report.slack[1].generator == "B2-G"
-    @test report.slack[1].reason == "override"
-    @test net.slackVec == [net.busDict["B2"]]
-    _, plain = build_net_from_powsybl(tables, PowsyblAdapterOptions())
-    @test plain.slack[1].generator == "B1-G"
-    @test plain.slack[1].reason != "override"
-    # an unknown id is a notice, the default choice stays
-    _, unknown = build_net_from_powsybl(tables, PowsyblAdapterOptions(slack_ids = ["NOPE"]))
-    @test unknown.slack[1].generator == "B1-G"
-    @test any(m -> occursin("NOPE", m), unknown.messages)
-  end)() end
-
   # the slackTerminal extension names a terminal: of a unit, a load, or one
   # side of a line; the best voltage-holding unit of that bus gets the
-  # reference, and a bus without one leaves the choice to the ranking
-  @testset "slack bus of the file (ieee14)" begin (function ()
+  # reference, and a bus without one leaves the choice to the ranking. The
+  # option slack_ids goes before the file.
+  @testset "slack bus of the file and slack override (ieee14)" begin (function ()
     text = read(joinpath(_powsybl_fixture("ieee14"), "ieee14.xiidm"), String)
     terminal = "<slt:slackTerminal id=\"B1-G\"/>"
     @test occursin(terminal, text)
@@ -532,8 +519,13 @@ function run_powsybl_importer_tests()
       @test (entry, only(report.slack).generator, only(report.slack).reason) == (entry, unit, "slack bus of the file")
       @test net.slackVec == [net.busDict[first(split(unit, '-'))]]
     end
-    _, override = slack("<slt:slackTerminal id=\"B6-L\"/>"; slack_ids = ["B2-G"])
-    @test (override.slack[1].generator, override.slack[1].reason) == ("B2-G", "override")
+    onet, override = slack("<slt:slackTerminal id=\"B6-L\"/>"; slack_ids = ["B2-G"])
+    @test (only(override.slack).generator, only(override.slack).reason) == ("B2-G", "override")
+    @test onet.slackVec == [onet.busDict["B2"]]
+    # an unknown id is a notice, the choice without it stays
+    _, unknown = slack(terminal; slack_ids = ["NOPE"])
+    @test unknown.slack[1].generator == "B1-G"
+    @test any(m -> occursin("NOPE", m), unknown.messages)
     for entry in ("<slt:slackTerminal id=\"L6-12-1\" side=\"TWO\"/>", "")
       _, ranked = slack(entry)
       @test ranked.slack[1].generator == "B1-G"
@@ -552,10 +544,9 @@ function run_powsybl_importer_tests()
       units = Set(ps.comp.cName for ps in net.prosumpsVec)
       @test issubset(vcat(tables.generators.id, tables.loads.id, tables.vsc_converter_stations.id, tables.lcc_converter_stations.id), units)
       @test ids(sh.comp.cName for sh in net.shuntVec) == ids(tables.shunt_compensators.id)
+      # the names of the N-1 output are the ids of the file
+      case == "ieee14" && @test "L1-2-1" in [only(c.elements) for c in generateN1Branches(net)]
     end
-    # the names of the N-1 output are the ids of the file
-    net, _ = build_net_from_powsybl(read_powsybl_bundle(_powsybl_fixture("ieee14")), PowsyblAdapterOptions())
-    @test "L1-2-1" in [only(c.elements) for c in generateN1Branches(net)]
   end)() end
 
   # block E.1 (0.20.0): the PST of four_substations carries its magnetizing
@@ -755,16 +746,16 @@ function run_powsybl_importer_tests()
 
   # The import stores per transformer branch the tap changers of the state
   # estimation (se_tap_changers, origin :powsybl): one table
-  # changer per IIDM ratio or phase tap changer, side :to. The truth is a
-  # re-import of the .xiidm with one changer at another tapPosition: at the
-  # import step and at the two table ends the stored set gives the ratio
-  # and shift of the re-imported branch (1e-12) and its r, x, g, b relative
-  # to the import step. four_substations has a ratio and a phase changer on
-  # one transformer (the phase table carries r and x), micro_grid_be a
-  # ratio table with r, x, g, b, a phase changer and a tapped 3W leg,
-  # eurostag_tie_lines one ratio changer. A transformer without changer and
-  # a line across voltage levels (ieee14) get an empty set. The bundle
-  # gives the same sets as the .xiidm.
+  # changer per IIDM ratio or phase tap changer, side :to. The truth is the
+  # imported branch at the import step and, at the two table ends, a
+  # re-import of the .xiidm with one changer at that tapPosition: the stored
+  # set gives the ratio and shift of that branch (1e-12) and its r, x, g, b
+  # relative to the import step. four_substations has a ratio and a phase
+  # changer on one transformer (the phase table carries r and x),
+  # micro_grid_be a ratio table with r, x, g, b, a phase changer and a tapped
+  # 3W leg, eurostag_tie_lines one ratio changer. A transformer without
+  # changer and a line across voltage levels (ieee14) get an empty set. The
+  # bundle gives the same sets as the .xiidm.
   @testset "tap changer sets of the tap estimation" begin (function ()
     S = Sparlectra
     source_of(case) = read(joinpath(_powsybl_fixture(case), case * ".xiidm"), String)
@@ -789,7 +780,7 @@ function run_powsybl_importer_tests()
       F0 = S._tap_impedance_factors(set, s0)
       ok = true
       for st in unique([Int(ch.step), ch.table[1].step, ch.table[end].step])
-        bk = build(at_step(text, ch.mrid, ch.name, st)).branchVec[k]
+        bk = st == ch.step ? b0 : build(at_step(text, ch.mrid, ch.name, st)).branchVec[k]
         s = copy(s0)
         s[c] = st - ch.neutral
         R, P = S.tap_set_ratio_shift(set, s)
@@ -803,9 +794,10 @@ function run_powsybl_importer_tests()
     end
     trafo_idx(net) = [k for (k, b) in enumerate(net.branchVec) if b.ratio != 0.0]
     checked = 0
+    nets = Dict{String,S.Net}()
     for case in ("four_substations", "micro_grid_be", "eurostag_tie_lines")
       text = source_of(case)
-      net = build(text)
+      net = nets[case] = build(text)
       for k in trafo_idx(net), c in eachindex(net.branchVec[k].se_tap_changers.changers)
         @test agrees(text, net, k, c)
         checked += 1
@@ -824,7 +816,7 @@ function run_powsybl_importer_tests()
     @test checked == 7
     # four_substations: ratio then phase changer, neutral where rho is 1 and
     # alpha 0, the ratio at rho 1 from the rated voltages
-    net = build(source_of("four_substations"))
+    net = nets["four_substations"]
     k = only(trafo_idx(net))
     set = net.branchVec[k].se_tap_changers
     vn(b) = net.nodeVec[b].comp.cVN
@@ -835,7 +827,7 @@ function run_powsybl_importer_tests()
     @test S.tap_s_from_branch(set, net.branchVec[k]) == [0.0, -1.0]
     # micro_grid_be: the tapped 3W leg carries its changer, the two other
     # legs an empty set
-    mg = build(source_of("micro_grid_be"))
+    mg = nets["micro_grid_be"]
     star = mg.busDict["84ed55f4-61f5-4d9d-8755-bba7b877a246_star"]
     legs = [b.se_tap_changers for b in mg.branchVec if b.toBus == star]
     @test length(legs) == 3 && count(st -> isempty(st.changers), legs) == 2

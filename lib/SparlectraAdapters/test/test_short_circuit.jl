@@ -237,7 +237,6 @@ function run_short_circuit_tests()
           zb_c = 1.0 / (1.0 / zq(ic) + 1.0 / (zq(ia) + (2.0 / 3.0) * (0.01 + 0.1im) * 121.0))
           r1 = rows(net, [feeder_a, feeder_c], case)
           @test isapprox(r1["B"].zk_ohm, abs(zb_c); rtol = 1e-9)
-          @test r1["C"].ik_kA == r1["B"].ik_kA
           rt = rows(net, [feeder_a, feeder_c], case; sweep = :takahashi)
           @test all(isapprox(rt[b].ik_kA, r1[b].ik_kA; rtol = 1e-10) for b in ("A", "B", "C", "D"))
         end

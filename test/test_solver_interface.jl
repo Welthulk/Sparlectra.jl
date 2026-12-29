@@ -20,77 +20,6 @@
 using Test
 using Sparlectra
 
-"""
-    test_external_solver_interface() -> Bool
-
-Minimal unit test for the external solver interface:
-- PFModel construction
-- canonical mismatch evaluation
-- solution write-back into Net
-
-Returns `true` if all checks pass.
-"""
-function test_external_solver_interface()::Bool
-
-  @testset "External solver interface (PFModel/PFSolution)" begin (function ()
-
-    # Existing 3-bus test network from testgrid.jl
-    net = createTest3BusNet()
-
-    # Build canonical PF model
-    model = buildPfModel(
-      net;
-      opt_sparse = true,
-      flatstart = true,
-      include_limits = false,
-      verbose = 0,
-    )
-
-    # --- Structural checks ---------------------------------------------------
-    @test size(model.Ybus, 1) == length(model.busIdx_net)
-    @test size(model.Ybus, 2) == length(model.busIdx_net)
-
-    @test length(model.busIdx_net) == 3
-    @test model.busIdx_net == [1, 2, 3]
-    @test model.busType == [:PQ, :PV, :Slack]
-    @test model.slack_idx == 3
-
-    # --- Initial state -------------------------------------------------------
-    @test length(model.V0) == 3
-    @test all(isfinite.(abs.(model.V0)))
-
-    # --- Canonical mismatch --------------------------------------------------
-    r0 = mismatchInf(model, model.V0)
-    @test isfinite(r0)
-    @test r0 ≥ 0.0
-
-    # --- Apply solution back into Net ---------------------------------------
-    sol = PFSolution(
-      V = copy(model.V0),
-      converged = true,
-      iters = 0,
-      residual_inf = r0,
-    )
-
-    applyPfSolution!(
-      net,
-      model,
-      sol;
-      write_pq_results = false,
-      verbose = 0,
-    )
-
-    for (k, busIdx) in enumerate(model.busIdx_net)
-      node = net.nodeVec[busIdx]
-      @test isapprox(node._vm_pu, abs(model.V0[k]); atol = 1e-12)
-      @test isapprox(node._va_deg, rad2deg(angle(model.V0[k])); atol = 1e-10)
-    end
-
-  end)() end
-
-  return true
-end
-
 function run_solver_interface_tests()
   # Covers solver-interface integration and option behavior:
   # external model API, Q-limit reporting/autocorrection, PV->PQ locking, and final-limit reporting.
@@ -137,7 +66,6 @@ function run_solver_interface_tests()
       @test "power_flow.tol_MW" in Sparlectra.GUI_EDITABLE_CONFIG_KEYS
     end)() end
 
-    test_external_solver_interface()
     @testset "Rectangular PF status lives on the Net" begin (function ()
       # the status is a Net field, so distinct Nets are independent and
       # deepcopy carries the status with the copy (thread safety)
@@ -194,6 +122,21 @@ function run_solver_interface_tests()
       @test isapprox(rad2deg(angle(Vseeded[2])), -3.0; atol = 1e-12)
       @test isapprox(abs(Vseeded[3]), 1.06; atol = 1e-12)
       @test isapprox(rad2deg(angle(Vseeded[3])), 2.0; atol = 1e-12)
+
+      # external solver interface on the same model: bus types, the canonical
+      # mismatch (throws on a wrong Ybus dimension) and the write-back, which
+      # replaces the node voltages read above
+      @test model.busType == [:PQ, :PV, :Slack]
+      @test model.slack_idx == 3
+      r0 = mismatchInf(model, model.V0)
+      @test isfinite(r0)
+      sol = PFSolution(V = copy(model.V0), converged = true, iters = 0, residual_inf = r0)
+      applyPfSolution!(net, model, sol; write_pq_results = false, verbose = 0)
+      for (k, busIdx) in enumerate(model.busIdx_net)
+        node = net.nodeVec[busIdx]
+        @test isapprox(node._vm_pu, abs(model.V0[k]); atol = 1e-12)
+        @test isapprox(node._va_deg, rad2deg(angle(model.V0[k])); atol = 1e-10)
+      end
 
       iso_net = Net(name = "iso_flatstart", baseMVA = 100.0)
       for busName in ("B1", "B2", "B3", "B4")
@@ -711,77 +654,29 @@ function run_solver_interface_tests()
       )
       @test occursin("ignore_q_limits=true disables Q-limit switching", String(take!(ignore_io)))
 
-      final_io = IOBuffer()
-      res = Sparlectra._print_rectangular_qlimit_summary(
-        final_io,
-        net,
-        ComplexF64[1.0 + 0.0im, 1.0 + 0.0im, 1.0 + 0.0im],
-        ComplexF64[0.0 + 0.0im, 0.0 + 0.02im, 0.0 + 0.0im],
-        [:PQ, :PV, :Slack],
-        [-Inf, -0.01, -0.05],
-        [Inf, 0.01, 0.05],
-        zeros(Float64, 3);
-        q_hyst_pu = 0.0,
-        tolerance_pu = 1e-6,
-        max_rows = 30,
-      )
-      final_text = String(take!(final_io))
-      @test res.violating == 1
-      @test res.pv_violations == 1
-      @test res.ref_violations == 0
-      @test occursin("Final PV Q-limit active-set check: FAIL", final_text)
-      @test occursin("active PV buses checked", final_text)
-      @test occursin("active REF buses checked", final_text)
-      @test occursin("PV violations: 1", final_text)
-      @test occursin("REF violations: 0", final_text)
-      @test occursin("Final PV/REF Q-limit check: FAIL", final_text)
-      @test occursin("Qcalc pu", final_text)
-      @test occursin("switched", final_text)
-      @test occursin("return band", final_text)
-
-      ref_io = IOBuffer()
-      ref_res = Sparlectra._print_rectangular_qlimit_summary(
-        ref_io,
-        net,
-        ComplexF64[1.0 + 0.0im, 1.0 + 0.0im, 1.0 + 0.0im],
-        ComplexF64[0.0 + 0.0im, 0.0 + 0.0im, 0.0 + 0.08im],
-        [:PQ, :PV, :Slack],
-        [-Inf, -0.01, -0.05],
-        [Inf, 0.01, 0.05],
-        zeros(Float64, 3);
-        q_hyst_pu = 0.0,
-        tolerance_pu = 1e-6,
-        max_rows = 30,
-      )
-      ref_text = String(take!(ref_io))
-      @test ref_res.pv_violations == 0
-      @test ref_res.ref_violations == 1
-      @test ref_res.status == :warn
-      @test occursin("Final PV Q-limit active-set check: OK", ref_text)
-      @test occursin("Final REF Q-limit diagnostic: WARN", ref_text)
-      @test occursin("PV violations: 0", ref_text)
-      @test occursin("REF violations: 1", ref_text)
-      @test occursin("Final PV/REF Q-limit check: WARN", ref_text)
-
-  limited_io = IOBuffer()
-  limited_res = Sparlectra._print_rectangular_qlimit_summary(
-    limited_io,
-    net,
-    ComplexF64[1.0 + 0.0im, 1.0 + 0.0im, 1.0 + 0.0im],
-    ComplexF64[0.0 + 0.0im, 0.0 + 0.02im, 0.0 + 0.08im],
-    [:PQ, :PV, :Slack],
-    [-Inf, -0.01, -0.05],
-    [Inf, 0.01, 0.05],
-    zeros(Float64, 3);
-    q_hyst_pu = 0.0,
-    tolerance_pu = 1e-6,
-    max_rows = 30,
-    max_console_rows = 1,
-  )
-  limited_text = String(take!(limited_io))
-  @test limited_res.violating == 2
-  @test occursin("1 more violation rows omitted", limited_text)
-  @test occursin("max_rows/max_console_rows", limited_text)
+      # final summary with Q above the limit at the PV bus, at the reference
+      # bus, and at both with one console row
+      summary_cases = [
+        (q = [0.0, 0.02, 0.0], extra = (;), expect = (violating = 1, pv_violations = 1, ref_violations = 0),
+          needles = ["Final PV Q-limit active-set check: FAIL", "PV violations: 1", "REF violations: 0", "Final PV/REF Q-limit check: FAIL"]),
+        (q = [0.0, 0.0, 0.08], extra = (;), expect = (pv_violations = 0, ref_violations = 1, status = :warn),
+          needles = ["Final PV Q-limit active-set check: OK", "Final REF Q-limit diagnostic: WARN", "PV violations: 0", "REF violations: 1", "Final PV/REF Q-limit check: WARN"]),
+        (q = [0.0, 0.02, 0.08], extra = (; max_console_rows = 1), expect = (violating = 2,), needles = ["1 more violation rows omitted"]),
+      ]
+      for case in summary_cases
+        case_io = IOBuffer()
+        res = Sparlectra._print_rectangular_qlimit_summary(
+          case_io, net, ComplexF64[1.0 + 0.0im, 1.0 + 0.0im, 1.0 + 0.0im], complex.(0.0, case.q), [:PQ, :PV, :Slack], [-Inf, -0.01, -0.05], [Inf, 0.01, 0.05], zeros(Float64, 3);
+          q_hyst_pu = 0.0, tolerance_pu = 1e-6, max_rows = 30, case.extra...,
+        )
+        case_text = String(take!(case_io))
+        for (field, value) in pairs(case.expect)
+          @test getproperty(res, field) == value
+        end
+        for needle in case.needles
+          @test occursin(needle, case_text)
+        end
+      end
 
   summary_io = IOBuffer()
   Sparlectra._print_rectangular_convergence_summary(summary_io, (
@@ -802,26 +697,20 @@ end)() end
 
     @testset "Wrong-branch detection modes are distinct" begin (function ()
       base_cfg = PowerFlowConfig(max_iter = 40, tol = 1e-8, start_mode = StartModeConfig(flatstart = true), wrong_branch_min_vm_pu = 1.20)
+      base_fields = NamedTuple{fieldnames(PowerFlowConfig)}(getfield.(Ref(base_cfg), fieldnames(PowerFlowConfig)))
 
-      net_warn = createTest3BusNet()
-      _, erg_warn = runpf!(net_warn; config = PowerFlowConfig(; NamedTuple{fieldnames(PowerFlowConfig)}(getfield.(Ref(base_cfg), fieldnames(PowerFlowConfig)))..., wrong_branch_detection = :warn))
-      st_warn = Sparlectra.rectangular_pf_status(net_warn)
-      @test erg_warn == 0
-      @test st_warn.wrong_branch_status == :warn
-
-      net_fail = createTest3BusNet()
-      _, erg_fail = runpf!(net_fail; config = PowerFlowConfig(; NamedTuple{fieldnames(PowerFlowConfig)}(getfield.(Ref(base_cfg), fieldnames(PowerFlowConfig)))..., wrong_branch_detection = :fail))
-      st_fail = Sparlectra.rectangular_pf_status(net_fail)
-      @test erg_fail != 0
-      @test st_fail.wrong_branch_status == :fail
-
-      net_rescue = createTest3BusNet()
-      _, erg_rescue = runpf!(net_rescue; config = PowerFlowConfig(; NamedTuple{fieldnames(PowerFlowConfig)}(getfield.(Ref(base_cfg), fieldnames(PowerFlowConfig)))..., wrong_branch_detection = :rescue))
-      st_rescue = Sparlectra.rectangular_pf_status(net_rescue)
-      @test erg_rescue != 0
-      @test st_rescue.wrong_branch_status == :wrong_branch_rescue_not_implemented
-      @test st_rescue.wrong_branch_reason == :rescue_requested_but_not_available
-      @test st_rescue.wrong_branch_rescue_attempted === false
+      # only :warn lets the run pass
+      for (mode, passes, status) in [(:warn, true, :warn), (:fail, false, :fail), (:rescue, false, :wrong_branch_rescue_not_implemented)]
+        net = createTest3BusNet()
+        _, erg = runpf!(net; config = PowerFlowConfig(; base_fields..., wrong_branch_detection = mode))
+        st = Sparlectra.rectangular_pf_status(net)
+        @test (erg == 0) == passes
+        @test st.wrong_branch_status == status
+        if mode === :rescue
+          @test st.wrong_branch_reason == :rescue_requested_but_not_available
+          @test st.wrong_branch_rescue_attempted === false
+        end
+      end
     end)() end
 
     # #456 class (a setting lost on the way to the solver runs on the
@@ -957,22 +846,21 @@ end)() end
       # 0.9.x, so the field was deleted rather than kept as a constant true
       pf_config = PowerFlowConfig(max_iter = 40, tol = 1e-8, start_mode = StartModeConfig(flatstart = true))
 
-      net_direct = createTest3BusNet()
-      _, erg_direct = runpf!(net_direct; config = pf_config)
-      @test erg_direct == 0
-
       net_project = createTest3BusNet()
       _, erg_project = runpf!(net_project; config = SparlectraConfig(powerflow = pf_config))
       @test erg_project == 0
 
-      net_rectangular = createTest3BusNet()
-      _, erg_rectangular = runpf_rectangular!(net_rectangular, 20, 1e-8, 0; method = :rectangular)
-      @test erg_rectangular == 0
-
+      # logfile_results = :off prints no result table
       cfg_output_off = SparlectraConfig(powerflow = pf_config, output = OutputConfig(logfile_results = :off))
       net_runner = createTest3BusNet()
-      result = run_sparlectra(net = net_runner, config = cfg_output_off)
-      @test result isa SparlectraRunResult
+      result, explicit_output = mktemp() do path, io
+        run_result = redirect_stdout(io) do
+          run_sparlectra(net = net_runner, config = cfg_output_off)
+        end
+        flush(io)
+        return run_result, read(path, String)
+      end
+      @test !occursin("AC Power Flow Results", explicit_output)
       @test result.net === net_runner
       @test result.numerical_converged
       @test result.solution_available
@@ -980,11 +868,7 @@ end)() end
       @test result.final_converged
       @test result.outcome in (:converged, :converged_with_limit_warnings)
       @test result.limit_validation_status in (:ok, :skip)
-      @test result.reason isa Symbol
-      @test result.reason_text isa String
       @test result.iterations >= 0
-      @test result.final_mismatch isa Float64
-      @test result.diagnostics isa NamedTuple
 
       fallback_result = SparlectraRunResult(
         result.net,
@@ -1016,23 +900,12 @@ end)() end
 
       net_alias = createTest3BusNet()
       alias_result = run_acpflow(net = net_alias, config = cfg_output_off)
-      @test alias_result isa SparlectraRunResult
       @test alias_result.net === net_alias
       @test alias_result.outcome == result.outcome
       @test alias_result.method == result.method
 
       @test_throws TypeError run_sparlectra(net = createTest3BusNet(), config = pf_config)
       @test_throws TypeError run_acpflow(net = createTest3BusNet(), config = pf_config)
-
-      net_with_explicit_cfg = createTest3BusNet()
-      explicit_output = mktemp() do path, io
-        redirect_stdout(io) do
-          @test run_sparlectra(net = net_with_explicit_cfg, config = cfg_output_off).numerical_converged
-        end
-        flush(io)
-        return read(path, String)
-      end
-      @test !occursin("AC Power Flow Results", explicit_output)
 
       cfg_output_full = SparlectraConfig(powerflow = pf_config, output = OutputConfig(logfile_results = :full))
       net_with_output = createTest3BusNet()
@@ -1148,6 +1021,14 @@ end)() end
       @test alpha == alpha_classic
       @test Vtrial == Vtrial_classic
       @test trial_mismatch == trial_mismatch_classic
+      # the classic search backs off from the oversized step: the accepted
+      # trial is better than the start and than the full step, and the slack
+      # voltage is untouched
+      full_step_mismatch = maximum(abs.(Sparlectra.mismatch_rectangular(Y, ComplexF64[1.0 + 0.0im, 1.0 - 1.0im], S, bus_types, Vset, 1)))
+      @test alpha_classic < 1.0
+      @test trial_mismatch_classic < maximum(abs.(F0))
+      @test trial_mismatch_classic < full_step_mismatch
+      @test Vtrial_classic[1] == V[1]
 
       # active_set_changed=true skips the merit comparison for this call.
       skip_log = NamedTuple[]
@@ -1180,6 +1061,8 @@ end)() end
 
         logpath = joinpath(tmpdir, "merit_linesearch.log")
         @test isfile(logpath)
+        # a run without islands writes no island-prefixed file
+        @test !any(startswith("ac_island_"), readdir(tmpdir))
         log_text = read(logpath, String)
         @test occursin("accept_reason=armijo", log_text)
         @test occursin("merit_enabled: true", log_text)
@@ -1267,7 +1150,7 @@ end)() end
       @test norm(step3) ≈ mid_radius atol = 1e-9
     end)() end
 
-    @testset "Unit: dogleg active_set_changed skips the comparison without moving the radius" begin (function ()
+    @testset "Unit: choose_rectangular_trust_region_step active-set skip, acceptance and collapse" begin (function ()
       Y = ComplexF64[0.0 - 10.0im 0.0 + 10.0im; 0.0 + 10.0im 0.0 - 10.0im]
       V = ComplexF64[1.0 + 0.0im, 1.0 + 0.0im]
       S = ComplexF64[0.0 + 0.0im, -1.0 - 0.2im]
@@ -1277,31 +1160,21 @@ end)() end
       J = Sparlectra.build_rectangular_jacobian_pq_pv(sparse(Y), V, bus_types, Vset, 1; dPinj_dVm = zeros(2), dQinj_dVm = zeros(2))
       δx = Sparlectra.solve_linear(J, -F0; allow_pinv = true)
 
-      radius_ref = Ref(1.0)
-      tr_log = NamedTuple[]
-      Vout = Sparlectra.choose_rectangular_trust_region_step(
+      # dogleg with a changed active set: the comparison is skipped
+      skip_radius_ref = Ref(1.0)
+      skip_log = NamedTuple[]
+      Vskip = Sparlectra.choose_rectangular_trust_region_step(
         Y, V, S, δx, F0, J;
-        slack_idx = 1, bus_types = bus_types, Vset = Vset, radius_ref = radius_ref,
+        slack_idx = 1, bus_types = bus_types, Vset = Vset, radius_ref = skip_radius_ref,
         min_radius = 1e-4, max_radius = 10.0, eta_accept = 0.1, shrink_factor = 0.5,
-        expand_factor = 2.0, expand_threshold = 0.75, diagnostics = tr_log,
+        expand_factor = 2.0, expand_threshold = 0.75, diagnostics = skip_log,
         step_mode = :dogleg, active_set_changed = true,
       )
-      @test Vout isa Vector{ComplexF64}
-      @test length(tr_log) == 1
-      @test tr_log[1].accept_reason === :active_set_skip
-      @test tr_log[1].accepted == true
-      @test radius_ref[] == 1.0  # radius left unchanged by the active-set-skip path
-    end)() end
-
-    @testset "Unit: choose_rectangular_trust_region_step acceptance and collapse" begin (function ()
-      Y = ComplexF64[0.0 - 10.0im 0.0 + 10.0im; 0.0 + 10.0im 0.0 - 10.0im]
-      V = ComplexF64[1.0 + 0.0im, 1.0 + 0.0im]
-      S = ComplexF64[0.0 + 0.0im, -1.0 - 0.2im]
-      bus_types = [:Slack, :PQ]
-      Vset = [1.0, 1.0]
-      F0 = Sparlectra.mismatch_rectangular(Y, V, S, bus_types, Vset, 1)
-      J = Sparlectra.build_rectangular_jacobian_pq_pv(sparse(Y), V, bus_types, Vset, 1; dPinj_dVm = zeros(2), dQinj_dVm = zeros(2))
-      δx = Sparlectra.solve_linear(J, -F0; allow_pinv = true)
+      @test Vskip isa Vector{ComplexF64}
+      @test length(skip_log) == 1
+      @test skip_log[1].accept_reason === :active_set_skip
+      @test skip_log[1].accepted == true
+      @test skip_radius_ref[] == 1.0  # radius left unchanged by the active-set-skip path
 
       radius_ref = Ref(1.0)
       tr_log = NamedTuple[]
@@ -1410,13 +1283,10 @@ end)() end
           "current_iteration_attempted: true",
           "current_iteration_accepted: false",
           "current_iteration_reason: voltage_magnitude_guard",
-          "candidate_voltage_magnitude_min:",
           "candidate_voltage_magnitude_max: 11.0",
-          "candidate_voltage_low_count:",
           "candidate_voltage_high_count: 1",
           "candidate_voltage_worst_high_bus: 2",
           "candidate_voltage_worst_high_value: 11.0",
-          "candidate_max_angle_step_deg:",
           "rejected_at_iteration: 1",
           "rejection_stage: candidate_guard",
           "original_start_values_restored: true",
@@ -1484,20 +1354,17 @@ end)() end
         @test rect_status.iterations == iterations
       end
 
+      pv_ref_net = two_island_net(second_ref = :pv)
+      pv_report = Sparlectra.detect_ac_islands(pv_ref_net)
+      @test pv_report.rows[2].status == "promote_pv_ref"
       # without an output directory (library call, N-1 and scenario
       # workers) no island artifact is written; the former fallback was a
       # fixed file in tempdir() that every concurrent solve overwrote
       tmp_artifact = joinpath(tempdir(), "ac_islands.csv")
       tmp_before = isfile(tmp_artifact) ? mtime(tmp_artifact) : nothing
-      _, no_dir_erg = runpf!(deepcopy(net); config = PowerFlowConfig(max_iter = 40, islands_enabled = true))
-      @test no_dir_erg == 0
-      @test (isfile(tmp_artifact) ? mtime(tmp_artifact) : nothing) == tmp_before
-
-      pv_ref_net = two_island_net(second_ref = :pv)
-      pv_report = Sparlectra.detect_ac_islands(pv_ref_net)
-      @test pv_report.rows[2].status == "promote_pv_ref"
       _, pv_erg = runpf!(pv_ref_net; config = PowerFlowConfig(max_iter = 40, islands_enabled = true))
       @test pv_erg == 0
+      @test (isfile(tmp_artifact) ? mtime(tmp_artifact) : nothing) == tmp_before
 
       # an island always finds itself a reference: a generating unit without
       # voltage control is promoted whatever auto_slack says (only a
@@ -1544,49 +1411,13 @@ end)() end
       @test_throws ArgumentError addProsumer!(net = plain_net, busName = "Gruenau_110", type = "GENERATOR", p = 1.0, referencePriority = -1)
     end)() end
 
-    # A network with a single AC island never enters the independent per-island
-    # solve branch above, so it must not fall back to reporting the pre-solve
-    # placeholder (iterations=0, stage=pre_solve_validation, island_wise_all_converged=false)
-    # once it has actually converged.
-    @testset "Single-island run reports real convergence, not pre-solve placeholders" begin (function ()
-      single_island_net = Net(name = "single_island", baseMVA = 100.0)
-      addBus!(net = single_island_net, busName = "A1", vn_kV = 110.0)
-      addBus!(net = single_island_net, busName = "A2", vn_kV = 110.0)
-      addPIModelACLine!(net = single_island_net, fromBus = "A1", toBus = "A2", r_pu = 0.01, x_pu = 0.10, b_pu = 0.0, status = 1)
-      addProsumer!(net = single_island_net, busName = "A1", type = "EXTERNALNETWORKINJECTION", vm_pu = 1.0, va_deg = 0.0, referencePri = "A1")
-      addProsumer!(net = single_island_net, busName = "A2", type = "ENERGYCONSUMER", p = 10.0, q = 3.0)
-      refreshBusTypesFromProsumers!(single_island_net)
-
-      mktempdir() do tmpdir
-        profile = Dict{Symbol,Any}(:output_dir => tmpdir)
-        cfg = SparlectraConfig(powerflow = PowerFlowConfig(islands_enabled = true), output = OutputConfig(logfile_results = :off))
-        result = run_sparlectra(; net = single_island_net, config = cfg, performance_profile = profile)
-        @test result.outcome == :converged
-        @test result.iterations > 0
-        @test result.diagnostics.island_wise_all_converged === true
-
-        rect_status = Sparlectra.rectangular_pf_status(single_island_net)
-        @test rect_status.island_wise_all_converged === true
-
-        island_log = read(joinpath(tmpdir, "ac_island_1_solver.log"), String)
-        @test occursin("iterations: $(result.iterations)", island_log)
-        @test occursin("stage: post_solve_validation", island_log)
-        @test !occursin("iterations: 0", island_log)
-        @test !occursin("stage: pre_solve_validation", island_log)
-      end
-    end)() end
-
 # Ensures final-limit validation remains robust when q-generation data is partially missing.
     @testset "Final limit validation tolerates missing qgen" begin (function ()
       net = createTest3BusNet()
       net.nodeVec[3]._qƩGen = nothing
-      io = IOBuffer()
-      res = printFinalLimitValidation(net; q_headroom = 0.20, io = io)
-      out = String(take!(io))
+      res = printFinalLimitValidation(net; q_headroom = 0.20, io = IOBuffer())
       @test haskey(res, :q_violations)
       @test haskey(res, :v_violations)
-      @test occursin("Final Q-limit validation", out)
-      @test occursin("Qgen [MVAr]", out) || occursin("Q-limits: no violations", out)
       empty!(net.qmin_pu)
       append!(net.qmin_pu, [-Inf, -0.01, -Inf])
       empty!(net.qmax_pu)

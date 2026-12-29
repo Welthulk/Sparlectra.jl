@@ -220,7 +220,7 @@ function run_ucte_importer_tests()
     end
   end)() end
 
-  @testset "UCTE front doors and SCF conversion" begin (function ()
+  @testset "UCTE front doors, SCF conversion and state estimation" begin (function ()
     cfg = load_sparlectra_config(Sparlectra.DEFAULT_SPARLECTRA_CONFIG_PATH; reload = true)
     imported = Sparlectra.import_case(_UCTE_DEMO, cfg)
     @test imported.format === :ucte
@@ -243,24 +243,19 @@ function run_ucte_importer_tests()
       @test direct.nodeVec[i]._vm_pu ≈ back.nodeVec[j]._vm_pu atol = 1e-8
       @test direct.nodeVec[i]._va_deg ≈ back.nodeVec[j]._va_deg atol = 1e-6
     end
-  end)() end
-
-  # the estimator on a UCTE net: noise-free measurements of the power flow
-  # (voltages, injections, flows at both ends) give the power flow state
-  # back, across the coupler and both regulated transformers
-  @testset "UCTE state estimation returns the power flow state" begin (function ()
-    solved = createNetFromUCTEFile(_UCTE_DEMO)
-    @test runpf!(solved, 50, 1e-10, 0)[2] == 0
-    meas = generateMeasurementsFromPF(solved; includeVm = true, includePinj = true, includeQinj = true, includePflow = true, includeQflow = true, noise = false)
+    # the estimator on a UCTE net: noise-free measurements of the power flow
+    # (voltages, injections, flows at both ends) give the power flow state
+    # back, across the coupler and both regulated transformers
+    meas = generateMeasurementsFromPF(direct; includeVm = true, includePinj = true, includeQinj = true, includePflow = true, includeQflow = true, noise = false)
     est = createNetFromUCTEFile(_UCTE_DEMO)
     res = runse!(est, meas)
     @test res.converged
     @test res.dof > 0
     @test res.objectiveJ < 1e-10
-    for (name, i) in solved.busDict
+    for (name, i) in direct.busDict
       j = est.busDict[name]
-      @test est.nodeVec[j]._vm_pu ≈ solved.nodeVec[i]._vm_pu atol = 1e-8
-      @test est.nodeVec[j]._va_deg ≈ solved.nodeVec[i]._va_deg atol = 1e-6
+      @test est.nodeVec[j]._vm_pu ≈ direct.nodeVec[i]._vm_pu atol = 1e-8
+      @test est.nodeVec[j]._va_deg ≈ direct.nodeVec[i]._va_deg atol = 1e-6
     end
   end)() end
 end

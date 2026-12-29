@@ -19,6 +19,10 @@ const _SLD_LABEL_ZOOM = 3.0
 const _SLD_MAX_ZOOM = 80.0
 # smallest zoom factor: a tenth of the width drawn at first
 const _SLD_MIN_ZOOM = 0.1
+# width of the pointer target of a line and radius of that of a symbol, in
+# pixels on the screen
+const _SLD_HIT_WIDTH = 12
+const _SLD_HIT_RADIUS = 11
 
 # The style sheet of the map zoom. --sld-s is 1/zoom, set by the zoom script
 # on the svg element; without the script (an SVG file in an image viewer) it
@@ -33,6 +37,11 @@ const _SLD_MIN_ZOOM = 0.1
 #   is the same width on the screen at every zoom. Selected by the width
 #   attribute svg.jl draws (1, 2, 5); the thicker overloaded line of the
 #   loading mode (heat.jl, 4) is repeated here with a higher specificity.
+# - sld-hit, sld-pad: the invisible pointer targets svg.jl draws before a
+#   thin element (sld-hit) and inside a symbol (sld-pad). They keep their
+#   size on the screen like the element and are never painted, also not by
+#   a rule that colours every element of a group (heat.jl). The element
+#   under the pointer is drawn thicker.
 # A zoom step changes one property on the svg element, no script loop over
 # the elements.
 const _SLD_MAP_STYLE = """
@@ -47,6 +56,12 @@ polyline.sld-off{stroke:#e6edf3 !important;stroke-width:calc(4px*var(--sld-s,1))
 .sld-leg-off{stroke:#e6edf3;stroke-width:4;stroke-linecap:round;stroke-dasharray:0 8}
 polyline.sld-noflow:not(.ld-chg){stroke-opacity:.6}
 .sld-leg-noflow{stroke:#e6edf3;stroke-width:2;stroke-opacity:.6}
+polyline.sld-hit{stroke-width:calc($(_SLD_HIT_WIDTH)px*var(--sld-s,1))}
+.sld-hit,.sld-pad{stroke-opacity:0 !important;fill-opacity:0 !important;cursor:pointer}
+.sld-hit:hover+polyline,polyline[data-kind]:hover,polyline[data-link]:hover{stroke-width:calc(5px*var(--sld-s,1)) !important;stroke-opacity:1}
+.sld-hit:hover+polyline[stroke-width="5"],polyline[stroke-width="5"][data-kind]:hover{stroke-width:calc(8px*var(--sld-s,1)) !important}
+.sld-hit:hover+rect,rect[data-kind]:hover,g[data-kind]:hover .sld-sym>:not(.sld-pad):not(text){stroke-width:3px}
+.sld-hit:hover+circle,circle[data-kind]:hover{stroke:#e6edf3;stroke-width:3px}
 </style>
 """
 
@@ -153,7 +168,8 @@ const _SLD_ZOOM_SCRIPT = """
   window.addEventListener('mousemove', function (ev) {
     if (!drag) { return; }
     var dx = ev.clientX - drag.cx, dy = ev.clientY - drag.cy;
-    if (!moved && Math.abs(dx) + Math.abs(dy) < 4) { return; }
+    // a hand that shakes a little while it clicks does not pan
+    if (!moved && Math.abs(dx) + Math.abs(dy) < 6) { return; }
     moved = true;
     svg.style.cursor = 'grabbing';
     vb.x = drag.x - dx * drag.sx;

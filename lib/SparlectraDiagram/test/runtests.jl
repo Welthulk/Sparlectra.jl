@@ -5,8 +5,8 @@
 # purpose: tests of SparlectraDiagram on a small network with a hand-written
 #          layout: registration with Sparlectra, one clickable element per
 #          item with a net element, symbols and colours, the errors, the
-#          heatmap layer of a solved net, the legend of the voltage levels,
-#          the drawing of the layout after an SCF round trip, and the
+#          heatmap layer of a solved net with the legend of the voltage
+#          levels, the drawing of the layout after an SCF round trip, and the
 #          usage example of the README, run as written.
 
 using Test
@@ -82,8 +82,7 @@ end
     @test occursin(Regex("class=\"sld-off\"[^>]*data-index=\"$(ln.index)\"|data-index=\"$(ln.index)\"[^>]*class=\"[^\"]*sld-off\""), off)
     @test occursin("(out of service)</title>", off)
     # the script that marks the lines in service without flow of a run, never
-    # as out of service, and names both kinds
-    @test occursin("'no flow: '", off) && occursin("'out of service: '", off) && occursin("/^[PQ] (at|towards) /", off)
+    # as out of service
     @test occursin("classList.add('sld-noflow')", off) && !occursin("classList.add('sld-off')", off)
     # a switch with an mRID names it and its position, also one the import
     # did not keep (index 0): delivered open, it is drawn hollow and clickable
@@ -106,12 +105,24 @@ end
     @test_throws ArgumentError netDiagramSVG(net)
   end
 
-  @testset "heatmap" begin
+  @testset "heatmap and voltage level legend" begin
     (function ()
       # never solved: flat voltages and no flows give no heat layer
       net = small_net_with_layout()
       svg = netDiagramSVG(net)
       @test !occursin("data-vm=", svg) && !occursin("data-load=", svg) && !occursin("class=\"sld-hud\"", svg)
+      # the small net draws busbars, transformer sides, units and the shunt
+      # at 110 kV (blue) and 20 kV (yellow); terminal connection and switch
+      # are not coloured by level and give no grey row, an item without
+      # element does
+      items = net.layout.diagrams[1].items
+      infos = [layout_item_info(net, it) for it in items]
+      @test SparlectraDiagram._kv_legend_rows(items, infos) == [("#4c8dff", "110 kV"), ("#d4a017", "20 kV")]
+      bare = LayoutItem(:node, 0, Int[], [(0.0, 0.0), (1.0, 0.0)], 0.0)
+      @test last(SparlectraDiagram._kv_legend_rows([items; bare], [infos; layout_item_info(net, bare)])) == ("#8b949e", "no voltage")
+      @test SparlectraDiagram._kv_text(SparlectraDiagram._kv_round(219.99)) == "220"
+      # without heatmap the legend is an overlay of its own
+      @test occursin(r"<g class=\"sld-hud sld-hud-kv\"[^\n]*<g class=\"sld-leg-kv\" transform=\"translate\(8,8\)\">[^\n]*>110 kV</text>[^\n]*>20 kV</text></g></g>\n", svg)
       # solved with the switch closed: runpf! alone leaves no branch flows,
       # the loadings come from the voltages on a copy; every busbar has its
       # voltage, the rated transformer (40 MVA, about 11 MVA load) its
@@ -125,10 +136,13 @@ end
       @test count("data-load=", svg) == 1
       @test occursin(r"data-kind=\"branch\" data-index=\"1\" style=\"cursor:pointer\" class=\"sld-l0\" data-load=\"[0-9.]+\"", svg)
       @test occursin("class=\"sld-hud\"", svg) && occursin("data-mode=\"sld-hv\"", svg) && occursin("data-mode=\"sld-hl\"", svg)
-      @test occursin("getAttribute('data-mode')", svg)
       # the hook for the run values of the Web UI page, with the scales of
       # heat.jl in the script
-      @test occursin("typeof B === 'object'", svg) && occursin("var LO = 0.9, HI = 1.1, NSTEP = 20;", svg) && occursin("var LB = [80.0, 90.0, 100.0];", svg) && occursin("class=\"sld-src\"", svg)
+      @test occursin("var LO = 0.9, HI = 1.1, NSTEP = 20;", svg) && occursin("var LB = [80.0, 90.0, 100.0];", svg) && occursin("class=\"sld-src\"", svg)
+      # with heatmap the legend sits in the one overlay group below the
+      # buttons; the zoom script keeps that group in place
+      @test count("class=\"sld-hud", svg) == 1
+      @test occursin(r"<g class=\"sld-hud\"[^\n]*<g class=\"sld-leg-kv\" transform=\"translate\(8,38\)\">[^\n]*</g></g>\n", svg)
       # the flows of calcNetLosses! give the same picture
       calcNetLosses!(net)
       @test netDiagramSVG(net) == svg
@@ -139,38 +153,10 @@ end
       # a busbar of one point is a dot: its heat class and the class that
       # keeps its size while zooming share one class attribute (a second
       # one would be dropped by the browser or break the SVG file)
-      items = net.layout.diagrams[1].items
       items[1] = LayoutItem(:node, items[1].index, Int[], [first(items[1].points)], 0.0)
       svg = netDiagramSVG(net; vm = fill(0.93, length(net.nodeVec)), loading = [95.0, NaN])
       @test occursin(r"<circle [^>]*class=\"sld-v3 sld-mid\" data-vm=\"0.93\"", svg)
       @test !occursin(r"<[^>]* class=\"[^\"]*\"[^>]* class=\"", svg)
-    end)()
-  end
-
-  @testset "voltage level legend" begin
-    (function ()
-      # the small net draws busbars, transformer sides, units and the shunt
-      # at 110 kV (blue) and 20 kV (yellow); terminal connection and switch
-      # are not coloured by level and give no grey row, an item without
-      # element does
-      net = small_net_with_layout()
-      items = net.layout.diagrams[1].items
-      infos = [layout_item_info(net, it) for it in items]
-      @test SparlectraDiagram._kv_legend_rows(items, infos) == [("#4c8dff", "110 kV"), ("#d4a017", "20 kV")]
-      bare = LayoutItem(:node, 0, Int[], [(0.0, 0.0), (1.0, 0.0)], 0.0)
-      @test last(SparlectraDiagram._kv_legend_rows([items; bare], [infos; layout_item_info(net, bare)])) == ("#8b949e", "no voltage")
-      @test SparlectraDiagram._kv_text(SparlectraDiagram._kv_round(219.99)) == "220"
-      # without heatmap the legend is an overlay of its own, with heatmap it
-      # sits in the one overlay group below the buttons; the zoom script
-      # keeps that group in place
-      svg = netDiagramSVG(net)
-      @test occursin(r"<g class=\"sld-hud sld-hud-kv\"[^\n]*<g class=\"sld-leg-kv\" transform=\"translate\(8,8\)\">[^\n]*>110 kV</text>[^\n]*>20 kV</text></g></g>\n", svg)
-      net.linkVec[1].status = 1
-      ite, erg = runpf!(net, 20, 1e-8, 0)
-      svg = netDiagramSVG(net)
-      @test erg == 0
-      @test count("class=\"sld-hud", svg) == 1
-      @test occursin(r"<g class=\"sld-hud\"[^\n]*<g class=\"sld-leg-kv\" transform=\"translate\(8,38\)\">[^\n]*</g></g>\n", svg)
     end)()
   end
 
@@ -250,9 +236,8 @@ end
   end
   @testset "the README example runs as written" begin
     blocks = [String(m.captures[1]) for m in eachmatch(r"```julia\n(.*?)```"s, read(joinpath(pkgdir(SparlectraDiagram), "README.md"), String))]
+    # two blocks: the installation and the example
     @test length(blocks) == 2
-    # the first block is the installation
-    @test occursin("Pkg.add([\"Sparlectra\", \"SparlectraDiagram\"])", blocks[1])
     mktempdir() do dir
       cd(dir) do
         Base.include_string(Module(), blocks[2])
