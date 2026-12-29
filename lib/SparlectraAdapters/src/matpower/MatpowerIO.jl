@@ -570,7 +570,8 @@ function try_parse_sparlectra_extension(txt::String)
   solution_written_match = match(r"mpc\.sparlectra\.solution_written\s*=\s*([0-9]+)\s*;", txt)
   solution_written = solution_written_match === nothing ? false : parse(Int, solution_written_match.captures[1]) == 1
   # Optional impedance-less busbar couplers (BusLink): one row per link,
-  # columns fbus tbus status (status 1 = closed). Standard MATPOWER has no
+  # columns fbus tbus status (status 1 = closed) and, since 2.4.0, the
+  # current limit in kA (0 = none). Standard MATPOWER has no
   # switch concept, so this lives in the versioned extension namespace.
   # the blocks are presence-gated, so a present but malformed block (e.g.
   # ragged rows) must throw instead of silently disappearing
@@ -582,8 +583,8 @@ function try_parse_sparlectra_extension(txt::String)
       throw(ArgumentError("mpc.sparlectra.links could not be parsed: $(sprint(showerror, err))"))
     end
   end
-  if links !== nothing && size(links, 2) != 3
-    throw(ArgumentError("mpc.sparlectra.links needs exactly 3 columns (fbus tbus status), got $(size(links, 2))."))
+  if links !== nothing && !(size(links, 2) in (3, 4))
+    throw(ArgumentError("mpc.sparlectra.links needs 3 or 4 columns (fbus tbus status imax_kA), got $(size(links, 2))."))
   end
   # Optional tap-changer nameplate data: standard MATPOWER carries only the
   # continuous TAP/SHIFT columns (current ratio/angle, no step grid, no

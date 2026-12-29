@@ -596,7 +596,7 @@ end
 # emitted once whenever any extension content is present (transformer-loss
 # metadata, the tap-changer-model roundtrip marker, or the solution-written
 # marker); each sub-field is otherwise independently optional.
-function writeSparlectraExtensionBlock(file; loss_rows, tap_changer_model_marker::Union{Nothing,Symbol}, solution_written::Bool, link_rows = Tuple{Int,Int,Int}[], tap_changer_rows = NTuple{14,Float64}[], branch_shunt_rows = NTuple{4,Float64}[], aux_bus_rows = Int[])
+function writeSparlectraExtensionBlock(file; loss_rows, tap_changer_model_marker::Union{Nothing,Symbol}, solution_written::Bool, link_rows = Tuple{Int,Int,Int,Union{Nothing,Float64}}[], tap_changer_rows = NTuple{14,Float64}[], branch_shunt_rows = NTuple{4,Float64}[], aux_bus_rows = Int[])
   isempty(loss_rows) && tap_changer_model_marker === nothing && !solution_written && isempty(link_rows) && isempty(tap_changer_rows) && isempty(branch_shunt_rows) && isempty(aux_bus_rows) && return nothing
   write(file, "mpc.sparlectra = struct();\n")
   write(file, "mpc.sparlectra.format_version = 1;\n")
@@ -605,8 +605,10 @@ function writeSparlectraExtensionBlock(file; loss_rows, tap_changer_model_marker
   solution_written && write(file, "mpc.sparlectra.solution_written = 1;\n")
   if !isempty(link_rows)
     write(file, "mpc.sparlectra.links = [\n")
-    for (f, t, s) in link_rows
-      write(file, "\t", string(f), "\t", string(t), "\t", string(s), ";\n")
+    # the fourth column, the current limit, only when a coupler has one
+    limits = any(row -> row[4] !== nothing, link_rows)
+    for (f, t, s, i_max) in link_rows
+      write(file, "\t", string(f), "\t", string(t), "\t", string(s), limits ? string("\t", something(i_max, 0.0)) : "", ";\n")
     end
     write(file, "];\n")
   end
@@ -745,15 +747,15 @@ function _sparlectra_tap_changer_rows(net::Net)::Vector{NTuple{14,Float64}}
   return rows
 end
 
-# BusLinks as (fbus, tbus, status) rows in ORIGINAL bus numbering (the same
+# BusLinks as (fbus, tbus, status, current limit in kA) rows in ORIGINAL bus numbering (the same
 # numbering mpc.bus/mpc.branch use), so an exported case reimports its links
 # against the right buses even when internal indices differ.
-function _sparlectra_link_rows(net::Net)::Vector{Tuple{Int,Int,Int}}
-  rows = Tuple{Int,Int,Int}[]
+function _sparlectra_link_rows(net::Net)::Vector{Tuple{Int,Int,Int,Union{Nothing,Float64}}}
+  rows = Tuple{Int,Int,Int,Union{Nothing,Float64}}[]
   for l in net.linkVec
     f = get(net.busOrigIdxDict, Int(l.fromBus), Int(l.fromBus))
     t = get(net.busOrigIdxDict, Int(l.toBus), Int(l.toBus))
-    push!(rows, (f, t, Int(l.status)))
+    push!(rows, (f, t, Int(l.status), l.iMax_kA))
   end
   return rows
 end

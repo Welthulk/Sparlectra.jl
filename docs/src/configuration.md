@@ -306,7 +306,7 @@ scope: general
 
 power_flow:
   method: rectangular
-  tol: 1.0e-5
+  tol: 1.0e-4
   max_iter: 80
   autodamp: true
   autodamp_min: 0.05
@@ -556,7 +556,7 @@ built net.
 | `qsts.hunting_window` | `3` | Sequential run: three net moves of one controller with alternating sign within this many steps count as one hunting pattern. At least 3. |
 | `qsts.vm_min_pu` | `0.9` | Sequential run: lower end of the voltage band of the violation metrics. |
 | `qsts.vm_max_pu` | `1.1` | Sequential run: upper end of the voltage band; above `qsts.vm_min_pu`. |
-| `qsts.loading_max_pct` | `100.0` | Sequential run: branch loading in percent of the rating above which a step counts an overload. |
+| `qsts.loading_max_pct` | `100.0` | Sequential run: loading of a branch or coupler in percent of the rating above which a step counts an overload. |
 | `qsts.series.min_structural_overlap` | `0.95` | Share of common mRIDs over lines, transformers and their ends, busbar sections, breakers, disconnectors and connectivity nodes; below it a new series starts. An object with a new mRID but the same name and connections counts as common. Topological nodes are reported, not counted. |
 | `qsts.series.max_injection_churn` | `null` | Churn of the injections (a share in [0, 1]) above which a pair is flagged in the series report; never splits a series. |
 | `qsts.series.max_gap` | `null` | Largest step between two snapshots in minutes; a larger step starts a new series. |

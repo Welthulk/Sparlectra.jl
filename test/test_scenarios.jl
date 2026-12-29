@@ -399,8 +399,8 @@ function run_scenario_patch_tests()
       qidx.tap_data[ids[(:branch, 70)]] = [Sparlectra.BranchTapData(true, 0.9, 1.1, 0.1, [0.9, 1.0, 1.1], false, -30.0, 30.0, 1.25, tsi)]
       set1(group, i, field, value) = PatchOp(op = :set, target = qidx.kind_by_id[ids[(group, i)]], id = ids[(group, i)], field = field, value = value)
       # the case: 1 the reference unit (bus 1), 2 a regulated generator
-      # alone at bus 4, 6 the only load at bus 13, 14 a load next to the
-      # unregulated generator 28 at bus 36; branch 1 a line, 70 a
+      # alone at bus 4, 6 the only load at bus 13, 15 a load next to the
+      # unregulated generator at bus 36; branch 1 a line, 70 a
       # transformer; shunt 1 at bus 13; two tap controllers
       @test base.prosumpsVec[1].referencePri == 1 && Sparlectra.isGenerator(base.prosumpsVec[2]) && base.nodeVec[4]._nodeType == Sparlectra.PV
       @test !Sparlectra.isGenerator(base.prosumpsVec[6]) && base.nodeVec[13]._pƩLoad == 25.0 && base.branchVec[70].ratio != 0.0
@@ -449,8 +449,8 @@ function run_scenario_patch_tests()
           n -> (c = Sparlectra.tap_controllers(n); !c[1].enabled && c[1].target_vm_pu == 1.02 && c[1].deadband_vm_pu == 0.005 && c[1].p_target_mw == 25.0 && c[1].deadband_p_mw == 2.0 && c[2].target_vm_pu === nothing)),
         ("park a load", [set1(:prosumer, 6, :in_service, 0.0)],
           n -> parked_state(n.prosumpsVec[6]) && ld(n, 13) == (0.0, 0.0) && length(n.prosumpsVec) == length(base.prosumpsVec)),
-        ("park a load next to a generator", [set1(:prosumer, 14, :in_service, 0.0)],
-          n -> parked_state(n.prosumpsVec[14]) && ld(n, 36) == ld(base, 36) .- (3.0, 0.7) && n.nodeVec[36]._pƩGen == 4.0),
+        ("park a load next to a generator", [set1(:prosumer, 15, :in_service, 0.0)],
+          n -> parked_state(n.prosumpsVec[15]) && ld(n, 36) == ld(base, 36) .- (3.0, 0.7) && n.nodeVec[36]._pƩGen == 4.0),
         ("park a generator", [set1(:prosumer, 2, :in_service, 0.0)],
           n -> parked_state(n.prosumpsVec[2]) && n.nodeVec[4]._nodeType == Sparlectra.PQ && n.nodeVec[4]._pƩGen === nothing && ld(n, 4) == ld(base, 4)),
         ("park the external grid", [set1(:prosumer, 1, :in_service, 0.0)],
@@ -581,7 +581,7 @@ function run_scenario_patch_tests()
       # ops mixed with SCF ops (setpoints, scaling, b_pu, a link, a
       # generator outage that deletes), a scale and a set q on one load,
       # a generator vm_pu and a start value on the same bus
-      mixed = [set1(:prosumer, 6, :in_service, 0.0), set1(:prosumer, 14, :in_service, 0.0), set1(:prosumer, 28, :in_service, 0.0),
+      mixed = [set1(:prosumer, 6, :in_service, 0.0), set1(:prosumer, 15, :in_service, 0.0), set1(:prosumer, 29, :in_service, 0.0),
                set1(:prosumer, 2, :qmin, -40.0), set1(:prosumer, 2, :vm_pu, 1.02), set1(:bus, 4, :vm_start, 1.015),
                set1(:bus, 13, :isolated, 1.0), set1(:bus, 20, :vm_start, 0.99), set1(:branch, 1, :status, 0.0), set1(:branch, 70, :ratio, 0.98),
                set1(:branch, 1, :b_from_pu, 0.02), set1(:branch, 1, :b_to_pu, 0.01), set1(:branch, 70, :x_pu, 0.1), set1(:branch, 70, :shift_deg, 1.5),

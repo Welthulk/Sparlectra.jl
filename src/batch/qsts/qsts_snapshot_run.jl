@@ -25,6 +25,7 @@ struct _QstsContext
   warm::Union{Nothing,Tuple{Vector{Union{Nothing,Float64}},Vector{Union{Nothing,Float64}}}}
   controls::Bool                                    # qsts.snapshot_controls
   tap_branch::BitVector                             # transformer with a tap controller
+  couplers::Vector{Int}                             # couplers with a current limit, position in linkVec
 end
 
 struct _QstsStepOut
@@ -180,6 +181,9 @@ function _qsts_tap_branches(net::Net)::BitVector
   return out
 end
 
+# the couplers a run reports after the branches: those with a current limit
+_qsts_couplers(net::Net)::Vector{Int} = findall(l -> l.iMax_kA !== nothing, net.linkVec)
+
 _qsts_slack_buses(net::Net)::Vector{Int} = Int[i for i in eachindex(net.nodeVec) if getNodeType(net.nodeVec[i]) == Slack]
 
 # iterations, outer iterations and controller status of one run; without
@@ -291,9 +295,12 @@ end
 # value: no bus values for isolated and frozen buses, no branch values for
 # a branch out of service or with an end on such a bus, no loading without
 # a rating, and a step without convergence keeps only its step counters.
+# The rows after the branches are the couplers with a current limit: their
+# flow has no losses, their loading is the one of linkLoading.
 function _qsts_capture(ctx::_QstsContext, net::Net, k::Int, ex, msg::String, frozen::Vector{Int})::_QstsStepOut
   bus = fill(NaN, length(net.nodeVec), length(QSTS_BUS_QUANTITIES))
-  branch = fill(NaN, length(net.branchVec), length(QSTS_BRANCH_QUANTITIES))
+  nbr = length(net.branchVec)
+  branch = fill(NaN, nbr + length(ctx.couplers), length(QSTS_BRANCH_QUANTITIES))
   stepv = fill(NaN, length(QSTS_STEP_QUANTITIES))
   status = _qsts_status(ex)
   iterations, outer, control_status = _qsts_iterations(net, ex, ctx.controls)
@@ -355,6 +362,14 @@ function _qsts_capture(ctx::_QstsContext, net::Net, k::Int, ex, msg::String, fro
         branch[j, _QR_TAP] = br.tap_ratio
         branch[j, _QR_SHIFT] = br.phase_shift_deg
       end
+    end
+    isempty(ctx.couplers) || calcLinkFlowsKCL!(net)
+    for (j, pos) in enumerate(ctx.couplers)
+      l = net.linkVec[pos]
+      (l.status == 1 && !(l.fromBus in skip) && !(l.toBus in skip)) || continue
+      p, q = something(l.pFlow_MW, NaN), something(l.qFlow_MVar, NaN)
+      branch[nbr + j, [_QR_P_FROM, _QR_Q_FROM, _QR_P_TO, _QR_Q_TO]] = [p, q, -p, -q]
+      branch[nbr + j, _QR_LOADING] = linkLoading(l)
     end
     stepv[_QS_P_LOSS] = p_loss
     stepv[_QS_Q_LOSS] = q_loss
@@ -418,8 +433,9 @@ function _qsts_step(ctx::_QstsContext, tmpl::Net, k::Int)::_QstsStepOut
   return _QstsStepOut(out.info, out.bus, out.branch, out.step, out.plausibility_warning, note)
 end
 
-# addresses, names and ratings of the template's buses and branches; a CGMES
-# index addresses by mRID (the inverse of id_by_mrid), an SCF index by id
+# addresses, names and ratings of the template's buses, branches and couplers
+# with a current limit (after the branches, _qsts_couplers); a CGMES index
+# addresses by mRID (the inverse of id_by_mrid), an SCF index by id
 function _qsts_elements(T::Net, index::ScenarioIndex)::QstsElements
   nb = length(T.nodeVec)
   nbr = length(T.branchVec)
@@ -427,6 +443,8 @@ function _qsts_elements(T::Net, index::ScenarioIndex)::QstsElements
   bus_ids = fill("", nb)
   branch_ids = fill("", nbr)
   branch_kind = Symbol[_scf_is_transformer(br) ? :transformer : :line for br in T.branchVec]
+  link_ids = fill("", length(T.linkVec))
+  link_names = String[l.cName for l in T.linkVec]
   # sorted ids: the first address of a position wins, the same in every run
   for id in sort!(collect(keys(index.kind_by_id)))
     kind = index.kind_by_id[id]
@@ -437,6 +455,9 @@ function _qsts_elements(T::Net, index::ScenarioIndex)::QstsElements
     elseif (kind === :branch || kind === :transformer) && 1 <= i <= nbr && isempty(branch_ids[i])
       branch_ids[i] = a
       branch_kind[i] = kind === :transformer ? :transformer : :line
+    elseif kind === :link && 1 <= i <= length(link_ids) && isempty(link_ids[i])
+      link_ids[i] = a
+      link_names[i] = get(index.name_by_id, id, link_names[i])
     end
   end
   # a CGMES EquivalentBranch is a network equivalent, neither line nor
@@ -453,9 +474,15 @@ function _qsts_elements(T::Net, index::ScenarioIndex)::QstsElements
   end
   stars = _three_winding_star_points(T)
   rating(br) = (br.sn_MVA !== nothing && isfinite(br.sn_MVA) && br.sn_MVA > 0.0) ? Float64(br.sn_MVA) : NaN
+  # the current limit of a coupler as a power at the rated voltage
+  limit_mva(l) = sqrt(3.0) * getNodeVn(T.nodeVec[l.fromBus]) * l.iMax_kA
+  couplers = _qsts_couplers(T)
+  links = T.linkVec[couplers]
+  coupler_ids = String[isempty(link_ids[j]) ? string("#link", j) : link_ids[j] for j in couplers]
   return QstsElements(bus_ids, String[nd.comp.cName for nd in T.nodeVec], Float64[getNodeVn(nd) for nd in T.nodeVec], BitVector([!(i in stars) for i in 1:nb]),
-                      branch_ids, String[br.comp.cName for br in T.branchVec], branch_kind, Int[br.fromBus for br in T.branchVec], Int[br.toBus for br in T.branchVec],
-                      Float64[rating(br) for br in T.branchVec], String[], String[], Symbol[], String[], String[])
+                      vcat(branch_ids, coupler_ids), vcat(String[br.comp.cName for br in T.branchVec], link_names[couplers]), vcat(branch_kind, fill(:coupler, length(links))),
+                      vcat(Int[br.fromBus for br in T.branchVec], Int[l.fromBus for l in links]), vcat(Int[br.toBus for br in T.branchVec], Int[l.toBus for l in links]),
+                      vcat(Float64[rating(br) for br in T.branchVec], Float64[limit_mva(l) for l in links]), String[], String[], Symbol[], String[], String[])
 end
 
 # The run on one input: checks, validation, base solve, steps through the
@@ -514,7 +541,7 @@ function _run_qsts_engine(input::_QstsInput, config::SparlectraConfig, opts::_Qs
   # flatstart stays off whenever the steps have a start of their own
   step_config, config_notes = _qsts_step_config(config, base_status === :solved || own_start)
   append!(notes, config_notes)
-  ctx = _QstsContext(input, step_config, warm, controls, _qsts_tap_branches(T0))
+  ctx = _QstsContext(input, step_config, warm, controls, _qsts_tap_branches(T0), _qsts_couplers(T0))
   # the parallel switches of the passed configuration, not of the active one
   par = config.runtime.parallel
   outs = Base.ScopedValues.with(_TAP_START_WARNINGS => start_warnings) do
@@ -522,8 +549,9 @@ function _run_qsts_engine(input::_QstsInput, config::SparlectraConfig, opts::_Qs
       parallel_enabled = something(opts.parallel_enabled, par.enabled), parallel_max_tasks = something(opts.parallel_max_tasks, parallel_max_tasks(par)),
       parallel_min_work_items = something(opts.parallel_min_work_items, par.min_work_items), progress = opts.progress)
   end
+  elements = _qsts_elements(T0, input.index)
   nb = length(T0.nodeVec)
-  nbr = length(T0.branchVec)
+  nbr = length(elements.branch_ids)
   bus_values = Array{Float64,3}(undef, nb, length(QSTS_BUS_QUANTITIES), n)
   branch_values = Array{Float64,3}(undef, nbr, length(QSTS_BRANCH_QUANTITIES), n)
   step_values = Matrix{Float64}(undef, length(QSTS_STEP_QUANTITIES), n)
@@ -540,7 +568,7 @@ function _run_qsts_engine(input::_QstsInput, config::SparlectraConfig, opts::_Qs
     _qsts_plausibility_note!(notes, k, o.info.label, o.plausibility_warning)
   end
   pf = config.powerflow
-  return QstsResult(input.name, input.origin, :snapshots, input.base_step, input.step_minutes, base, steps, _qsts_elements(T0, input.index),
+  return QstsResult(input.name, input.origin, :snapshots, input.base_step, input.step_minutes, base, steps, elements,
                     bus_values, branch_values, step_values, Array{Float64,3}(undef, 0, length(QSTS_CONTROLLER_QUANTITIES), n), _QstsSwitchRow[], _QstsMetricRow[],
                     pf.max_iter, pf.tol, controls, _qsts_cgmes_option(config, :tap_control), _qsts_cgmes_option(config, :map_energy_source), config.qsts, input.event_list, notes)
 end
@@ -583,11 +611,12 @@ end
 The long format of a snapshot run as a named tuple of four equally long
 column vectors (`Vector{Int}`, `Vector{String}`, `Vector{String}`,
 `Vector{Float64}`). `step` is the position in the series (1 to n),
-`element_id` the address of the bus, branch or controller (empty for a step
-quantity), `quantity` a name from [`QSTS_STEP_QUANTITIES`](@ref),
+`element_id` the address of the bus, branch, coupler or controller (empty for
+a step quantity), `quantity` a name from [`QSTS_STEP_QUANTITIES`](@ref),
 [`QSTS_BUS_QUANTITIES`](@ref), [`QSTS_BRANCH_QUANTITIES`](@ref) or
-[`QSTS_CONTROLLER_QUANTITIES`](@ref), the unit in its name. A row exists
-only for a solved value. The rows run by step, then step quantities, buses,
+[`QSTS_CONTROLLER_QUANTITIES`](@ref), the unit in its name. A coupler has
+the flow and loading quantities of a branch. A row exists only for a solved
+value. The rows run by step, then step quantities, buses,
 branches and controllers by position, each element's quantities in list
 order. A named tuple of vectors is a Tables.jl column
 table, so `DataFrame(qstsLongTable(r))` works without a dependency in
@@ -654,8 +683,8 @@ for a snapshot run:
   joined by `|`;
 - `qsts_elements.csv`: `element_id, kind, name, from, to, vn_kv,
   rating_mva` for every bus (kind `bus`, or `star_point` for the star point
-  of a three-winding transformer), branch (`line`, `transformer`) and, in a
-  sequential run, controller (`controller`, with the actuator in `from` and
+  of a three-winding transformer), branch (`line`, `transformer`), coupler
+  with a current limit (`coupler`) and, in a sequential run, controller (`controller`, with the actuator in `from` and
   the regulated bus in `to`);
 - `qsts_manifest.json`: format `sparlectra-qsts-result`, `format_version`
   1.0, name, origin, mode, number of steps, base step, step length, the

@@ -307,11 +307,14 @@ bus and its shunts; for a line or transformer the end buses, r, x and b in
 per unit, the rating, the status and for a transformer the ratio, the
 phase shift and the tap position with its range; for a unit its bus,
 kind, P and Q and for a generator the voltage setpoint and the Q limits;
-for a switch its state; for a shunt G and B. Up to four boxes stand side
+for a switch its state (a click on the line of a coupler opens the box of its
+switch); for a shunt G and B. Up to four boxes stand side
 by side, a fifth click closes the oldest. The **Line diagram** button on a
 run result page opens the same diagram with a result column: the bus
 voltage in kV with two decimals and its angle, P and Q at both ends of a
-branch in MW and Mvar with three decimals, its losses and loading, the
+branch in MW and Mvar with three decimals, its losses and loading, the flow
+of a coupler with its loading if it has a
+[current limit](@ref link_current_limit), the
 generation or load of the bus at a unit. A case without a layout gets a page that says so; an SCF
 file written by another program has none.
 
@@ -882,7 +885,8 @@ as `J_active`.
 
 The case chooser offers every SCF time series (a zip with `series.json`,
 `base.scf.json` and `delta.csv`), recognized by its content; the shipped
-example is `sp_case14_day.qsts.zip` (under `data/qsts`). **QSTS** next to **Contingency (N-1)**
+examples are `sp_case14_day.qsts.zip` and `sp_case188_day.qsts.zip` (under
+`data/qsts`). **QSTS** next to **Contingency (N-1)**
 runs the series step by step ([`runQsts`](@ref)); it is enabled only when
 the selected case is a series. **QSTS mode**, shown for a series only,
 chooses `sequential` (taps
@@ -1025,7 +1029,8 @@ the exposed artifacts into `sparlectra_run_<run_id>_artifacts.zip`.
   [CGMES Export](cgmes_export.md#cgmes_state_profiles_webui).
 - **Write bus/branch CSV files** (API default off, because large networks
   produce large files) writes `bus_voltages_complex.csv` and
-  `branch_flows.csv` from the `ACPFlowReport` rows; columns on
+  `branch_flows.csv` from the `ACPFlowReport` rows and `link_flows.csv` with
+  the flow of every coupler; columns on
   [Local PowerFlow Service](powerflow_service.md).
 - **CSV format** is the machine-scope key `output.csv_format` (**Save
   settings** writes it to the configuration file, a per-case save leaves it

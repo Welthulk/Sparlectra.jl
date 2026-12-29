@@ -44,7 +44,9 @@ of `QstsResult.branch_values`: the terminal flows `p_from_mw`,
 `loading_pct` (only with a rating), `p_loss_mw`, `q_loss_mvar`,
 `tap_ratio` and `shift_deg` (only for a transformer with a tap
 controller), and the SV flow differences `sv_dp_from_mw`,
-`sv_dq_from_mvar`, `sv_dp_to_mw`, `sv_dq_to_mvar`.
+`sv_dq_from_mvar`, `sv_dp_to_mw`, `sv_dq_to_mvar`. A coupler with a current
+limit follows the branches; it has the terminal flows and `loading_pct`, the
+larger end current in percent of the limit ([`linkLoading`](@ref)).
 """
 const QSTS_BRANCH_QUANTITIES = ["p_from_mw", "q_from_mvar", "p_to_mw", "q_to_mvar", "loading_pct", "p_loss_mw", "q_loss_mvar", "tap_ratio", "shift_deg",
                                 "sv_dp_from_mw", "sv_dq_from_mvar", "sv_dp_to_mw", "sv_dq_to_mvar"]
@@ -70,7 +72,7 @@ event series also those of an island without a source) and `shed_load_mw`
 `max_dvm_step_pu` and `max_dp_step_mw` (largest change of a bus voltage and
 of a branch flow `p_from_mw` against the step before, only when that step
 converged), `n_vm_low`, `n_vm_high` (buses outside `qsts.vm_min_pu`,
-`qsts.vm_max_pu`) and `n_overload` (branches above
+`qsts.vm_max_pu`) and `n_overload` (branches and couplers above
 `qsts.loading_max_pct`). A snapshot run leaves them without a value.
 """
 const QSTS_STEP_QUANTITIES = ["converged", "iterations", "outer_iterations", "n_frozen", "total_p_loss_mw", "total_q_loss_mvar", "n_low_vm",
@@ -266,8 +268,11 @@ The elements of a QSTS run, by position in the template. Bus fields:
 `bus_reported` (`false` for the star point of a three-winding transformer,
 which has values in `bus_values` but no rows in the long table). Branch
 fields: `branch_ids`, `branch_names`, `branch_kind` (`:line`,
-`:transformer`, `:equivalent_branch` for a CGMES `EquivalentBranch`), `branch_from`, `branch_to` (bus positions) and
-`branch_rating_mva` (`NaN` without a rating).
+`:transformer`, `:equivalent_branch` for a CGMES `EquivalentBranch`,
+`:coupler`), `branch_from`, `branch_to` (bus positions) and
+`branch_rating_mva` (`NaN` without a rating). The couplers with a current
+limit follow the branches, their rating is the power of the limit at rated
+voltage; a coupler without a limit is not listed.
 
 Controller fields, filled by a sequential run only, one entry per tap
 controller (followers belong to their master) and per shunt bank

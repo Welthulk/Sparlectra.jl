@@ -100,7 +100,8 @@ function _kv_legend_hud(overlay::AbstractString, items, infos)::String
 end
 
 # Lines without flow: svg.jl draws a line out of service with class sld-off
-# (dotted, zoom.jl). This script gives the lines in service whose run values on
+# (dotted, zoom.jl), an open coupler too. This script gives the lines in service
+# and the closed couplers whose run values on
 # the Web UI page (`B`, the value boxes) carry no flow, P and Q zero at both
 # ends at the printed precision (a stub to a bus without load, an island
 # without supply), the class sld-noflow: solid and pale, so that a closed line
@@ -119,13 +120,13 @@ const _SLD_NOFLOW_SCRIPT = """
     }
     return null;
   }
-  // true when every P and Q result row of a branch box is zero as printed
+  // true when every P and Q result row of a line or coupler box is zero as printed
   function noFlow(box) {
     if (!box || !box.rows) { return false; }
     var n = 0;
     for (var i = 0; i < box.rows.length; i++) {
       var r = box.rows[i];
-      if (r.length < 3 || !/^[PQ] at /.test(r[0])) { continue; }
+      if (r.length < 3 || !/^[PQ] (at|towards) /.test(r[0])) { continue; }
       var num = String(r[2]).replace(/[^0-9.,eE+\\-]/g, '');
       if (num === '' || /[1-9]/.test(num)) { return false; }
       n++;
@@ -137,11 +138,12 @@ const _SLD_NOFLOW_SCRIPT = """
     var b = boxes();
     if (b) {
       for (var key in b) {
-        if (key.indexOf('branch:') !== 0 || !noFlow(b[key])) { continue; }
+        var kind = key.split(':')[0], index = key.slice(kind.length + 1);
+        if ((kind !== 'branch' && kind !== 'switch') || !noFlow(b[key])) { continue; }
         // a line is a polyline of kind branch (a transformer is a group)
-        var els = svg.querySelectorAll('polyline[data-index="' + key.slice(7) + '"]');
+        var els = svg.querySelectorAll((kind === 'branch' ? 'polyline[data-index="' : 'polyline[data-link="') + index + '"]');
         for (var j = 0; j < els.length; j++) {
-          if (els[j].getAttribute('data-kind') === 'branch' && !els[j].classList.contains('sld-off')) { els[j].classList.add('sld-noflow'); }
+          if ((kind === 'switch' || els[j].getAttribute('data-kind') === 'branch') && !els[j].classList.contains('sld-off')) { els[j].classList.add('sld-noflow'); }
         }
       }
     }

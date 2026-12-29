@@ -33,7 +33,7 @@ results are the same.
 | Check | Limit | In the result |
 |:---|:---|:---|
 | voltage | `vm_min_pu`, `vm_max_pu` (0.9 and 1.1 pu) | `min_vm_pu`, `max_vm_pu`, `voltage_violations` |
-| loading | rating `sn_MVA` of the branch, the end with more MVA counts; no rating, no check | `max_branch_loading_pct`, `overloads` |
+| loading | rating `sn_MVA` of the branch, the end with more MVA counts; [current limit](@ref link_current_limit) of a coupler; no rating, no check | `max_branch_loading_pct`, `overloads` |
 | supply | | `shed_load_mw`, `island_count` |
 | solution | `maxIte` | `converged`, `error` |
 
@@ -69,7 +69,9 @@ each one and names the smallest that helps.
 
 ### In the Web UI
 
-The picture is the demo case `sp_case5`.
+The picture is the demo case `sp_case5`. More to try is in `sp_case188`: a tie
+that supplies a load again, a busbar to split, a voltage setpoint and a shift
+of generation, see [sp_case188](@ref sp_case188_actions).
 
 1. Choose `sp_case5.scf.json` on the page **Case**.
 2. Press **Scenarios** on the page **Runs**.
@@ -110,7 +112,7 @@ example one unit up and another one down.
 ```julia
 index = ScenarioIndex(case)
 tap = component_id(index, "Waldhof_110_20")   # id by name
-load = 142   # at Ostdorf_110; its name occurs eight times in the case file
+load = 142   # at Ostdorf_110; its name occurs nine times in the case file
 actions = [
   RemedialAction("half load at Ostdorf",
     [PatchOp(op = :scale, target = :load, id = load, factor = 0.5)]),
@@ -135,15 +137,17 @@ Actions from the case file:
 ### Which action is chosen
 
 An action helps when no limit is violated any more and it cuts off nothing
-itself. Of these the one with the least changed load wins, then the least
-changed generation, then the fewest other operations, then the order of the
-list. If none helps, the status is `:not_remedied` and the closest one is
+itself. Of these the one that leaves the least load without supply wins, then
+the least changed load, the least changed generation, the fewest other
+operations, and last the order of the list. If none helps, the status is `:not_remedied` and the closest one is
 named, or none if nothing gets better.
 
 - Only your values are tried, nothing is optimised
   ([open](https://github.com/Welthulk/Sparlectra.jl/issues/630)).
 - Tap range and MW limits of the units are not checked.
-- Load that the outage itself cuts off is no violation, see `shed_load_mw`.
+- An outage that only cuts off load (`shed_load_mw`) is tried with the actions
+  that connect it again, such as closing a tie. Without one its status is
+  `:not_needed`.
 - The slack covers the difference when generation changes. To shift power, name
   both units.
 - Clear the base case first: its own violations come back after most outages.

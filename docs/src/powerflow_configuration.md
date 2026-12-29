@@ -15,7 +15,7 @@ usually tuned with; the rest is YAML only.
 | `power_flow.method` | Symbol/String | `rectangular` | `rectangular` | AC formulation; must match `benchmark.methods`. |
 | `power_flow.mode` | Symbol | `manual` | `manual`, `auto` | `manual` keeps every option as configured. `auto` inspects the network and fills the start-value, step-control and Q-limit strategy for keys you did not set (explicit keys always win); on non-convergence a bounded escalation ladder retries, the tolerance never changes. Decisions land in `auto_mode_decision.log` and the result metadata (`auto_profile`, `auto_final_stage`, `auto_final_solver`, `auto_final_strategy`, `auto_hints`). See the [Integration Guide](integration.md). Not for studies where every option must be pinned. |
 | `power_flow.flatstart` | Bool | `false` | `true`, `false` | Flat start: every angle at the slack angle, the slack at its setpoint, PV and PQ buses at the mean setpoint of the slack and PV buses of their AC island (1.0 pu in an island without one, see [Start magnitude of PQ and PV buses](@ref pf_pq_start_magnitude)), three-winding star points at the ratio of their lowest-impedance winding. `false` keeps the imported start voltages (MATPOWER `VM`/`VA`, CGMES `SvVoltage`, SCF `start_state`). While it is on, the run switches `start_projection`, `dc_seed_unconditional`, the two start modes and `start_mode.ratio_profile` off (`run.log` names the override); the ratio profile stays off in the rescue ladder and the auto mode as well, so only the star points start at their ratio. `start_current_iteration` and `apslf_start` follow their own keys and iterate from the flat profile. On CGMES runs an explicit `cgmes_import.start_values` wins, see [CGMES Import](cgmes_import.md). |
-| `power_flow.tol` | Float64 | `1.0e-5` in the configuration file; the Web UI run form posts `1.0e-8` | positive real | Convergence bound for the largest single bus mismatch (infinity norm over active and reactive residuals; PV rows contribute their voltage residual). Physically `tol * baseMVA`: 1e-8 pu is 1 W at a 100 MVA base; the run log prints the equivalent. |
+| `power_flow.tol` | Float64 | `1.0e-4` | positive real | Convergence bound for the largest single bus mismatch (infinity norm over active and reactive residuals; PV rows contribute their voltage residual). Physically `tol * baseMVA`: 1e-4 pu is 10 kW at a 100 MVA base; the run log prints the equivalent. |
 | `power_flow.tol_MW` | Float64 or unset | unset | positive real | The same bound in MW. When set it wins over `tol` and is converted with the case base at run time (`tol = tol_MW / baseMVA`). Values at or above 1 MW are warned about, zero or negative refused. The run form offers it next to the per-unit field. |
 | `power_flow.max_iter` | Int | `80` | positive integer | Iteration cap; a run that reaches it ends as non-converged. |
 | `power_flow.autodamp` | Bool | `true` | `true`, `false` | Adaptive damping of the Newton step. Off only for strict algorithm comparisons. |
@@ -36,6 +36,19 @@ usually tuned with; the rest is YAML only.
 | `power_flow.jacobian_reuse_max_steps` | Int | `3` | at least 1 | Reused steps in a row before a forced refactorization. |
 | `power_flow.jacobian_fixed_pattern` | Bool/String | `auto` | `auto`, `true`, `false` | The Jacobian keeps the entries of both bus types, so a PV/PQ switch keeps the LU analysis of `umfpack_reuse` and of power mode with UMFPACK. Same solution. `auto` uses it on a solved network (island) of at least `jacobian_fixed_pattern_min_buses` buses, `true` always, `false` never. No effect with `linear_solver = umfpack`; KLU still analyses after a switch. See [Fixed Jacobian pattern](@ref fixed_jacobian_pattern). |
 | `power_flow.jacobian_fixed_pattern_min_buses` | Int | `5000` | at least 1 | Bus count of the solved network (island) from which `jacobian_fixed_pattern: auto` uses the fixed pattern. |
+
+### [Accuracy of the default tolerance](@id pf_tolerance_default)
+
+Newton roughly squares the error in each step, so the step that gets below
+`1e-4` usually lands far below it. In 24 networks with 5 to 13,659 buses the
+result differs from a run with `1e-8` by at most 7e-6 pu in a voltage and
+2 kW in a branch flow. N-1 on eleven of them finds the same overloads and
+voltage violations.
+
+Set `1.0e-8` for reference values or to compare two programs digit by digit.
+The demo cases do so in their case configuration. With `jacobian_reuse` or
+the `apslf` solver the steps gain less, and the result can lie closer to the
+bound.
 
 ## [Solver selection (rectangular vs. APSLF)](@id pf-solver-selection)
 

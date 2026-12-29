@@ -18,7 +18,7 @@ using Pkg
 Pkg.add(["Sparlectra", "SparlectraBatch"])
 ```
 
-It needs Julia 1.12 or newer and Sparlectra 2.3. The examples load both
+It needs Julia 1.12 or newer and Sparlectra 2.4. The examples load both
 packages, so both go into the environment.
 
 ## Example

@@ -508,9 +508,10 @@ Base.@kwdef struct PowerFlowConfig
   # convergence bound for the LARGEST SINGLE bus mismatch (infinity norm
   # over active and reactive residuals alike; PV voltage rows share the
   # same per-unit bound as a voltage quantity). Readable physically as
-  # tol * baseMVA: the 1e-8 default equals 1 W at a 100 MVA base
+  # tol * baseMVA: the 1e-4 default equals 10 kW at a 100 MVA base. The
+  # Newton step that reaches it lands far below, see powerflow_configuration.md
   # (the run log and diagnostics print the equivalent)
-  tol::Float64 = 1.0e-8
+  tol::Float64 = 1.0e-4
   # Physical spelling of the same bound: when set,
   # tol_MW WINS over tol and is converted with the network's own base
   # (tol = tol_MW / baseMVA) at the moment the tolerance meets the net,
@@ -677,7 +678,7 @@ function _validate_jacobian_reuse_max_steps(x::Int)::Int
   x >= 1 || throw(ArgumentError("power_flow.jacobian_reuse_max_steps must be at least 1, got $(x)"))
   return x
 end
-# The one source of the Q-limit and Newton-update defaults for the keyword
+# The one source of the tolerance, Q-limit and Newton-update defaults for the keyword
 # entry points (runpf!, runpf_rectangular!, run_control!): their keyword
 # defaults read these instead of carrying literals, so a library call
 # without a configuration gets the template's values. Literals that had
@@ -686,6 +687,7 @@ end
 # coverage test pins template, struct and loader fallback to each other.
 const DEFAULT_QLIMIT_CONFIG = QLimitConfig()
 const DEFAULT_NEWTON_UPDATE = PowerFlowConfig().newton_update
+const DEFAULT_POWERFLOW_TOL = PowerFlowConfig().tol
 # (single definition further below, next to the other island constants; a
 # duplicate Vector-typed definition used to live here)
 
@@ -2606,7 +2608,7 @@ function PowerFlowConfig(raw::AbstractDict)
     compute_backend = ComputeBackendConfig(compute_backend_raw),
     apslf = apslf_cfg,
     apslf_start = apslf_start_cfg,
-    tol = _validate_positive("powerflow.tol", _as_float_cfg(_raw_get(merged, "tol", 1.0e-8))),
+    tol = _validate_positive("powerflow.tol", _as_float_cfg(_raw_get(merged, "tol", DEFAULT_POWERFLOW_TOL))),
     tol_MW = _validate_tol_mw(_raw_get(merged, "tol_MW", nothing)),
     max_iter = _as_int_cfg(_raw_get(merged, "max_iter", _raw_get(merged, "max_ite", 30))),
     autodamp = autodamp,

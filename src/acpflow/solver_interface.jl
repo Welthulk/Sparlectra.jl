@@ -438,7 +438,7 @@ end
 # -----------------------------------------------------------------------------
 
 """
-    runpf_external!(net, solver; tol=1e-8, opt_sparse=true, flatstart=net.flatstart, include_limits=false, verbose=0, solver_kwargs...) -> (iters, status, sol)
+    runpf_external!(net, solver; tol=1e-4, opt_sparse=true, flatstart=net.flatstart, include_limits=false, verbose=0, solver_kwargs...) -> (iters, status, sol)
 
 Convenience wrapper:
 1) build model from net
@@ -452,7 +452,7 @@ Convenience wrapper:
 function runpf_external!(
   net::Net,
   solver::AbstractExternalSolver;
-  tol::Float64 = 1e-8,
+  tol::Float64 = DEFAULT_POWERFLOW_TOL,
   opt_sparse::Bool = true,
   flatstart::Bool = net.flatstart,
   include_limits::Bool = false,

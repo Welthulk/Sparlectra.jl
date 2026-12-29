@@ -59,9 +59,10 @@ _qsts_svg_num(x::Real)::String = @sprintf("%.6g", x)
 
 # The SVG text of one series: the renderer behind qstsChart, also called by
 # the Web UI chart route, which holds the series of its view artifact and no
-# QstsResult. `b` is the band as qstsChart resolved it.
+# QstsResult. `b` is the band as qstsChart resolved it, `name` the name of the
+# element for the title.
 function _qsts_chart_svg(element_id::AbstractString, quantity::AbstractString, labels::Vector{String}, values::Vector{Float64}, b::Union{Nothing,Tuple{Float64,Float64}},
-                         width::Integer, height::Integer)::String
+                         width::Integer, height::Integer; name::AbstractString = "")::String
   n = length(values)
   W = Float64(width)
   H = Float64(height)
@@ -76,7 +77,7 @@ function _qsts_chart_svg(element_id::AbstractString, quantity::AbstractString, l
   hi = (vhi == vlo ? vhi + 0.5 : vhi) + 0.05 * spread
   xof(k) = n <= 1 ? left + (W - left - right) / 2 : left + (k - 1) * (W - left - right) / (n - 1)
   yof(v) = top + (hi - v) * (H - top - bottom) / (hi - lo)
-  title = isempty(element_id) ? string("step ", quantity) : string(element_id, " ", quantity)
+  title = isempty(element_id) ? string("step ", quantity) : string(isempty(name) || name == element_id ? element_id : string(name, " (", element_id, ")"), " ", quantity)
   io = IOBuffer()
   println(io, "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"", Int(width), "\" height=\"", Int(height), "\" viewBox=\"0 0 ", Int(width), " ", Int(height), "\" font-family=\"sans-serif\" font-size=\"11\">")
   println(io, "<title>", _qsts_svg_escape(title), "</title>")
@@ -125,8 +126,8 @@ end
 The time series of one quantity of one element (an empty `element_id`
 selects a step quantity, see [`qstsValues`](@ref)) as an SVG chart: one
 point per step with a value, joined by a line that breaks at a step without
-a value, each point with a tooltip (`<title>`: step, label, value), the
-axis labelled with the first and the last step label and the value range.
+a value, each point with a tooltip (`<title>`: step, label, value), the name
+of the element as title, the axis labelled with the first and the last step label and the value range.
 `band = :auto` draws the voltage band `qsts.vm_min_pu`/`qsts.vm_max_pu` for
 `vm_pu` and the limit `qsts.loading_max_pct` for `loading_pct` as dashed
 lines; a `(low, high)` tuple draws that band (`NaN` leaves a side open),
@@ -138,5 +139,8 @@ function qstsChart(r::QstsResult, element_id::AbstractString, quantity::Abstract
   values = qstsValues(r, element_id, quantity)
   b = _qsts_chart_band(r, quantity, band)
   labels = String[s.label for s in r.steps]
-  return QstsChart(String(element_id), String(quantity), labels, values, b, _qsts_chart_svg(element_id, quantity, labels, values, b, width, height))
+  e = r.elements
+  k = isempty(element_id) ? nothing : findfirst(==(element_id), vcat(e.bus_ids, e.branch_ids, e.controller_ids))
+  name = k === nothing ? "" : vcat(e.bus_names, e.branch_names, e.controller_names)[k]
+  return QstsChart(String(element_id), String(quantity), labels, values, b, _qsts_chart_svg(element_id, quantity, labels, values, b, width, height; name = name))
 end

@@ -108,7 +108,9 @@ function run_solver_interface_tests()
       # absent: nothing changes, the per-unit default stands
       base_cfg = Sparlectra.SparlectraConfig()
       @test base_cfg.powerflow.tol_MW === nothing
-      @test base_cfg.powerflow.tol == 1.0e-8
+      # one default for the struct, the template and the keyword entry points
+      @test base_cfg.powerflow.tol == Sparlectra.DEFAULT_POWERFLOW_TOL == 1.0e-4
+      @test Sparlectra.load_yaml_dict(Sparlectra.DEFAULT_SPARLECTRA_CONFIG_PATH)["power_flow"]["tol"] == Sparlectra.DEFAULT_POWERFLOW_TOL
       net = Sparlectra.importSCF(abspath(joinpath(dirname(@__DIR__), "data", "scf", "sp_case5.scf.json")))
       @test Sparlectra._resolve_tolerance_for_net(base_cfg.powerflow, net) === base_cfg.powerflow
       # set: converted with the NETWORK base, and it outranks tol
@@ -404,7 +406,7 @@ function run_solver_interface_tests()
         end
         addProsumer!(net = n, busName = "STATION1", type = "GENERATOR", p = 0.0, q = 0.0, qu_controller = QUController(VoltageCharacteristic([(0.95, 0.02), (1.05, -0.02)]); qmin_pu = -0.05, qmax_pu = 0.05))
         res = redirect_stdout(devnull) do
-          run_sparlectra(net = n, config = SparlectraConfig(powerflow = PowerFlowConfig(qlimits = QLimitConfig(guard = false)), output = quiet))
+          run_sparlectra(net = n, config = SparlectraConfig(powerflow = PowerFlowConfig(tol = 1.0e-8, qlimits = QLimitConfig(guard = false)), output = quiet))
         end
         (n, res)
       end

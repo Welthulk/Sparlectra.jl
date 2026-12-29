@@ -419,6 +419,7 @@ function _collectLinkRecs(net::Sparlectra.Net, idx2busName::Dict{Int,String}, cl
         toIdx = Int(lnk.toBus),
         name = lnk.cName,
         open = lnk.status != 1,
+        i_max_ka = lnk.iMax_kA,
       ),
     )
   end
@@ -1012,19 +1013,20 @@ function _writeTypedPtc(io::IO, ptcId::AbstractString, name::AbstractString, end
 end
 
 # The rating of line i (sn_MVA of its branch) as a permanent current limit
-# on each terminal, I = S / (sqrt(3) * U_n) in A: one OperationalLimitSet
-# per terminal with one CurrentLimit of the type PATL
+# on each terminal, I = S / (sqrt(3) * U_n) in A, and the current limit of a
+# bus link the same way: one OperationalLimitSet per terminal with one
+# CurrentLimit of the type PATL
 # (_writePatlLimitType, written once before the lines). Ids are uuid5 over
 # the terminal id, so an export stays byte-reproducible.
 _lineRating(net::Sparlectra.Net, ctx::CGMESContext, i::Int) = net.branchVec[ctx.lineBranchIdx[i]].sn_MVA
 _patlTypeId(ctx::CGMESContext) = _svObjectId("OperationalLimitType", string("PATL|", ctx.netName))
 
-# The one OperationalLimitType of the line limits, when any line is rated.
+# The one OperationalLimitType of the limits, when any line or link is rated.
 # It carries no entsoe limitType (the header declares no entsoe namespace);
 # the importer takes a type without acceptableDuration named PATL as
 # permanent.
 function _writePatlLimitType(io::IO, ctx::CGMESContext, net::Sparlectra.Net)
-  any(i -> (s = _lineRating(net, ctx, i); s !== nothing && s > 0.0), eachindex(net.linesAC)) || return nothing
+  any(i -> (s = _lineRating(net, ctx, i); s !== nothing && s > 0.0), eachindex(net.linesAC)) || any(rec -> rec.i_max_ka !== nothing, ctx.linkRecs) || return nothing
   println(io, "  <cim:OperationalLimitType rdf:ID=\"_$(_patlTypeId(ctx))\">")
   println(io, "    <cim:IdentifiedObject.name>PATL</cim:IdentifiedObject.name>")
   println(io, "    <cim:OperationalLimitType.direction rdf:resource=\"$(CIM16_NS)OperationalLimitDirectionKind.absoluteValue\"/>")
@@ -1035,9 +1037,12 @@ end
 function _writeLineCurrentLimits(io::IO, ctx::CGMESContext, net::Sparlectra.Net, i::Int, lname::AbstractString, vn::Float64)
   s = _lineRating(net, ctx, i)
   (s === nothing || !(s > 0.0) || !(vn > 0.0)) && return nothing
+  return _writeCurrentLimits(io, ctx, ctx.lineTerminalIds[i], lname, s * 1000.0 / (sqrt(3.0) * vn))
+end
+
+function _writeCurrentLimits(io::IO, ctx::CGMESContext, terminalIds, lname::AbstractString, i_a::Float64)
   typeId = _patlTypeId(ctx)
-  i_a = s * 1000.0 / (sqrt(3.0) * vn)
-  for (seq, termId) in enumerate(ctx.lineTerminalIds[i])
+  for (seq, termId) in enumerate(terminalIds)
     setId = _svObjectId("OperationalLimitSet", termId)
     println(io, "  <cim:OperationalLimitSet rdf:ID=\"_$(setId)\">")
     println(io, "    <cim:IdentifiedObject.name>$(xmlEscape(lname))_T$(seq)_Ratings</cim:IdentifiedObject.name>")
@@ -1442,6 +1447,7 @@ function writeEQFile(net::Sparlectra.Net, ctx::CGMESContext, path::AbstractStrin
         println(io, "    <cim:ACDCTerminal.sequenceNumber>$(seq)</cim:ACDCTerminal.sequenceNumber>")
         println(io, "  </cim:Terminal>")
       end
+      rec.i_max_ka === nothing || _writeCurrentLimits(io, ctx, rec.terminalIds, rec.name, 1000.0 * rec.i_max_ka)
     end
 
     # Shunts: one-section linear compensators; the switched state (sections)

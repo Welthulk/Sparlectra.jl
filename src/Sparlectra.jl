@@ -157,6 +157,8 @@ export
   setLinkStatus!,
   setLinkFlow!,
   setLinkCurrent!,
+  setLinkLimit!,
+  linkLoading,
 
   # Shunt
   Shunt,
@@ -288,6 +290,8 @@ export
   setLinkStatus!,
   setLinkFlow!,
   setLinkCurrent!,
+  setLinkLimit!,
+  linkLoading,
 
   # Shunt
   getGBShunt,

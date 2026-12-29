@@ -22,15 +22,14 @@
 #          as an SCFCase on explicit request only.
 
 # The deadband of the remote voltage controls the import attaches: ten
-# times the per-unit power-flow tolerance, at most the controller default
-# of 1e-3 pu. The inner solve leaves the regulated voltage only as exact as
+# times the per-unit power-flow tolerance, at most 1e-4 pu. The inner solve leaves the regulated voltage only as exact as
 # its mismatch bound; a smaller band asks the secant for Q steps whose
 # mismatch is below the tolerance, the solve then does not move, the
 # measured slope is zero and the controller falls back to its bootstrap
 # step (micro_grid_be at tol 1e-5 with the former band of 1e-8 pu: 20 outer
 # passes without convergence). OpenLoadFlow itself holds a remote bus to
 # its per-equation bound of 1e-4.
-_powsybl_remote_deadband(tol_pu::Float64)::Float64 = min(10.0 * tol_pu, 1.0e-3)
+_powsybl_remote_deadband(tol_pu::Float64)::Float64 = min(10.0 * tol_pu, 1.0e-4)
 
 """
     PowsyblAdapterOptions
@@ -45,7 +44,7 @@ OpenLoadFlow regulates it; `:hold_local` keeps the unit PV at its own bus
 with the target in pu of the regulated bus, `:pq` makes it PQ with
 `target_q`). `remote_deadband_vm_pu` is the deadband of those controls,
 ten times the power-flow tolerance (`power_flow.tol`, or `tol_MW` over the
-base), at most 1e-3 pu; the default follows the default tolerance.
+base), at most 1e-4 pu; the default follows the default tolerance.
 `f_nom` is the system frequency in Hz the conversion writes into the case
 (`model.nominal_frequency_hz`; IIDM states none).
 """

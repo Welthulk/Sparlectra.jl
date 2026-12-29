@@ -232,10 +232,13 @@ function control_propose_update!(ctrl::PowerTransformerControl, net::Net, ::Abst
   end
   if !ctrl.converged && ctrl.control_phase && ctrl.mode in (:branch_active_power, :voltage_and_branch_active_power)
     direction = _phase_probe_direction(net, br, ctrl, probe_cfg)
-    direction == 0.0 && (direction = -1.0)
-    Δ = ctrl.is_discrete ? br.phase_step_deg : 0.25 * br.phase_step_deg
-    e_p = ctrl.achieved_p_mw - ctrl.p_target_mw
-    new_phase = clamp(old_phase + ((e_p < 0.0) ? direction * Δ : -direction * Δ), br.phase_min_deg, br.phase_max_deg)
+    # nothing: the shift does not steer this flow, the phase stays
+    if direction !== nothing
+      direction == 0.0 && (direction = -1.0)
+      Δ = ctrl.is_discrete ? br.phase_step_deg : 0.25 * br.phase_step_deg
+      e_p = ctrl.achieved_p_mw - ctrl.p_target_mw
+      new_phase = clamp(old_phase + ((e_p < 0.0) ? direction * Δ : -direction * Δ), br.phase_min_deg, br.phase_max_deg)
+    end
   end
   return (old_ratio = old_ratio, new_ratio = new_ratio, old_phase = old_phase, new_phase = new_phase)
 end
@@ -967,7 +970,7 @@ function _probe_solve_status(net::Net, config::PowerFlowConfig)::Int
 end
 
 """
-    _phase_probe_direction(net, br, ctrl, config) -> Float64
+    _phase_probe_direction(net, br, ctrl, config) -> Union{Nothing,Float64}
 
 Internal helper: determines the empirical sign of `ΔP_from_to` for a positive
 phase increment (`+phase_step_deg`) on the controlled transformer and branch.
@@ -977,8 +980,11 @@ without the rescue ladder and the DC fallback of the run's own solve.
 Returns `-1`, `0`, or `+1`: `-1` when the first solve fails, `0` when the
 perturbed solve fails (also a failed island on a net with several AC
 islands). The branch values the probe changes are restored in every case.
+Returns `nothing` when both solves converge and the flow changes by no more
+than the mismatch bound of the solve: the transformer feeds a part of the
+network with no other connection, and the sign would be rounding.
 """
-function _phase_probe_direction(net::Net, br::Branch, ctrl::PowerTransformerControl, config::PowerFlowConfig)
+function _phase_probe_direction(net::Net, br::Branch, ctrl::PowerTransformerControl, config::PowerFlowConfig)::Union{Nothing,Float64}
   # power_flow.tol_MW is converted against this net's base, as in the run's own solve
   probe_cfg = _resolve_tolerance_for_net(config, net)
   oldphi = br.phase_shift_deg
@@ -1012,6 +1018,7 @@ function _phase_probe_direction(net::Net, br::Branch, ctrl::PowerTransformerCont
       # branch parameters, which must still be the probe's
       calcNetLosses!(net)
       p1 = get_branch_p_from_to_mw(net, ctrl.target_branch[1], ctrl.target_branch[2])
+      dphi != 0.0 && abs(p1 - p0) <= probe_cfg.tol * net.baseMVA && return nothing
     end
   finally
     # the probe value never stays on the branch, also when the solve throws

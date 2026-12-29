@@ -748,8 +748,10 @@ function _scf_net_from_case(case::SCFCase; f_nom_default::Float64 = model_config
   end
   link_index_by_id = Dict{Int,Int}()
   for row in sort(data.link; by = r -> r.id)
-    addLink!(net = net, fromBus = bus_by_id[row.from_node], toBus = bus_by_id[row.to_node], status = something(row.from_status, 1))
-    _scf_restore_comp_identity!(net.linkVec[end], _scf_get(extra, string(row.id), Dict{String,Any}()))
+    e = _scf_get(extra, string(row.id), Dict{String,Any}())
+    i_max = haskey(e, "i_max_ka") ? _scf_num(e["i_max_ka"], "extra.i_max_ka") : nothing
+    addLink!(net = net, fromBus = bus_by_id[row.from_node], toBus = bus_by_id[row.to_node], status = something(row.from_status, 1), iMax_kA = i_max)
+    _scf_restore_comp_identity!(net.linkVec[end], e)
     link_index_by_id[row.id] = length(net.linkVec)
   end
 

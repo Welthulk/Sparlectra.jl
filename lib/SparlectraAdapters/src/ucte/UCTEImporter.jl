@@ -565,7 +565,7 @@ function build_net(case::UCTECase; bus_shunt_model = :admittance, messages::Vect
       coupler = true
     end
     if coupler
-      addLink!(net = net, fromBus = b1, toBus = b2, status = _ucte_in_service(l.status) ? 1 : 0)
+      addLink!(net = net, fromBus = b1, toBus = b2, status = _ucte_in_service(l.status) ? 1 : 0, iMax_kA = (l.i_max_a === nothing || !(l.i_max_a > 0.0)) ? nothing : l.i_max_a / 1000.0)
     else
       push!(branch_lines, l)
     end

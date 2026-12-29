@@ -70,7 +70,7 @@ constructors.
 - `addPIModelTrafo!(; net::Net, ...)`: Adds a transformer with PI model to the network.
 - `add2WTrafo!(; net::Net, ...)`: Adds a two-winding transformer to the network.
 - `addProsumer!(; net::Net, ...)`: Adds a prosumer to the network.
-- `addLink!(; net::Net, fromBus::String, toBus::String, status)`: Adds a bus link to the network.
+- `addLink!(; net::Net, fromBus::String, toBus::String, status, iMax_kA)`: Adds a bus link to the network.
 - `lockNet!(; net::Net, locked::Bool)`: Locks or unlocks the network.
 - `validate!(; net::Net)`: Validates the network.
 - `get_bus_vn_kV(; net::Net, busName::String)`: Gets the voltage level of a bus by name.
@@ -1000,11 +1000,13 @@ function addBranch!(; net::Net, from::Int, to::Int, branch::AbstractBranch, stat
 end
 
 """
-    addLink!(; net, fromBus, toBus, status = 1) -> Int
+    addLink!(; net, fromBus, toBus, status = 1, iMax_kA = nothing) -> Int
 
 Add an impedance-less topological busbar link (e.g. a busbar coupler)
 between two buses of the SAME bus type, used for post-power-flow KCL
-allocation, and return its index in `net.linkVec`.
+allocation, and return its index in `net.linkVec`. `iMax_kA` is the permanent
+current limit of the coupler in kA: the power flow reports the loading, the
+N-1 counts a coupler above it as overloaded.
 
 Links are NOT branches: they live in `net.linkVec`, carry no component
 object and no name, and the solver contracts closed-link clusters onto one
@@ -1014,7 +1016,7 @@ different element (this exact slip broke a demo case's same-name
 double-circuit exercise). Address links by the returned index,
 e.g. through [`setNetLinkStatus!`](@ref).
 """
-function addLink!(; net::Net, fromBus::String, toBus::String, status::Int = 1)::Int
+function addLink!(; net::Net, fromBus::String, toBus::String, status::Int = 1, iMax_kA::Union{Nothing,Real} = nothing)::Int
   @assert !net._locked "Network is locked"
   from = geNetBusIdx(net = net, busName = fromBus)
   to = geNetBusIdx(net = net, busName = toBus)
@@ -1023,7 +1025,7 @@ function addLink!(; net::Net, fromBus::String, toBus::String, status::Int = 1)::
   @assert getNodeType(net.nodeVec[from]) == getNodeType(net.nodeVec[to]) "Linked buses must have the same bus type"
 
   idLink = length(net.linkVec) + 1
-  push!(net.linkVec, BusLink(linkIdx = idLink, fromBus = from, toBus = to, status = status))
+  push!(net.linkVec, BusLink(linkIdx = idLink, fromBus = from, toBus = to, status = status, iMax_kA = iMax_kA))
   return idLink
 end
 

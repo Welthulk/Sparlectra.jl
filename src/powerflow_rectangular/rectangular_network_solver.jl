@@ -238,17 +238,17 @@ function _try_adjust_vset_on_q_limit!(net::Net, bus::Int, side::Symbol, it::Int,
 end
 
 """
-    runpf_rectangular!(net; maxiter=20, tol=1e-8, damp=0.2, verbose=0)
+    runpf_rectangular!(net; maxiter=20, tol=1e-4, damp=0.2, verbose=0)
 
 Run a complex-state Newton-Raphson power flow in rectangular coordinates on a Sparlectra network.
 
 # Arguments
 - `net::Net`: Network object containing bus, branch, and generation data
 - `maxiter::Int=20`: Maximum number of Newton-Raphson iterations
-- `tol::Float64=1e-8`: Convergence tolerance for the LARGEST SINGLE bus
+- `tol::Float64=1e-4`: Convergence tolerance for the LARGEST SINGLE bus
   mismatch (infinity norm over the stacked active/reactive residual
   vector; PV rows contribute their voltage residual in pu). Readable
-  physically as `tol * baseMVA`: 1e-8 pu equals 1 W at a 100 MVA base
+  physically as `tol * baseMVA`: 1e-4 pu equals 10 kW at a 100 MVA base
 - `damp::Float64=0.2`: Damping factor for Newton step (0 < damp ≤ 1)
 - `verbose::Int=0`: Verbosity level (0=quiet, 1=basic info, 2=detailed)
 
@@ -295,7 +295,7 @@ function runpf_rectangular!(
   net::Net;
   method::Symbol = :rectangular,
   maxiter::Int = 20,
-  tol::Float64 = 1e-8,
+  tol::Float64 = DEFAULT_POWERFLOW_TOL,
   damp::Float64 = 0.2,
   verbose::Int = 0,
   autodamp::Bool = false,
@@ -1657,7 +1657,7 @@ function runpf_rectangular!(
 end
 
 """
-    runpf_rectangular!(net, maxIte, tolerance=1e-6, verbose=0; kwargs...) -> (iterations, status)
+    runpf_rectangular!(net, maxIte, tolerance=1e-4, verbose=0; kwargs...) -> (iterations, status)
 
 Positional overload of `runpf_rectangular!` with the signature and solver
 keywords of the positional `runpf!`. It forwards to the keyword method on
@@ -1668,7 +1668,7 @@ indicates convergence.
 function runpf_rectangular!(
   net::Net,
   maxIte::Int,
-  tolerance::Float64 = 1e-6,
+  tolerance::Float64 = DEFAULT_POWERFLOW_TOL,
   verbose::Int = 0;
   method::Symbol = :rectangular,
   damp = 1.0,
@@ -2814,7 +2814,7 @@ function _sync_merged_qlimit_outcome!(net::Net, wnet::Net, reps::Vector{Int})
 end
 
 """
-    runpf!(net, maxIte, tolerance=1e-6, verbose=0; method=:rectangular, kwargs...) -> (iterations, status)
+    runpf!(net, maxIte, tolerance=1e-4, verbose=0; method=:rectangular, kwargs...) -> (iterations, status)
 
 Unified AC power flow interface with the solver options as keywords. Active
 bus links are contracted before the solve, and the solved voltages are copied
@@ -2850,7 +2850,7 @@ where `status == 0` indicates convergence.
 @_gc_paused_run function runpf!(
   net::Net,
   maxIte::Int,
-  tolerance::Float64 = 1e-6,
+  tolerance::Float64 = DEFAULT_POWERFLOW_TOL,
   verbose::Int = 0;
   method::Symbol = :rectangular,
   damp = 1.0,

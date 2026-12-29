@@ -682,7 +682,7 @@ function run_cgmes_importer_tests()
       @test ctx_auto.effective_start_values === :flat
       @test occursin("CGMES start values: flat (auto: no SvVoltage in this delivery)", ctx_auto.start_decision)
       # explicit dc: the DC seed ahead of a solve from the seeded values
-      dc_cfg = Sparlectra.SparlectraConfig(cgmes = SparlectraAdapters.CGMESImportConfig(start_values = :dc))
+      dc_cfg = Sparlectra.SparlectraConfig(powerflow = Sparlectra.PowerFlowConfig(tol = 1.0e-8), cgmes = SparlectraAdapters.CGMESImportConfig(start_values = :dc))
       ctx = SparlectraAdapters._import_cgmes(dir, dc_cfg; name = "sp_case14_nosv")
       @test ctx.effective_start_values === :dc
       @test (ctx.run_config.powerflow.start_mode.flatstart, ctx.run_config.powerflow.start_mode.dc_seed_unconditional) == (false, true)

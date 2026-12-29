@@ -386,6 +386,14 @@ mpc.sparlectra.links = [
         @test length(net_link2.linkVec) == 1
         @test only(net_link2.linkVec).status == 1
 
+        # the fourth column is the current limit in kA, 0 is none
+        @test l.iMax_kA === nothing
+        setLinkLimit!(l, 0.63)
+        SparlectraAdapters.writeMatpowerCasefile(net_link, path2; write_solution = false)
+        @test only(SparlectraAdapters.createNetFromMatPowerFile(filename = path2).linkVec).iMax_kA == 0.63
+        write(path2, replace(read(path, String), "2 3 1;" => "2 3 1 0;"))
+        @test only(SparlectraAdapters.createNetFromMatPowerFile(filename = path2).linkVec).iMax_kA === nothing
+
         # malformed block: wrong column count must be rejected, not guessed
         bad = joinpath(dir, "case_link_bad.m")
         write(bad, replace(read(path, String), "2 3 1;" => "2 3;"))

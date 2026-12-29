@@ -24,7 +24,8 @@
 
 Topological, impedance-less connection between two buses. Bus links are not part
 of the electrical branch model (YBUS). They are intended for post-power-flow KCL
-allocation, e.g. busbar couplers / sectionalizers.
+allocation, e.g. busbar couplers / sectionalizers. `iMax_kA` is the permanent
+current limit in kA, `nothing` without one.
 """
 mutable struct BusLink <: AbstractComponent
   cID::String
@@ -39,11 +40,14 @@ mutable struct BusLink <: AbstractComponent
   qFlow_MVar::Union{Nothing,Float64}
   iFrom_kA::Union{Nothing,Float64}
   iTo_kA::Union{Nothing,Float64}
+  iMax_kA::Union{Nothing,Float64}
 
-  function BusLink(; linkIdx::Int, fromBus::Int, toBus::Int, status::Int = 1, cID::String = string(linkIdx), cName::String = "Link_$(linkIdx)", cVN::Float64 = 1.0)
+  function BusLink(; linkIdx::Int, fromBus::Int, toBus::Int, status::Int = 1, cID::String = string(linkIdx), cName::String = "Link_$(linkIdx)", cVN::Float64 = 1.0, iMax_kA::Union{Nothing,Real} = nothing)
     @assert fromBus != toBus "fromBus and toBus must differ"
     @assert status in (0, 1) "status must be 0 or 1"
-    new(cID, cName, LinkC, cVN, linkIdx, fromBus, toBus, status, nothing, nothing, nothing, nothing)
+    link = new(cID, cName, LinkC, cVN, linkIdx, fromBus, toBus, status, nothing, nothing, nothing, nothing, nothing)
+    setLinkLimit!(link, iMax_kA)
+    return link
   end
 
   function Base.show(io::IO, l::BusLink)
@@ -67,6 +71,9 @@ mutable struct BusLink <: AbstractComponent
     if !isnothing(l.iTo_kA)
       print(io, ", Ito=", l.iTo_kA, " kA")
     end
+    if !isnothing(l.iMax_kA)
+      print(io, ", Imax=", l.iMax_kA, " kA")
+    end
     print(io, ")")
   end
 end
@@ -79,6 +86,29 @@ Set the in-service status of a busbar link.
 function setLinkStatus!(link::BusLink, status::Int)
   @assert status in (0, 1) "status must be 0 or 1"
   link.status = status
+end
+
+"""
+    setLinkLimit!(link, iMax_kA)
+
+Set the permanent current limit of a busbar link in kA, `nothing` for none.
+"""
+function setLinkLimit!(link::BusLink, iMax_kA::Union{Nothing,Real})
+  iMax_kA === nothing || (isfinite(iMax_kA) && iMax_kA > 0) || throw(ArgumentError("setLinkLimit!: the current limit of $(link.cName) must be positive, got $(iMax_kA) kA"))
+  link.iMax_kA = iMax_kA === nothing ? nothing : Float64(iMax_kA)
+  return nothing
+end
+
+"""
+    linkLoading(link) -> Float64
+
+Loading of a busbar link in percent of its current limit, from the larger end
+current of the last solve; `NaN` for an open link and without a limit or a
+solved flow.
+"""
+function linkLoading(link::BusLink)::Float64
+  (link.status != 1 || link.iMax_kA === nothing || link.iFrom_kA === nothing || link.iTo_kA === nothing) && return NaN
+  return 100.0 * max(link.iFrom_kA, link.iTo_kA) / link.iMax_kA
 end
 
 """

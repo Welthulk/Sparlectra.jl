@@ -366,7 +366,9 @@ write("moorau_vm.svg", c.svg)
 
 The `kind` of a branch in `qsts_elements.csv` is `line`, `transformer` or
 `equivalent_branch` (a CGMES `EquivalentBranch`, whose `p_loss_mw` can be
-negative and is reported as computed).
+negative and is reported as computed). A coupler with a
+[current limit](@ref link_current_limit) has the kind `coupler`; its
+`rating_mva` is the power of the limit at rated voltage.
 
 Long format, quantities:
 
@@ -374,6 +376,7 @@ Long format, quantities:
 |---|---|---|
 | bus | `vm_pu`, `va_deg` | pu, deg |
 | branch | `p_from_mw`, `q_from_mvar`, `p_to_mw`, `q_to_mvar`, `p_loss_mw`, `q_loss_mvar`, `loading_pct` | MW, MVAr, % |
+| coupler with a current limit | `p_from_mw`, `q_from_mvar`, `p_to_mw`, `q_to_mvar`, `loading_pct` | MW, MVAr, % |
 | transformer with a tap controller | `tap_ratio`, `shift_deg` | 1, deg |
 | step | `converged`, `iterations`, `outer_iterations`, `n_frozen`, `total_p_loss_mw`, `total_q_loss_mvar`, `n_low_vm` | |
 | bus, branch, step | SV comparison, see below | pu, deg, MW, MVAr |
@@ -387,7 +390,8 @@ steps, `n_islands` the islands of the step (a sourceless one included),
 change against the step before (only when that step converged),
 `n_vm_low`, `n_vm_high` the buses outside `qsts.vm_min_pu` and
 `qsts.vm_max_pu` (a bus held exactly at a limit is inside, tolerance
-1e-8 pu), `n_overload` the branches above `qsts.loading_max_pct`.
+1e-8 pu), `n_overload` the branches and couplers above
+`qsts.loading_max_pct`.
 `ref_position` is the position the series gives the step, `dpos_ref` the
 simulated minus the reference position in steps, `locked` 1 when the dead
 time locked the controller. A controller has the address `<actuator>#<kind>`: the
@@ -402,7 +406,7 @@ Metrics of a sequential run (`qsts_metrics.csv`, [`qstsMetrics`](@ref)):
 | run (`element_id` empty) | `n_steps_solved`, `n_failed`, `switch_count_total`, `n_hunting_total`, `n_resync`, `loss_energy_mwh` |
 | controller | `switch_count`, `n_hunting`, `steps_at_limit`, `steps_locked`, `max_abs_dpos_ref`, `rms_dpos_ref` |
 | bus outside the band | `vm_low_episodes`, `vm_low_steps`, `vm_low_minutes`, `vm_low_max_pu` and the same for `vm_high` |
-| branch above the limit | `overload_episodes`, `overload_steps`, `overload_minutes`, `overload_max_pct` |
+| branch or coupler above the limit | `overload_episodes`, `overload_steps`, `overload_minutes`, `overload_max_pct` |
 
 An episode is a run of consecutive steps in violation; a step without a
 value ends it. `_max_` is the largest excess beyond the limit. The step
@@ -606,6 +610,31 @@ tap stands at 1.0 and the bank switches in one block of 2.5 MVAr. In all
 other steps the bank stays off. In a sequential run the bank switches in at
 18:00 and stays in to the end of the day, since the voltage stays inside the
 bank band once the block is in.
+
+## [Example: a coupler above its limit](@id qsts_couplers)
+
+`data/qsts/sp_case188_day.qsts.zip` is a day in 24 steps of one hour on
+`sp_case188`. Falkwik has four busbar sections in a ring of four couplers, each
+with a limit of 0.14 kA. From 05:00 to 17:00 the coupler
+`Falkwik_bus_coupler_1` is open.
+
+```julia
+series = read_scf_series("data/qsts/sp_case188_day.qsts.zip")
+r = runQsts(series; config = SparlectraConfig(Dict("qsts" => Dict("mode" => "sequential"))))
+id = r.elements.branch_ids[findfirst(==("Falkwik_section_coupler_1"), r.elements.branch_names)]
+qstsChart(r, id, "loading_pct")
+```
+
+![Loading of Falkwik_section_coupler_1 over the day, with the limit of 100 percent as a dashed line](assets/qsts_coupler_day.svg)
+
+The flow of the open coupler moves to its neighbours.
+`Falkwik_section_coupler_1` (438) goes from 35 to 99 percent, passes its limit at
+07:00 when the load has come up, and returns to 40 percent when the coupler
+closes at 18:00. `n_overload` counts it in these steps, and `qstsMetrics` gives
+one episode of 11 steps with at most 5 percent above the limit.
+
+A coupler without a limit is not listed. In a ring the split is the one of
+equal couplers, as in [Bus links](links.md).
 
 ## Configuration
 

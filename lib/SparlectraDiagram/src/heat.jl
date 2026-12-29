@@ -24,7 +24,7 @@ const _LOAD_BOUNDS = [80.0, 90.0, 100.0]
 const _LOAD_COLORS = ["#3fb950", "#e3c000", "#f0883e", "#f85149"]
 const _LOAD_LABELS = ["below 80 %", "80 to 90 %", "90 to 100 %", "100 % and more"]
 # the last line of the loading legend after the count
-const _HEAT_NOVER_TEXT = " branches at 100 % or more, grey: no rating"
+const _HEAT_NOVER_TEXT = " at 100 % or more, grey: no rating"
 
 function _heat_color(v::Real)::String
   v = clamp(v, _HEAT_LO, _HEAT_HI)
@@ -76,6 +76,10 @@ function _heat_branch_loading_from_state(net::Sparlectra.Net)::Vector{Float64}
   Sparlectra.calcNetLosses!(c)
   return _heat_branch_loading(c)
 end
+
+# loading of every coupler in percent of its current limit (Sparlectra 2.4),
+# NaN without a limit or without a flow
+_heat_link_loading(net::Sparlectra.Net)::Vector{Float64} = isdefined(Sparlectra, :linkLoading) ? Float64[Sparlectra.linkLoading(l) for l in net.linkVec] : fill(NaN, length(net.linkVec))
 
 # the heat value of a layout item: voltage of a node, loading of a branch,
 # the largest leg loading of a three-winding transformer; NaN otherwise
@@ -210,8 +214,8 @@ end
 # file and puts the results of the run as data into a page script after the
 # svg (B, the value box rows per "<kind>:<index>", and RUN). On the first
 # mode switch the script takes from B the "U pu" result of every busbar and
-# the "loading" result of every line and transformer (the largest leg of a
-# three-winding one). A mode with at least one run value shows the run for
+# the "loading" result of every line, coupler and transformer (the largest leg
+# of a three-winding one). A mode with at least one run value shows the run for
 # every element (grey where the run has none): colour step, data-vm or
 # data-load, the colour field and the legend are rewritten with the steps of
 # this file, emitted below. A mode without run values keeps the values of the
@@ -278,6 +282,11 @@ const _SLD_HEAT_SCRIPT = """
     var v = result(box, 'U pu');
     return v > 0.05 ? v : NaN;
   }
+  // the key of an element in B; the wire of a coupler has the box of its switch
+  function key(el) {
+    var l = el.getAttribute('data-link');
+    return l ? 'switch:' + l : el.getAttribute('data-kind') + ':' + el.getAttribute('data-index');
+  }
   function name(el) {
     var t = el.querySelector('title');
     return t ? t.textContent : '';
@@ -301,11 +310,11 @@ const _SLD_HEAT_SCRIPT = """
   function useRun(volt, pg) {
     var leg = svg.querySelector(volt ? '.sld-leg-v' : '.sld-leg-l');
     if (!leg) { return; }
-    var els = svg.querySelectorAll(volt ? '[data-kind="node"]' : '[data-kind="branch"],[data-kind="transformer3w"]');
+    var els = svg.querySelectorAll(volt ? '[data-kind="node"]' : '[data-kind="branch"],[data-kind="transformer3w"],[data-link]');
     var vals = [], any = false, i;
     for (i = 0; i < els.length; i++) {
-      var key = els[i].getAttribute('data-kind') + ':' + els[i].getAttribute('data-index');
-      var v = pg.run ? (volt ? busVm(pg.boxes[key]) : result(pg.boxes[key], 'loading')) : NaN;
+      var box = pg.boxes[key(els[i])];
+      var v = pg.run ? (volt ? busVm(box) : result(box, 'loading')) : NaN;
       vals.push(v);
       if (!isNaN(v)) { any = true; }
     }
@@ -336,7 +345,7 @@ const _SLD_HEAT_SCRIPT = """
       if (lo < 0 || x < vals[lo]) { lo = i; }
       if (hi < 0 || x > vals[hi]) { hi = i; }
       if (!volt && x >= LB[LB.length - 1]) {
-        var id = el.getAttribute('data-kind') + ':' + el.getAttribute('data-index');
+        var id = key(el);
         if (!over[id]) { over[id] = true; nover++; }
       }
       if (field && rf) {

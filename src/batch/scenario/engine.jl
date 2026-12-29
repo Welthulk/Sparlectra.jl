@@ -142,7 +142,7 @@ exactly the old `runContingencies!` preamble), clear the solver status
 and Q-limit logs the workers must not inherit, and record the base branch
 loadings. `net` itself is never mutated.
 """
-function ScenarioEngine(net::Net; vm_min_pu::Float64 = 0.9, vm_max_pu::Float64 = 1.1, maxIte::Int = 30, tol::Float64 = 1e-8, ladder::Vector{Symbol} = Symbol[:warm], index::Union{Nothing,ScenarioIndex} = nothing, pf_kwargs = NamedTuple(), screening_mode::Symbol = :off, screening_margin_pct::Float64 = 10.0, warm_active_set::Bool = true, warm_note::Union{Nothing,Base.RefValue{String}} = nothing, warm_cold_check::Bool = false, warm_cold_check_margin_pu::Float64 = DEFAULT_WARM_COLD_CHECK_MARGIN_PU, base_maxIte::Int = 0, names::Union{Nothing,ContingencyNames} = nothing)
+function ScenarioEngine(net::Net; vm_min_pu::Float64 = 0.9, vm_max_pu::Float64 = 1.1, maxIte::Int = 30, tol::Float64 = DEFAULT_POWERFLOW_TOL, ladder::Vector{Symbol} = Symbol[:warm], index::Union{Nothing,ScenarioIndex} = nothing, pf_kwargs = NamedTuple(), screening_mode::Symbol = :off, screening_margin_pct::Float64 = 10.0, warm_active_set::Bool = true, warm_note::Union{Nothing,Base.RefValue{String}} = nothing, warm_cold_check::Bool = false, warm_cold_check_margin_pu::Float64 = DEFAULT_WARM_COLD_CHECK_MARGIN_PU, base_maxIte::Int = 0, names::Union{Nothing,ContingencyNames} = nothing)
   screening_mode in CONTINGENCY_SCREENING_MODE_VALUES || throw(ArgumentError("ScenarioEngine: screening_mode must be one of $(CONTINGENCY_SCREENING_MODE_VALUES), got :$(screening_mode)."))
   (isfinite(screening_margin_pct) && screening_margin_pct >= 0.0) || throw(ArgumentError("ScenarioEngine: screening_margin_pct must be a finite value >= 0."))
   vm_min_pu < vm_max_pu || throw(ArgumentError("ScenarioEngine: vm_min_pu must be below vm_max_pu."))
@@ -361,6 +361,11 @@ end
 # base Jacobian, and the bridge set (outages that split the graph are never
 # screened). Immutable and shared read-only across worker threads.
 struct ScreeningState
+  # closed couplers contracted as in the power flow, the template itself
+  # without any; reps maps a bus to the one that stands for its group
+  net::Net
+  reps::Vector{Int}
+  couplers::Vector{CouplerGroup}
   Ybus::SparseMatrixCSC{ComplexF64,Int}
   V0::Vector{ComplexF64}
   S0::Vector{ComplexF64}
@@ -380,7 +385,7 @@ struct ScreeningState
   # classical batches.
   ds::Any
   # base-case loading in percent per branch index (NaN without a rating):
-  # the reference of the change-based loading flag
+  # the reference of the change-based loading flag; couplers after branches
   base_loading::Vector{Float64}
 end
 
@@ -405,9 +410,11 @@ end
 # system: the participation state at lambda = 0 (the solved template
 # dispatch already carries the base correction), one extra state and
 # residual row, same factorization machinery.
-function _build_screening_state(template::Net, base_converged::Bool, tol::Float64, pf_kwargs, base_loadings::Vector{Float64} = fill(NaN, length(template.branchVec)))
+function _build_screening_state(template::Net, base_converged::Bool, tol::Float64, pf_kwargs, base_loadings::Vector{Float64} = fill(NaN, length(template.branchVec) + length(template.linkVec)))
   base_converged || return nothing
   _screening_unavailable_reason(template) === nothing || return nothing
+  couplers = _coupler_groups(template)
+  template, reps, _ = _merged_pf_net(template)
   n = length(template.nodeVec)
   Yred = createYBUS(net = template, sparse = true)
   Ybus = size(Yred, 1) == n ? Yred : _expand_ybus_for_isolated_nodes(Yred, n, template.isoNodes)
@@ -482,7 +489,7 @@ function _build_screening_state(template::Net, base_converged::Bool, tol::Float6
     return nothing
   end
   base_loading = copy(base_loadings)
-  return ScreeningState(Ybus, V0, S0, bus_types, Vset, slack_idx, non_slack, J0, lu0, _scenario_bridge_branches(template), length(detect_ac_islands(template).rows), iso_set, ds, base_loading)
+  return ScreeningState(template, reps, couplers, Ybus, V0, S0, bus_types, Vset, slack_idx, non_slack, J0, lu0, _scenario_bridge_branches(template), length(detect_ac_islands(template).rows), iso_set, ds, base_loading)
 end
 
 # Per-scenario copy of the shared participation state (lambda_trial is
@@ -640,7 +647,7 @@ function _screen_outage(engine::ScenarioEngine, it::_ScenarioOutageItem)
   # the case goes to the full run as before 0.40.0
   it.label.kind === :transformer3w && return _screen_unscreenable(:three_winding_transformer)
   any(m -> m[1] === :link, it.members) && return _screen_unscreenable(:link)
-  template = engine.template
+  template = sc.net
   branches = Int[k for (m, k) in it.members if m === :branch]
   gens = Int[k for (m, k) in it.members if m === :gen]
   outaged = Set{Int}(branches)
@@ -774,6 +781,16 @@ function _screen_outage(engine::ScenarioEngine, it::_ScenarioOutageItem)
       push!(est_overloads, OverloadRecord(engine.names.branch[bi], loading, base, loading - base, s_mva, rating))
     end
   end
+  Vbus = Vest[sc.reps]
+  for g in sc.couplers
+    first(g.buses) in sc.iso && continue
+    for (k, lim, p) in zip(g.links, g.s_limit, _coupler_powers(g, Vbus, template.baseMVA, outaged, gens; estimate = true))
+      loading = 100.0 * abs(p) / (lim * abs(Vbus[first(g.buses)]))
+      base = get(sc.base_loading, length(template.branchVec) + k, NaN)
+      loading + (isnan(base) ? engine.screening_margin_pct : min(engine.screening_margin_pct, max(1.0, abs(loading - base)))) >= 100.0 && (loading_flag = true)
+      max_loading = _coupler_overload!(est_overloads, max_loading, engine.names.link[k], loading, abs(p), base)
+    end
+  end
   sort!(est_overloads; by = o -> -o.loading_pct)
   vmin = Inf
   vmax = -Inf
@@ -783,8 +800,8 @@ function _screen_outage(engine::ScenarioEngine, it::_ScenarioOutageItem)
   # _contingency_metrics)
   stars = _three_winding_star_points(template)
   for node in template.nodeVec
-    (node.busIdx in sc.iso || node.busIdx in stars) && continue
-    vm = abs(Vest[node.busIdx])
+    (sc.reps[node.busIdx] in sc.iso || node.busIdx in stars) && continue
+    vm = abs(Vbus[node.busIdx])
     isfinite(vm) || continue
     vmin = min(vmin, vm)
     vmax = max(vmax, vm)
@@ -1200,7 +1217,8 @@ function _compact_outage_result(engine::ScenarioEngine, work::OutageWork, it::_S
   if !isempty(r.taken)
     note = _reference_note(s.bus_names[sort!(filter(b -> !(b in engine.base_reference_buses), r.taken))], note)
   end
-  m = _outage_metrics(s, work, branches, r.dead_buses, engine.vm_min_pu, engine.vm_max_pu, engine.base_loadings, engine.names)
+  m = _outage_metrics(s, work, branches, gens, r.dead_buses, engine.vm_min_pu, engine.vm_max_pu, engine.base_loadings, engine.names)
+  m === nothing && return nothing
   severity = lbl.weight * max(0.0, isnan(m.max_loading) ? 0.0 : m.max_loading - 100.0)
   return ContingencyResult(lbl.name, lbl.kind, lbl.elements, lbl.weight, true, r.iterations, :warm, m.vmax, m.vmin, m.max_loading, severity, m.overloads, m.violations, r.island_count, _shed_load_mw(lost), note)
 end
@@ -1612,7 +1630,7 @@ function _scenario_batch(
   vm_min_pu::Float64 = 0.9,
   vm_max_pu::Float64 = 1.1,
   maxIte::Int = 30,
-  tol::Float64 = 1e-8,
+  tol::Float64 = DEFAULT_POWERFLOW_TOL,
   rescue_ladder::Vector{Symbol} = [:warm],
   screening_mode::Symbol = :off,
   screening_margin_pct::Float64 = 10.0,

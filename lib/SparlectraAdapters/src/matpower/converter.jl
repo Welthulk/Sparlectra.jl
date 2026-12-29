@@ -512,6 +512,8 @@ function convert_case(::MatpowerAdapter, mpc, opts::MatpowerAdapterOptions)::SCF
       haskey(node_id_by_orig, tb) || throw(ArgumentError("mpc.sparlectra.links references unknown tbus $(tb)."))
       id = nid()
       push!(data.link, SCFLinkRow(id = id, from_node = node_id_by_orig[fb], to_node = node_id_by_orig[tb], from_status = Int(row[3]), to_status = Int(row[3])))
+      i_max = _matpower_link_limit(row)
+      i_max === nothing || (get!(() -> Dict{String,Any}(), extra, string(id))["i_max_ka"] = i_max)
     end
   end
   sp_taps = _matpower_sparlectra_tap_changers(mpc)

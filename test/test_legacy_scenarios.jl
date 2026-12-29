@@ -223,11 +223,11 @@ function run_legacy_scenarios_tests()
         @test !("Link_1" in sub.elements) && length(sub.elements) == 4
         ng = only(c for c in generateNameGroups(n60; names = m60) if c.name == "NG Neubach_Waldsee")
         @test length(ng.elements) == 2 && all(e -> startswith(e, "Neubach_Waldsee#"), ng.elements)
-        # sp_case188: seven double circuits, the coupler, the Eichried_Falkwik
-        # name group and the Falkwik station
+        # sp_case188: six double circuits, the four couplers of the busbar
+        # ring, the Eichried_Falkwik name group and the Falkwik station
         c188, n188, m188 = demo("sp_case188")
-        @test length(generateDoubleCircuits(n188; names = m188)) == 7
-        @test length(generateLinkOutages(n188; names = m188)) == 1
+        @test length(generateDoubleCircuits(n188; names = m188)) == 6
+        @test length(generateLinkOutages(n188; names = m188)) == 4
         @test sort(only(c for c in generateNameGroups(n188; names = m188) if c.name == "NG Eichried_Falkwik").elements) == ["Eichried_Falkwik_1", "Eichried_Falkwik_2"]
         @test any(c -> c.name == "SUB Falkwik_380", generateSubstationEvents(n188; names = m188))
         # no name group joins branches of different nominal voltage, on any

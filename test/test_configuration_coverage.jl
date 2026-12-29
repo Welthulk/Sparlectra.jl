@@ -200,7 +200,9 @@ function test_configuration_move_from_1x()
     @test sort!(collect(setdiff(keys(current), keys(old)))) == ["cgmes_import.reader", "cgmes_import.switch_positions", "model.branch_parameters", "model.switch_positions", "model.tap_positions", "model.unit_setpoints"]
     # the template as a user file: no warning, every value as in 2.0
     cfg = @test_logs min_level = Logging.Warn Sparlectra.load_sparlectra_config(CONFIG_1_4_1_FIXTURE; reload = true)
-    reference = Sparlectra.load_sparlectra_config(Sparlectra.DEFAULT_SPARLECTRA_CONFIG_PATH; reload = true)
+    # power_flow.tol, which a file keeps, was 1e-5 in the template of 1.4.1
+    @test cfg.powerflow.tol == 1.0e-5
+    reference = Sparlectra.load_sparlectra_config(Sparlectra.DEFAULT_SPARLECTRA_CONFIG_PATH; reload = true, overrides = Dict("power_flow" => Dict("tol" => 1.0e-5)))
     for (name, field) in (("power_flow", :powerflow), ("state_estimation", :state_estimation), ("model", :model), ("output", :output), ("runtime", :runtime))
       @test sprint(Sparlectra._print_config_section, name, getfield(cfg, field)) == sprint(Sparlectra._print_config_section, name, getfield(reference, field))
     end
