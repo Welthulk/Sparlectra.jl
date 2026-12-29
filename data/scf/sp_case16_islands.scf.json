@@ -500,6 +500,40 @@
           "mrid": "native-eni-Nordwerk_220",
           "name": "ExtGrid_Nordwerk",
           "node": 9
+        },
+        {
+          "bus": "Suedfeld_220",
+          "earthing": null,
+          "kind": "synchronous_machine",
+          "mrid": "native-sm-Suedfeld_220",
+          "name": "Gen_Suedfeld",
+          "node": 13,
+          "pmax_MW": 120.0,
+          "r0_pu": null,
+          "r2_pu": null,
+          "ratedS_MVA": 145.0,
+          "ratedU_kV": 220.0,
+          "satDirectSubtransX_pu": 0.34,
+          "satDirectTransX_pu": null,
+          "x0_pu": null,
+          "x2_pu": null
+        },
+        {
+          "bus": "Weidach_110",
+          "earthing": null,
+          "kind": "synchronous_machine",
+          "mrid": "native-sm-Weidach_110",
+          "name": "Gen_Weidach",
+          "node": 15,
+          "pmax_MW": 50.0,
+          "r0_pu": null,
+          "r2_pu": null,
+          "ratedS_MVA": 60.0,
+          "ratedU_kV": 110.0,
+          "satDirectSubtransX_pu": 0.3,
+          "satDirectTransX_pu": null,
+          "x0_pu": null,
+          "x2_pu": null
         }
       ],
       "tap_changer": [
@@ -1401,9 +1435,9 @@
     },
     "meta": {
       "case_name": "sp_case16_islands",
-      "created_by": "Sparlectra 2.4.1",
+      "created_by": "Sparlectra 2.4.2",
       "f_nom": 50.0,
-      "intended_calculations": ["power_flow", "state_estimation", "scenarios"],
+      "intended_calculations": ["power_flow", "state_estimation", "short_circuit", "scenarios"],
       "notes": "Self-built Sparlectra demo network for island checks: the sp_case6tap network unchanged plus two attached networks, B (110/20 kV with the machine Gen_Weidach) on the tie Ostheim_Haldorf and C (20 kV, loads only) on the tie Lindenau_Erlbach. The measurement table leaves out the flows of Ostheim_Haldorf and the injections at both its ends: two observable islands, the tie unobservable. Scenarios open both ties (three network islands) or only the tie to B. Single-line diagram: sp_case16_islands_single_line.svg. The bus count in the name does not make it the IEEE case of that size; no data was taken from MATPOWER, DTF or any other source.",
       "s_base": 1.0e8
     },

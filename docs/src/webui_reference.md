@@ -374,6 +374,20 @@ has **Back to the case** beside it. The case file is not changed. The field
 **Loads and infeeds** on the Case page holds the list for every run of the
 case (`36.p=9.5; 41.vm=1.015`, for CGMES with the mRID).
 
+#### [Short circuit at a bus](@id webui_line_diagram_fault)
+
+The box of a bus has a button **Short circuit**. It computes the three-phase
+fault at this bus alone and shows `Ik''`, `ip` and `Sk''` in the box, maximum
+and minimum case, the same values as the **Short circuit** run of the whole
+case. A second table lists what feeds the fault: the lines, transformers and
+sources at the bus with their currents
+([What feeds the fault](@ref sc_contributions)). The switches, taps and values
+are those of the run the diagram shows; changes that wait for **Recompute**
+are not part of it. No run is started and no file is written. **Assumptions**
+lists the source data that was missing and replaced by a default, and a line
+says when the maximum is a lower bound. A case without source data gets a
+message instead ([Short-Circuit Analysis](@ref short_circuit_source_data)).
+
 #### [Setting branch parameters on the diagram](@id webui_line_diagram_branches)
 
 The box of a line or transformer has a fold **Set parameters and rating** with

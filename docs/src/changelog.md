@@ -1,3 +1,12 @@
+# Version 2.4.2 - 2026-12-29
+
+Short circuit at a bus of the line diagram.
+
+- **Added:** The box of a bus on the line diagram has a button **Short circuit**: Ik'', ip and Sk'' at this bus, maximum and minimum case, in the network as drawn. See [Short circuit at a bus](@ref webui_line_diagram_fault) (SparlectraApp 2.4.2).
+- **Added:** The box and `runShortCircuit!(...; contributions = true)` list what feeds the fault: the lines, transformers and sources at the bus with their currents. See [What feeds the fault](@ref sc_contributions).
+- **Added:** A converter in a case file can state its fault current (`maxIFault_pu`).
+- **Changed:** Every machine and converter of the shipped `sp_case` files has short-circuit data. A short circuit in these cases needs no assumptions any more, and the currents differ from before.
+
 # Version 2.4.1 - 2026-12-29
 
 Line diagram that is easier to use with the mouse.
