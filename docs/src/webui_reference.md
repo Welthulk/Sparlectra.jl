@@ -308,7 +308,9 @@ per unit, the rating, the status and for a transformer the ratio, the
 phase shift and the tap position with its range; for a unit its bus,
 kind, P and Q and for a generator the voltage setpoint and the Q limits;
 for a switch its state (a click on the line of a coupler opens the box of its
-switch); for a shunt G and B. Up to four boxes stand side
+switch); for a shunt G and B. The element under the pointer is drawn
+thicker, and a click a few pixels beside a line, a load or a switch still
+opens it. Up to four boxes stand side
 by side, a fifth click closes the oldest. The **Line diagram** button on a
 run result page opens the same diagram with a result column: the bus
 voltage in kV with two decimals and its angle, P and Q at both ends of a
@@ -335,8 +337,11 @@ with and all changes of the list (`cgmes_import.switch_positions`,
 [Retained switches](@ref cgmes_retained_switches), or
 `model.switch_positions`, [Switch positions](@ref scf_switch_positions),
 `model.tap_positions`, `model.unit_setpoints` and
-`model.branch_parameters`), and opens the result of the new run. It is refused
-while another run is active; the list stays. The field **Switch positions** on
+`model.branch_parameters`). The page stays open while the run computes and
+then shows the diagram of the new run in the same window, with the same zoom,
+mode and boxes. If the run fails, the page says so with a link to the run and
+keeps the list. Recompute is refused while another run is active; the list
+stays. The field **Switch positions** on
 the Case page holds the switches for every run of the case
 (`mRID=open; mRID=closed` for CGMES, `12.from=open; 31=closed` for SCF).
 

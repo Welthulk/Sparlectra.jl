@@ -13,30 +13,19 @@
 # limitations under the License.
 
 # file: lib/SparlectraAdapters/test/test_contingency.jl
-# purpose: N-1 contingency batch API (multi-core Phase 4): case generation
-#          (all branches, transformer filter, FOR001 mapping), serial vs
-#          parallel result equality on the shipped sp_case14 (load_fixture_net), islanding-without-reference
-#          and non-convergence reported (not thrown), base net immutability,
-#          table printer and CSV writer.
+# purpose: the N-1 contingency batch on an imported MATPOWER case, serial
+#          against parallel; the checks of the batch itself are in
+#          test/test_contingency.jl of the core.
 
 using Sparlectra
 using Test
 
 _contingency_results_equal(a::ContingencyResult, b::ContingencyResult) = all(isequal(getfield(a, f), getfield(b, f)) for f in fieldnames(ContingencyResult))
 
-function run_contingency_tests()
-end
-
-# The N-1 batch on worker threads against the serial batch.
-# run_contingency_tests runs it in the pf profile; the threads profile
-# (tools/run_gates.sh threads) repeats it with four threads.
-function run_contingency_parallel_tests()
-end
-
-# Extended profile: a small N-1 identity slice on the real case1354pegase
-# on the shipped sp_case1354. Serial vs parallel
+# A small N-1 identity slice on the shipped sp_case1354. Serial vs parallel
 # field equality on a branch subset with max_tasks = 1 and auto, plus a
-# flat stage in the ladder (must not change converged cases).
+# flat stage in the ladder (must not change converged cases). The threads
+# profile runs it five times with four threads.
 function run_contingency_extended_tests()
   @testset "N-1 identity on sp_case1354 (extended)" begin (function ()
     # the shipped data/mpower/sp_case1354.m (synthetic 1354-bus grid, 2040
@@ -47,7 +36,7 @@ function run_contingency_extended_tests()
     cases = generateN1Branches(net)[1:60]
     serial = runContingencies!(net, cases; parallel_enabled = false)
     @test length(serial) == 60
-    for max_tasks in (1, Threads.nthreads())
+    for max_tasks in unique((1, Threads.nthreads()))
       par = runContingencies!(net, cases; parallel_enabled = true, parallel_max_tasks = max_tasks, parallel_min_work_items = 2)
       @test all(_contingency_results_equal(serial[i], par[i]) for i in eachindex(serial))
     end
@@ -56,13 +45,4 @@ function run_contingency_extended_tests()
     println("contingency extended case1354: RAN (", count(r -> r.converged, serial), "/60 converged, threads = ", Threads.nthreads(), ")")
     parallel_comparison_report("N-1 slice of 60 outages on sp_case1354")
   end)() end
-end
-
-function run_contingency_case_tests()
-  # case generation, weights, generator outages, overload report and the
-  # start ladder of the N-1 batch
-  (function ()
-
-  end)()
-  return true
 end

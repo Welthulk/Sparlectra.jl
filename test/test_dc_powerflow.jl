@@ -120,19 +120,15 @@ function run_dc_powerflow_tests()
     @test isapprox(only(v for (k, v) in pf if k[1] in (3, 4) || k[2] in (3, 4)), 8.0; atol = 1e-6)
   end)() end
 
-  @testset "Controller + DC solver rejection" begin (function ()
+  @testset "run_sparlectra with power_flow.solver=:dc: dispatch, controller rejection" begin (function ()
+    cfg = Sparlectra.SparlectraConfig(powerflow = Sparlectra.PowerFlowConfig(solver = :dc), output = OutputConfig(logfile_results = :off))
     # load_fixture_net: the shipped sp_case14 carries a REAL declared tap
     # controller, so the rejection is tested against the file's own
     # controller instead of one hand-attached to a downloaded case
     net = Sparlectra.importSCF(abspath(joinpath(dirname(@__DIR__), "data", "scf", "sp_case14.scf.json")))
     @test length(Sparlectra.collect_outer_controllers(net)) == 1
-
-    cfg = Sparlectra.SparlectraConfig(powerflow = Sparlectra.PowerFlowConfig(solver = :dc), output = OutputConfig(logfile_results = :off))
     @test_throws ArgumentError run_sparlectra(net = net, config = cfg)
-  end)() end
 
-  @testset "run_sparlectra dispatch: power_flow.solver=:dc" begin (function ()
-    cfg = Sparlectra.SparlectraConfig(powerflow = Sparlectra.PowerFlowConfig(solver = :dc), output = OutputConfig(logfile_results = :off))
     result = run_sparlectra(casefile = "sp_case5.scf.json", path = joinpath(dirname(@__DIR__), "data", "scf"), config = cfg)
     @test result.method === :dc
     @test result.final_converged

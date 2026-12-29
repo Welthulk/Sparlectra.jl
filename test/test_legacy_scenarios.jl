@@ -31,38 +31,22 @@ function run_legacy_scenarios_tests()
         # scenario, apply! then restore! leaves the working copy bitwise
         # equal to the base on every field of every component type, checked
         # with the reflection comparison the SCF round trip uses
-        # load_fixture_net: the warmup case (SCF fixture converted from MATPOWER),
-        # the breadth (couplers, FACTS, controllers, HVDC) comes from the
-        # shipped demo cases; nothing downloads on a fresh install
-        for casefile in ("warmup_casePST.scf.json",)
-          cfg = Sparlectra.load_sparlectra_config(Sparlectra.DEFAULT_SPARLECTRA_CONFIG_PATH; reload = true)
-          scfcase = Sparlectra.read_scf_json(joinpath(@__DIR__, "fixtures", "scf", casefile))
-          base = Sparlectra.build_net(scfcase; config = cfg)
-          work = Sparlectra.build_net(scfcase; config = cfg)
-          idx = ScenarioIndex(scfcase)
-          scenarios = expand_scenarios(ScenarioSet(mode = :n1_all), work, idx)
-          for s in scenarios
-            undo = apply!(work, s.ops, idx)
-            restore!(work, undo)
-          end
-          diffs = scf_roundtrip_field_diffs(base, work)
-          @test (casefile, diffs) == (casefile, String[])
-        end
-        for demo in ("sp_case60", "sp_case188")
-          scfcase = read_scf_json(abspath(joinpath(dirname(@__DIR__), "data", "scf", demo * ".scf.json")))
-          base = Sparlectra.build_net(scfcase)
-          work = Sparlectra.build_net(scfcase)
-          idx = ScenarioIndex(scfcase)
-          for s in expand_scenarios(ScenarioSet(mode = :n1_all), work, idx)
-            undo = apply!(work, s.ops, idx)
-            restore!(work, undo)
-          end
-          @test (demo, scf_roundtrip_field_diffs(base, work)) == (demo, String[])
-        end
-        let fixture = abspath(joinpath(dirname(@__DIR__), "data", "scf", "sp_casePST.scf.json"))
-          scfcase = read_scf_json(fixture)
-          base = Sparlectra.build_net(scfcase)
-          work = Sparlectra.build_net(scfcase)
+        # the warmup case (SCF fixture converted from MATPOWER) is built with the
+        # default configuration, the breadth (couplers, FACTS, controllers,
+        # HVDC) comes from the shipped demo cases with the active one; nothing
+        # downloads on a fresh install
+        cfg = Sparlectra.load_sparlectra_config(Sparlectra.DEFAULT_SPARLECTRA_CONFIG_PATH; reload = true)
+        shipped = joinpath(dirname(@__DIR__), "data", "scf")
+        rows = [
+          ("warmup_casePST", joinpath(@__DIR__, "fixtures", "scf"), (; config = cfg)),
+          ("sp_case60", shipped, (;)),
+          ("sp_case188", shipped, (;)),
+          ("sp_casePST", shipped, (;)),
+        ]
+        for (label, dir, kw) in rows
+          scfcase = read_scf_json(joinpath(dir, label * ".scf.json"))
+          base = Sparlectra.build_net(scfcase; kw...)
+          work = Sparlectra.build_net(scfcase; kw...)
           idx = ScenarioIndex(scfcase)
           scenarios = expand_scenarios(ScenarioSet(mode = :n1_all), work, idx)
           @test !isempty(scenarios)
@@ -70,7 +54,7 @@ function run_legacy_scenarios_tests()
             undo = apply!(work, s.ops, idx)
             restore!(work, undo)
           end
-          @test ("sp_casePST", scf_roundtrip_field_diffs(base, work)) == ("sp_casePST", String[])
+          @test (label, scf_roundtrip_field_diffs(base, work)) == (label, String[])
         end
       end)() end
 

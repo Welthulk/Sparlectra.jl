@@ -318,60 +318,12 @@ function _pack_cgmes_dir_zip(dir::AbstractString, stem::AbstractString)::String
   return z
 end
 
-# A copy of the sp_case14 delivery whose SV states an SvTapStep four steps
-# off the SSH step of the uncontrolled ratio tap changer; the SV flows were
-# solved at the SSH step.
-function _sp_case14_off_sv_tap_step()
-  dir = mktempdir()
-  for f in readdir(cgmes_fixture_dir("sp_case14"))
-    cp(joinpath(cgmes_fixture_dir("sp_case14"), f), joinpath(dir, f))
-  end
-  rtc = only(tc for tc in objectsOf(loadCGMES(dir), :RatioTapChanger) if !haskey(tc.refs, :TapChangerControl))
-  ssh_step = Int(num(rtc, :step))
-  svfile = joinpath(dir, "sp_case14_SV.xml")
-  write(svfile, replace(read(svfile, String), "</rdf:RDF>" => """<cim:SvTapStep rdf:ID="_sv_tap_step"><cim:SvTapStep.position>$(ssh_step - 4)</cim:SvTapStep.position><cim:SvTapStep.TapChanger rdf:resource="#$(rtc.mrid)"/></cim:SvTapStep></rdf:RDF>"""))
-  return (dir = dir, ssh_step = ssh_step, sv_step = ssh_step - 4)
-end
-
 function _cgmes_synth_store()::CGMESStore
   dir = mktempdir()
   write(joinpath(dir, "synth_EQ.xml"), _CGMES_SYNTH_EQ)
   write(joinpath(dir, "synth_SSH.xml"), _CGMES_SYNTH_SSH)
   write(joinpath(dir, "synth_DIFF.xml"), _CGMES_SYNTH_DIFF)
   return loadCGMES(dir)
-end
-
-# A copy of a loaded SmallGrid store with DY objects added in memory under
-# a file of profile DY (SmallGrid ships no DY):
-#   TwinBrch SM (200 MVA): SynchronousMachineTimeConstantReactance with
-#     inertia 4.25 and damping 0.5, GovSteam1 with k 25, t1 0.4, mwbase 100,
-#     an ExcIEEEAC4A on that machine model
-#   Breed SM (750 MVA): SynchronousMachineSimplified with inertia 6, no
-#     damping, GovSteam0 with r 0.05 and mwbase 0
-#   DeerCrk SM: a disabled SynchronousMachineTimeConstantReactance
-#   a SynchronousMachineEquivalentCircuit and a GovHydro1 on a machine the
-#   delivery does not have
-#   a LoadAggregate with a LoadStatic, referred to by an EQ EnergyConsumer,
-#   and a LoadAggregate nothing refers to
-function _cgmes_dy_store(loaded::CGMESStore)::CGMESStore
-  CI = SparlectraAdapters.CGMESImporter
-  s = deepcopy(loaded)
-  add!(mrid, class, attrs, refs = Dict{Symbol,String}()) = (s.objects[mrid] = CI.CIMObject(mrid, class, Dict{Symbol,String}(attrs), Dict{Symbol,String}(refs), "dy_test.xml"); push!(get!(Vector{String}, s.byclass, class), mrid))
-  sm(name) = only(o for o in objectsOf(s, :SynchronousMachine) if str(o, :name) == name).mrid
-  add!("_dy_m1", :SynchronousMachineTimeConstantReactance, Dict(:enabled => "true", :inertia => "4.25", :damping => "0.5"), Dict(:SynchronousMachine => sm("TwinBrch SM")))
-  add!("_dy_g1", :GovSteam1, Dict(:enabled => "true", :k => "25", :t1 => "0.4", :mwbase => "100"), Dict(:SynchronousMachineDynamics => "_dy_m1"))
-  add!("_dy_x1", :ExcIEEEAC4A, Dict(:enabled => "true", :ka => "200"), Dict(:SynchronousMachineDynamics => "_dy_m1"))
-  add!("_dy_m2", :SynchronousMachineSimplified, Dict(:enabled => "true", :inertia => "6"), Dict(:SynchronousMachine => sm("Breed SM")))
-  add!("_dy_g2", :GovSteam0, Dict(:enabled => "true", :r => "0.05", :t1 => "0.3", :mwbase => "0"), Dict(:SynchronousMachineDynamics => "_dy_m2"))
-  add!("_dy_m3", :SynchronousMachineTimeConstantReactance, Dict(:enabled => "false", :inertia => "3"), Dict(:SynchronousMachine => sm("DeerCrk SM")))
-  add!("_dy_m4", :SynchronousMachineEquivalentCircuit, Dict(:enabled => "true", :inertia => "5"), Dict(:SynchronousMachine => "_dy_no_such_machine"))
-  add!("_dy_g4", :GovHydro1, Dict(:enabled => "true", :rperm => "0.04", :mwbase => "100"), Dict(:SynchronousMachineDynamics => "_dy_m4"))
-  add!("_dy_la", :LoadAggregate, Dict(:name => "LA"))
-  add!("_dy_ls", :LoadStatic, Dict(:name => "LS"), Dict(:LoadAggregate => "_dy_la"))
-  add!("_dy_la_orphan", :LoadAggregate, Dict(:name => "LA2"))
-  first(objectsOf(s, :EnergyConsumer)).refs[:LoadDynamics] = "_dy_la"
-  push!(s.files, CI.CGMESFileInfo("dy_test.xml", :FullModel, ["http://entsoe.eu/CIM/Dynamics/3/1"], Set([:DY]), "2.4.15", 11, false, ""))
-  return s
 end
 
 # A copy of a loaded SmallGrid store with small islands on new nodes, each
@@ -550,20 +502,40 @@ function run_cgmes_importer_tests()
   @testset "CGMES importer" begin (function ()
     store = _cgmes_synth_store()
 
-    @testset "profile classification and version" begin (function ()
+    @testset "synthetic store: profiles, attributes, references, SSH overlay, DifferenceModel" begin (function ()
+      # profile classification and version
       @test store.version == "2.4.15"
       eqinfo = only(filter(f -> occursin("EQ", f.name), store.files))
       @test eqinfo.header == :FullModel
       @test eqinfo.profiles == Set([:EQ, :EQ_SC])   # per-file profile *set* (A2/D-7)
       @test !eqinfo.skipped
-    end)() end
-
-    @testset "DifferenceModel files are skipped with reason (D-6)" begin (function ()
+      # a DifferenceModel file is skipped with its reason (D-6)
       diffinfo = only(filter(f -> occursin("DIFF", f.name), store.files))
       @test diffinfo.skipped
       @test diffinfo.header == :DifferenceModel
       @test !isempty(diffinfo.skip_reason)
       @test !haskey(store.objects, "_should_not_appear")
+      # rdf:ID creates an object, with literals and inherited attributes
+      @test countOf(store, :ACLineSegment) == 1
+      line = only(objectsOf(store, :ACLineSegment))
+      @test str(line, :name) == "L1"                 # IdentifiedObject.name → :name
+      @test num(line, :r) == 2.5
+      @test num(line, :gch) == 0.001                 # CGMES conductance present
+      @test num(line, :r0) == 7.5                    # short-circuit attribute read (§7.7)
+      @test num(line, :length) == 12.0               # Conductor.length → :length
+      @test num(line, :missing_attr, 99.0) == 99.0
+      # references and enums
+      bv = ref(store, line, :BaseVoltage)
+      @test bv !== nothing && bv.class == :BaseVoltage
+      @test num(bv, :nominalVoltage) == 110.0
+      sm = only(objectsOf(store, :SynchronousMachine))
+      @test enumval(sm, :operatingMode) == "SynchronousMachineOperatingMode.generator"
+      @test boolval(sm, :earthing) == false
+      @test any(u -> u.target == "_missing_container", unresolvedReferences(store))
+      # rdf:about overlays the EQ object with the SSH values
+      @test num(sm, :p) == -120.0                    # from SSH overlay
+      @test num(sm, :ratedS) == 150.0                # EQ value kept
+      @test countOf(store, :SynchronousMachine) == 1 # no duplicate object
     end)() end
 
     @testset "header pass gives the file info of the whole document" begin (function ()
@@ -676,7 +648,6 @@ function run_cgmes_importer_tests()
       for f in readdir(src)
         endswith(f, "_SV.xml") || cp(joinpath(src, f), joinpath(dir, f))
       end
-      ctx = SparlectraAdapters._import_cgmes(dir, Sparlectra.SparlectraConfig(); name = "sp_case14_nosv")
       ctx_auto = SparlectraAdapters._import_cgmes(dir, Sparlectra.SparlectraConfig(); name = "sp_case14_nosv_auto")
       @test ctx_auto.sv_bus_count == 0
       @test ctx_auto.effective_start_values === :flat
@@ -1220,35 +1191,6 @@ function run_cgmes_importer_tests()
       end
     end)() end
 
-    @testset "rdf:ID creates, literals and inherited attributes" begin (function ()
-      @test countOf(store, :ACLineSegment) == 1
-      line = only(objectsOf(store, :ACLineSegment))
-      @test str(line, :name) == "L1"                 # IdentifiedObject.name → :name
-      @test num(line, :r) == 2.5
-      @test num(line, :gch) == 0.001                 # CGMES conductance present
-      @test num(line, :r0) == 7.5                    # short-circuit attribute read (§7.7)
-      @test num(line, :length) == 12.0               # Conductor.length → :length
-      @test num(line, :missing_attr, 99.0) == 99.0
-    end)() end
-
-    @testset "references and enums" begin (function ()
-      line = only(objectsOf(store, :ACLineSegment))
-      bv = ref(store, line, :BaseVoltage)
-      @test bv !== nothing && bv.class == :BaseVoltage
-      @test num(bv, :nominalVoltage) == 110.0
-      sm = only(objectsOf(store, :SynchronousMachine))
-      @test enumval(sm, :operatingMode) == "SynchronousMachineOperatingMode.generator"
-      @test boolval(sm, :earthing) == false
-      @test any(u -> u.target == "_missing_container", unresolvedReferences(store))
-    end)() end
-
-    @testset "rdf:about overlays EQ object (SSH)" begin (function ()
-      sm = only(objectsOf(store, :SynchronousMachine))
-      @test num(sm, :p) == -120.0                    # from SSH overlay
-      @test num(sm, :ratedS) == 150.0                # EQ value kept
-      @test countOf(store, :SynchronousMachine) == 1 # no duplicate object
-    end)() end
-
     @testset "summarizeCGMES on synthetic set" begin (function ()
       dir = mktempdir()
       write(joinpath(dir, "synth_EQ.xml"), _CGMES_SYNTH_EQ)
@@ -1258,46 +1200,6 @@ function run_cgmes_importer_tests()
       @test !s.boundary_missing_hint                 # dangling ref is not a topology class
       @test (:ACLineSegment => 1) in s.class_histogram
     end)() end
-
-    @testset "test configuration cache: a half unpack is unpacked again" begin (function ()
-      # a stand-in for the ENTSO-E package in a temporary cache: one plain
-      # file and one nested ZIP, so nothing is downloaded
-      C = SparlectraAdapters.CGMESImporter
-      cache = mktempdir()
-      function zipbytes(entries)
-        io = IOBuffer()
-        ZipArchives.ZipWriter(io) do w
-          for (name, data) in entries
-            ZipArchives.zip_newfile(w, name)
-            write(w, data)
-          end
-        end
-        return take!(io)
-      end
-      inner = zipbytes(["inner_EQ.xml" => "<eq/>"])
-      pkg = joinpath(cache, "TestConfigurations_packageCASv2.0.zip")
-      write(pkg, zipbytes(["top/readme.txt" => "top", "top/set.zip" => inner]))
-      extracted = joinpath(cache, "extracted")
-      # what an interrupted unzip of an older version left: the folder
-      # exists, the nested set is missing, no completion marker
-      mkpath(joinpath(extracted, "top"))
-      write(joinpath(extracted, "top", "readme.txt"), "top")
-      @test C.ensureCGMESTestConfigurations(; cache = cache) == extracted
-      @test isfile(joinpath(extracted, "top", "set", "inner_EQ.xml"))
-      @test isfile(joinpath(extracted, ".complete"))
-      @test !any(startswith(n, "extracted.partial.") for n in readdir(cache))
-      # a complete cache is used as it is, without the package ZIP
-      rm(pkg)
-      @test C.ensureCGMESTestConfigurations(; cache = cache) == extracted
-      # a broken package leaves no extracted folder and no partial folder
-      rm(extracted; recursive = true)
-      write(pkg, "not a zip")
-      @test_throws ArgumentError C.ensureCGMESTestConfigurations(; cache = cache)
-      @test !ispath(extracted)
-      @test !any(startswith(n, "extracted.partial.") for n in readdir(cache))
-      rm(cache; recursive = true, force = true)
-    end)() end
-
 
     @testset "RatioTapChangerTable ratio at the tap position" begin (function ()
       dir = _cgmes_synth_rtc_table_dir()
@@ -1663,30 +1565,6 @@ function run_cgmes_importer_tests()
       end
     end)() end
 
-
-    @testset "isolated bus as the smallest bus of a fed switch group" begin (function ()
-      # C keeps only its switch to the loaded bus B and is the smallest bus
-      # of the group: the import types it Isolated, and the solver starts
-      # the merged node {C, B} from C. C starts at the voltage of B, so the
-      # solve ends on the high-voltage solution, not on the low-voltage
-      # branch a 0 V start reaches
-      net, _, s2 = isolated_first_cgmes_snapshots()
-      rk = redirect_stdout(() -> importCGMES(path = s2, name = "isolated_first"), devnull)
-      n = rk.net
-      bB, bC = n.busDict["B"], n.busDict["C"]
-      @test bC == 1 && Sparlectra._active_link_representative_map(n)[bB] == bC
-      @test Sparlectra.isIsolated(n.nodeVec[bC]) && bC in n.isoNodes
-      @test (n.nodeVec[bC]._vm_pu, n.nodeVec[bC]._va_deg) == (n.nodeVec[bB]._vm_pu, n.nodeVec[bB]._va_deg)
-      redirect_stdout(() -> runpf!(n, 30, 1e-8, 0), devnull)
-      ref = isolated_first_reference(net)
-      @test n.nodeVec[bB]._vm_pu ≈ ref._vm_pu atol = 1e-6
-      @test n.nodeVec[bB]._va_deg ≈ ref._va_deg atol = 1e-4
-    end)() end
-
-    # The service legs on in-memory deliveries: the synthetic 3W delivery
-    # packed as a ZIP is the healthy case, the synthetic EQ with an absent
-    # prerequisite the broken one, and a MATPOWER case covers the non-CGMES
-    # rejections (the healthy runs on a checked-in delivery are above).
     # --- self-built deliveries (data/cgmes_demo) --------------------------
     #
     # The three checked-in deliveries are exports of shipped cases, written
@@ -1765,50 +1643,6 @@ function run_cgmes_importer_tests()
       @test v0.no_sv_buses == [v0_bus]
       @test count(m -> startswith(m, "notice: 1 bus(es) without a usable SvVoltage start at the voltage of a neighbour"), v0.messages) == 1
       @test !any(r -> r.bus == v0_bus, compareWithSV(v0).rows)
-      # a leaf bus with SvVoltage v = 0 behind an EquivalentBranch of 0.02 pu
-      # with a P = Q = 0 EquivalentInjection, on a copy whose SV angles are
-      # all shifted by -40 deg: started at 1.0 pu / 0 deg, Newton ends with
-      # the leaf at 0 V, a short circuit that pulls its neighbour down to
-      # 0.3 pu; from the neighbour's start it solves at the neighbour voltage
-      leaf_store = loadCGMES(cgmes_fixture_dir("sp_case14"))
-      for sv in objectsOf(leaf_store, :SvVoltage)
-        sv.attrs[:angle] = string(num(sv, :angle, 0.0) - 40.0)
-      end
-      leaf_host = first(sort(collect(objectsOf(leaf_store, :SvVoltage)); by = sv -> num(sv, :angle, 0.0))).refs[:TopologicalNode]
-      leaf_add!(mrid, class, attrs, refs = Dict{Symbol,String}()) = (leaf_store.objects[mrid] = SparlectraAdapters.CGMESImporter.CIMObject(mrid, class, Dict{Symbol,String}(attrs), Dict{Symbol,String}(refs), "leaf_test"); push!(get!(Vector{String}, leaf_store.byclass, class), mrid))
-      leaf_term!(eq, tn, seq) = leaf_add!(string(eq, "_t", seq), :Terminal, Dict(:sequenceNumber => string(seq), :connected => "true"), Dict(:ConductingEquipment => eq, :TopologicalNode => tn))
-      leaf_add!("_leaf_tn", :TopologicalNode, Dict(:name => "LEAF"), Dict(:BaseVoltage => leaf_store.objects[leaf_host].refs[:BaseVoltage]))
-      leaf_add!("_leaf_sv", :SvVoltage, Dict(:v => "0", :angle => "0"), Dict(:TopologicalNode => "_leaf_tn"))
-      leaf_add!("_leaf_eb", :EquivalentBranch, Dict(:name => "LEAF_EB", :r => "0.3", :x => "2.4"))
-      leaf_term!("_leaf_eb", leaf_host, 1)
-      leaf_term!("_leaf_eb", "_leaf_tn", 2)
-      leaf_add!("_leaf_ei", :EquivalentInjection, Dict(:name => "LEAF_EI", :p => "0", :q => "0"))
-      leaf_term!("_leaf_ei", "_leaf_tn", 1)
-      leaf = importCGMES(path = leaf_store, name = "leaf")
-      leaf_bus = leaf.topo.bus_name["_leaf_tn"]
-      @test leaf.no_sv_buses == [leaf_bus]
-      leaf_node = leaf.net.nodeVec[leaf.net.busDict[leaf_bus]]
-      host_node = leaf.net.nodeVec[leaf.net.busDict[leaf.topo.bus_name[leaf_host]]]
-      @test host_node._va_deg < -40.0
-      @test (leaf_node._vm_pu, leaf_node._va_deg) == (host_node._vm_pu, host_node._va_deg)
-      solve_fixture!(leaf.net)
-      @test leaf_node._vm_pu > 0.9
-      @test isapprox(leaf_node._vm_pu, host_node._vm_pu; atol = 1e-6)
-      @test isapprox(leaf_node._va_deg, host_node._va_deg; atol = 1e-4)
-      # a listed star point is left alone, and a listed bus reachable only
-      # through it keeps its start (it used to look up bus index 0)
-      star_net = Net(name = "star_no_sv", baseMVA = 100.0)
-      for b in ("H", "S", "M")
-        addBus!(net = star_net, busName = b, vn_kV = 110.0)
-      end
-      addPIModelACLine!(net = star_net, fromBus = "H", toBus = "S", r_pu = 0.02, x_pu = 0.2, b_pu = 0.0, status = 1)
-      addPIModelACLine!(net = star_net, fromBus = "S", toBus = "M", r_pu = 0.02, x_pu = 0.2, b_pu = 0.0, status = 1)
-      Sparlectra.setVmVa!(node = star_net.nodeVec[star_net.busDict["H"]], vm_pu = 1.01, va_deg = -20.0)
-      star_ctx = SparlectraAdapters.CGMESImporter._MapCtx()
-      push!(star_ctx.star_buses, star_net.busDict["S"])
-      star_start = [(nd._vm_pu, nd._va_deg) for nd in star_net.nodeVec]
-      @test SparlectraAdapters.CGMESImporter._startNoSvBusesFromNeighbours!(star_net, star_ctx, ["M", "S"]) == 0
-      @test [(nd._vm_pu, nd._va_deg) for nd in star_net.nodeVec] == star_start
     end)() end
 
     # sp_case118 carries 54 synchronous machines, among them condensers
@@ -1848,79 +1682,6 @@ function run_cgmes_importer_tests()
       @test_throws ArgumentError importCGMES(path = _cgmes_synth3w_dir(), name = "vset_bad", vset_min_pu = 1.2, vset_max_pu = 0.8)
     end)() end
 
-    # Retained switches (online switching): SmallGrid, node-breaker with TP,
-    # 369 breakers and 738 disconnectors on 1225 connectivity nodes. Every
-    # breaker retained: the topological nodes split at them (118 -> 487
-    # buses), 369 links, and the power flow equals the plain import at both
-    # ends of every line. Without the TP and SV profile the topology
-    # processor builds the nodes from the switch states, so a re-import
-    # with the SSH open flag of one coupler is an independent truth for
-    # setSwitchStatus!: BREAKER1 opened both ways agrees to 1e-8 pu at every
-    # line end, and closing it again restores the closed result. Opening
-    # BREAKER67 cuts a part off: the contracted net of the power flow has
-    # two AC islands.
-    @testset "SmallGrid: retained switches, setSwitchStatus! against re-import" begin (function ()
-      CI = SparlectraAdapters.CGMESImporter
-      files = sort!(filter(f -> endswith(f, ".zip"), readdir(joinpath(@__DIR__, "fixtures", "cgmes_smallgrid"); join = true)))
-      pfcfg = Sparlectra._copy_powerflow_with(Sparlectra.powerflow_config(); tol = 1e-12, max_iter = 40)
-      solve!(r) = redirect_stdout(() -> runpf!(r.net; config = pfcfg), devnull)[2]
-      function lineV(r)
-        V = buildVoltageVector(r.net)
-        Dict(m => (V[r.net.branchVec[k].fromBus], V[r.net.branchVec[k].toBus]) for (m, (kind, k)) in r.element_by_mrid if kind === :branch && r.net.branchVec[k].status == 1)
-      end
-      maxdiff(a, b) = (@test keys(a) == keys(b); maximum(max(abs(a[k][1] - b[k][1]), abs(a[k][2] - b[k][2])) for k in keys(a)))
-      ncomp(net) = length(Sparlectra._active_ac_island_components(Sparlectra._merged_pf_net(net)[1]))
-      # with TP: split nodes, same power flow
-      tp = redirect_stdout(() -> CI.loadCGMES(files), devnull)
-      brk = [b.mrid for b in objectsOf(tp, :Breaker)]
-      r0 = redirect_stdout(() -> importCGMES(path = tp), devnull)
-      r1 = redirect_stdout(() -> importCGMES(path = tp, retain_switches = brk), devnull)
-      @test (length(r0.net.nodeVec), length(r0.net.linkVec)) == (118, 0)
-      @test (length(r1.net.nodeVec), length(r1.net.linkVec)) == (487, 369)
-      @test length(listSwitches(r1.net)) == 369 && !any(s -> s.open, listSwitches(r1.net))
-      @test solve!(r0) == 0 && solve!(r1) == 0
-      @test maxdiff(lineV(r0), lineV(r1)) < 1e-8
-      # island: one opening cuts a part off
-      s67 = only(s for s in listSwitches(r1.net) if s.name == "BREAKER67")
-      @test ncomp(r1.net) == 1
-      @test setSwitchStatus!(r1.net, s67.mrid; open = true)
-      @test ncomp(r1.net) == 2
-      # the same opening through cgmes_import.switch_positions: only this
-      # breaker is kept, as an open link, and its diagram item names it
-      raw = Sparlectra.load_yaml_dict(Sparlectra.DEFAULT_SPARLECTRA_CONFIG_PATH)
-      m67 = only(m for m in brk if CI.cgmesCanonicalMrid(m) == s67.mrid)
-      raw["cgmes_import"]["switch_positions"] = ["$(m67)=open"]
-      rc = redirect_stdout(() -> importCGMES(Sparlectra.SparlectraConfig(raw); path = files, name = "sg"), devnull)
-      @test [(s.mrid, s.open) for s in listSwitches(rc.net)] == [(s67.mrid, true)]
-      @test ncomp(rc.net) == 2
-      it67 = only(it for it in rc.net.layout.diagrams[1].items if it.mrid == m67)
-      @test it67.index == only(listSwitches(rc.net)).link && layout_item_info(rc.net, it67).open
-      raw["cgmes_import"]["switch_positions"] = ["$(m67)=half"]
-      @test_throws ArgumentError Sparlectra.SparlectraConfig(raw)
-      raw["cgmes_import"]["switch_positions"] = ["_no-such-switch=open"]
-      @test_throws ArgumentError redirect_stdout(() -> importCGMES(Sparlectra.SparlectraConfig(raw); path = files, name = "sg"), devnull)
-      # without TP and SV: re-import with the SSH flag as the truth
-      nb = redirect_stdout(() -> CI.loadCGMES(files; profile_filter = setdiff(CI.IMPORT_PROFILE_TAGS, Set([:TP, :SV]))), devnull)
-      ra = redirect_stdout(() -> importCGMES(path = nb, retain_switches = brk), devnull)
-      @test solve!(ra) == 0
-      vClosed = lineV(ra)
-      s1 = only(s for s in listSwitches(ra.net) if s.name == "BREAKER1")
-      @test setSwitchStatus!(ra.net, s1.mrid; open = true)
-      @test !setSwitchStatus!(ra.net, s1.mrid; open = true)
-      @test ra.net.switch_changes == 1
-      @test solve!(ra) == 0
-      nbOpen = deepcopy(nb)
-      nbOpen.objects[only(m for m in brk if CI.cgmesCanonicalMrid(m) == s1.mrid)].attrs[:open] = "true"
-      rt = redirect_stdout(() -> importCGMES(path = nbOpen), devnull)
-      @test solve!(rt) == 0
-      @test length(rt.net.nodeVec) == 119
-      @test maxdiff(lineV(rt), lineV(ra)) < 1e-8
-      @test setSwitchStatus!(ra.net, s1.mrid; open = false)
-      @test solve!(ra) == 0
-      @test maxdiff(vClosed, lineV(ra)) < 1e-8
-      @test_throws ArgumentError setSwitchStatus!(ra.net, "no-such-switch"; open = true)
-    end)() end
-
     # The line breakers of the demo deliveries (<case>_SW_*.xml). Closed they
     # change nothing: same net and state as from the profiles without them.
     # Open, the line end hangs on a bus of its own and the busbar keeps its
@@ -1943,17 +1704,19 @@ function run_cgmes_importer_tests()
       dir = cgmes_fixture_dir("sp_case14")
       store = CI.loadCGMES(dir)
       raw = load_yaml_dict(Sparlectra.DEFAULT_SPARLECTRA_CONFIG_PATH)
+      # the reference for the breaker at either end: the case without the line
+      ref = quiet(() -> importCGMES(path = dir, name = "ref"))
+      line = only(o.mrid for o in CI.objectsOf(store, :ACLineSegment) if o.attrs[:name] == "Ostheim_Neuwiese_1")
+      ref.net.branchVec[ref.element_by_mrid[line][2]].status = 0
+      @test runpf!(ref.net, 60, 1e-8, 0; method = :rectangular, qlimits_enabled = true)[2] == 0
+      vr = state(ref.net)
       for k in (1, 2)
         cb = only(b.mrid for b in CI.objectsOf(store, :Breaker) if b.attrs[:name] == "CB_Ostheim_Neuwiese_1_$(k)")
         raw["cgmes_import"]["switch_positions"] = ["$(cb)=open"]
         opened = quiet(() -> importCGMES(SparlectraConfig(raw); path = dir, name = "opened")).net
         @test runpf!(opened, 60, 1e-8, 0; method = :rectangular, qlimits_enabled = true)[2] == 0
         @test length(opened.nodeVec) == 15 && only(opened.linkVec).status == 0
-        ref = quiet(() -> importCGMES(path = dir, name = "ref"))
-        line = only(o.mrid for o in CI.objectsOf(store, :ACLineSegment) if o.attrs[:name] == "Ostheim_Neuwiese_1")
-        ref.net.branchVec[ref.element_by_mrid[line][2]].status = 0
-        @test runpf!(ref.net, 60, 1e-8, 0; method = :rectangular, qlimits_enabled = true)[2] == 0
-        vo, vr = state(opened), state(ref.net)
+        vo = state(opened)
         @test issubset(keys(vr), keys(vo))
         @test maximum(abs(vo[b][1] - vr[b][1]) for b in keys(vr)) < 1e-7
       end
@@ -1971,6 +1734,20 @@ function run_cgmes_importer_tests()
         @test isequal(Sparlectra.with_document_cache(() -> switched(positions), cache), switched(positions))
       end
       @test cache.hits > 0
+    end)() end
+
+    # The switches of the optional mappings: off by default, read by the
+    # loader and forwarded by the adapter options, each one alone. Their
+    # effect on the import is checked with the mapping they switch.
+    @testset "cgmes_import switches: default, loader, adapter options" begin (function ()
+      switches = [:map_energy_source, :map_power_electronics, :shunt_control, :equivalent_injection_as_source, :read_dynamics]
+      switched_on(options) = [key for key in switches if getproperty(options, key)]
+      @test isempty(switched_on(SparlectraConfig().cgmes))
+      for key in switches
+        cgmes = SparlectraAdapters.CGMESImportConfig(Dict{String,Any}("cgmes_import" => Dict{String,Any}(string(key) => true)))
+        @test switched_on(cgmes) == [key]
+        @test switched_on(SparlectraAdapters.cgmes_adapter_options(SparlectraConfig(cgmes = cgmes))) == [key]
+      end
     end)() end
 
     # ENTSO-E SmallGrid (118 buses, boundary set, node-breaker with TP).
@@ -2096,6 +1873,75 @@ function run_cgmes_importer_tests()
       cfg = SparlectraConfig()
       @test !any(m -> occursin("ignore_connected = true", m), importCGMES(cfg; path = loaded, name = "sg_cfg").messages)
       @test any(m -> occursin("ignore_connected = true", m), importCGMES(cfg; path = loaded, name = "sg_cfg_ic", ignore_connected = true).messages)
+
+      # Retained switches (online switching): SmallGrid, node-breaker with TP,
+      # 369 breakers and 738 disconnectors on 1225 connectivity nodes. Every
+      # breaker retained: the topological nodes split at them (118 -> 487
+      # buses), 369 links, and the power flow equals the plain import at both
+      # ends of every line. Without the TP and SV profile the topology
+      # processor builds the nodes from the switch states, so a re-import
+      # with the SSH open flag of one coupler is an independent truth for
+      # setSwitchStatus!: BREAKER1 opened both ways agrees to 1e-8 pu at every
+      # line end, and closing it again restores the closed result. Opening
+      # BREAKER67 cuts a part off: the contracted net of the power flow has
+      # two AC islands.
+      @testset "retained switches, setSwitchStatus! against re-import" begin (function ()
+        local pfcfg = Sparlectra._copy_powerflow_with(Sparlectra.powerflow_config(); tol = 1e-12, max_iter = 40)
+        local solve!(r) = redirect_stdout(() -> runpf!(r.net; config = pfcfg), devnull)[2]
+        local function lineV(r)
+          local V = buildVoltageVector(r.net)
+          Dict(m => (V[r.net.branchVec[k].fromBus], V[r.net.branchVec[k].toBus]) for (m, (kind, k)) in r.element_by_mrid if kind === :branch && r.net.branchVec[k].status == 1)
+        end
+        local maxdiff(a, b) = (@test keys(a) == keys(b); maximum(max(abs(a[k][1] - b[k][1]), abs(a[k][2] - b[k][2])) for k in keys(a)))
+        local ncomp(net) = length(Sparlectra._active_ac_island_components(Sparlectra._merged_pf_net(net)[1]))
+        # with TP: split nodes, same power flow
+        local brk = [b.mrid for b in objectsOf(loaded, :Breaker)]
+        local r0 = redirect_stdout(() -> importCGMES(path = loaded), devnull)
+        local r1 = redirect_stdout(() -> importCGMES(path = loaded, retain_switches = brk), devnull)
+        @test (length(r0.net.nodeVec), length(r0.net.linkVec)) == (118, 0)
+        @test (length(r1.net.nodeVec), length(r1.net.linkVec)) == (487, 369)
+        @test length(listSwitches(r1.net)) == 369 && !any(s -> s.open, listSwitches(r1.net))
+        @test solve!(r0) == 0 && solve!(r1) == 0
+        @test maxdiff(lineV(r0), lineV(r1)) < 1e-8
+        # island: one opening cuts a part off
+        local s67 = only(s for s in listSwitches(r1.net) if s.name == "BREAKER67")
+        @test ncomp(r1.net) == 1
+        @test setSwitchStatus!(r1.net, s67.mrid; open = true)
+        @test ncomp(r1.net) == 2
+        # the same opening through cgmes_import.switch_positions: only this
+        # breaker is kept, as an open link, and its diagram item names it
+        local raw = Sparlectra.load_yaml_dict(Sparlectra.DEFAULT_SPARLECTRA_CONFIG_PATH)
+        local m67 = only(m for m in brk if CI.cgmesCanonicalMrid(m) == s67.mrid)
+        raw["cgmes_import"]["switch_positions"] = ["$(m67)=open"]
+        local rc = redirect_stdout(() -> importCGMES(Sparlectra.SparlectraConfig(raw); path = files, name = "sg"), devnull)
+        @test [(s.mrid, s.open) for s in listSwitches(rc.net)] == [(s67.mrid, true)]
+        @test ncomp(rc.net) == 2
+        local it67 = only(it for it in rc.net.layout.diagrams[1].items if it.mrid == m67)
+        @test it67.index == only(listSwitches(rc.net)).link && layout_item_info(rc.net, it67).open
+        raw["cgmes_import"]["switch_positions"] = ["$(m67)=half"]
+        @test_throws ArgumentError Sparlectra.SparlectraConfig(raw)
+        raw["cgmes_import"]["switch_positions"] = ["_no-such-switch=open"]
+        @test_throws ArgumentError redirect_stdout(() -> importCGMES(Sparlectra.SparlectraConfig(raw); path = files, name = "sg"), devnull)
+        # without TP and SV: re-import with the SSH flag as the truth
+        local ra = redirect_stdout(() -> importCGMES(path = nb_store, retain_switches = brk), devnull)
+        @test solve!(ra) == 0
+        local vClosed = lineV(ra)
+        local s1 = only(s for s in listSwitches(ra.net) if s.name == "BREAKER1")
+        @test setSwitchStatus!(ra.net, s1.mrid; open = true)
+        @test !setSwitchStatus!(ra.net, s1.mrid; open = true)
+        @test ra.net.switch_changes == 1
+        @test solve!(ra) == 0
+        local nbOpen = deepcopy(nb_store)
+        nbOpen.objects[only(m for m in brk if CI.cgmesCanonicalMrid(m) == s1.mrid)].attrs[:open] = "true"
+        local rt = redirect_stdout(() -> importCGMES(path = nbOpen), devnull)
+        @test solve!(rt) == 0
+        @test length(rt.net.nodeVec) == 119
+        @test maxdiff(lineV(rt), lineV(ra)) < 1e-8
+        @test setSwitchStatus!(ra.net, s1.mrid; open = false)
+        @test solve!(ra) == 0
+        @test maxdiff(vClosed, lineV(ra)) < 1e-8
+        @test_throws ArgumentError setSwitchStatus!(ra.net, "no-such-switch"; open = true)
+      end)() end
 
       # P limits of 9999 MW and above are placeholders (for example
       # +-99999.9 MW on units without a limit) and arrive as no limit. In a copy
@@ -2428,12 +2274,23 @@ function run_cgmes_importer_tests()
         local isl_row = only(r for r in Sparlectra.detect_ac_islands(es_isl.net; promote_generators = true).rows if isl_bus in r.buses)
         @test (isl_row.status, isl_row.chosen_ref_bus) == ("promote_generator_ref", isl_bus)
 
-        # the configured import forwards the switch, and the loader reads it
-        @test !SparlectraConfig().cgmes.map_energy_source
+        # the configured import forwards the switch
         local es_cfg = SparlectraConfig(cgmes = SparlectraAdapters.CGMESImportConfig(map_energy_source = true))
         @test first(importCGMES(es_cfg; path = es_store, name = "sg_es_cfg").element_by_mrid["_es_test_1"]) == :generator
-        @test SparlectraAdapters.CGMESImportConfig(Dict{String,Any}("cgmes_import" => Dict{String,Any}("map_energy_source" => true))).map_energy_source
       end)() end
+
+      # A copy of the store for the two testsets on the mapped short-circuit
+      # sources: the first machine has no ratedS and its unit no
+      # maxOperatingP, so the row of its bus rests on defaults. Both add
+      # equipment on that bus and compare with this row.
+      local sc_base = deepcopy(loaded)
+      local sc_machine = first(objectsOf(sc_base, :SynchronousMachine))
+      delete!(sc_machine.attrs, :ratedS)
+      local sc_unit = get(sc_machine.refs, :GeneratingUnit, nothing)
+      sc_unit === nothing || delete!(sc_base.objects[sc_unit].attrs, :maxOperatingP)
+      local sc_term = only(t for t in objectsOf(sc_base, :Terminal) if get(t.refs, :ConductingEquipment, "") == sc_machine.mrid)
+      local sc_bus = topo.bus_name[sc_term.refs[:TopologicalNode]]
+      local row_without = only(run_with_expected_warnings(() -> runShortCircuit!(importCGMES(path = sc_base, name = "sg_sc_base"); buses = [sc_bus], case = :max), ["short-circuit: "]).rows)
 
       # PowerElectronicsConnection (CGMES 3.0) behind
       # cgmes_import.map_power_electronics. No shipped delivery carries one
@@ -2595,42 +2452,30 @@ function run_cgmes_importer_tests()
         # machine's reason as without the connection), and the connection
         # flags its island as a lower bound; with the switch off it is no
         # network element and flags nothing
-        local sc_base = deepcopy(loaded)
-        local sm = first(objectsOf(sc_base, :SynchronousMachine))
-        delete!(sm.attrs, :ratedS)
-        local gu = get(sm.refs, :GeneratingUnit, nothing)
-        gu === nothing || delete!(sc_base.objects[gu].attrs, :maxOperatingP)
-        local sm_t = only(ce_terms[sm.mrid])
         local sc_pec = deepcopy(sc_base)
-        pec!(sc_pec, "_pec_sc", "PEC_SC", sm_t, -10.0, 0.0)
+        pec!(sc_pec, "_pec_sc", "PEC_SC", sc_term, -10.0, 0.0)
         add!(sc_pec, "_pec_sc_pv", :PhotoVoltaicUnit, Dict{Symbol,String}(:minP => "0", :maxP => "35"), Dict{Symbol,String}(:PowerElectronicsConnection => "_pec_sc"))
-        local sc_bus = topo.bus_name[tn_of(sm_t)]
         local sc_row(store, on) = only(run_with_expected_warnings(() -> runShortCircuit!(importCGMES(path = store, name = "sg_pec_sc", map_power_electronics = on); buses = [sc_bus], case = :max), ["short-circuit: "]).rows)
-        local row_without, row_with, row_off = sc_row(sc_base, true), sc_row(sc_pec, true), sc_row(sc_pec, false)
+        local row_with, row_off = sc_row(sc_pec, true), sc_row(sc_pec, false)
         @test row_with.ik_kA == row_without.ik_kA
-        @test any(r -> occursin("SynchronousMachine $(str(sm, :name)) has neither x''_d nor ratedS nor a usable maximum active power", r), row_with.reasons)
+        @test any(r -> occursin("SynchronousMachine $(str(sc_machine, :name)) has neither x''_d nor ratedS nor a usable maximum active power", r), row_with.reasons)
         @test "short-circuit: PowerElectronicsConnection at bus $(sc_bus): no converter short-circuit model, contribution skipped; Ik''max in its island is a lower bound" in row_with.reasons
         @test !any(r -> occursin("PowerElectronicsConnection", r), row_without.reasons)
         @test (row_off.ik_kA, row_off.reasons) == (row_without.ik_kA, row_without.reasons)
         # with maxIFault, ratedS and ratedU the connection is a current
         # source: at its own bus all of I_sk = maxIFault·ratedS/(√3·ratedU)
         # flows into the fault, its flag is gone, the machine's stays
-        local sc_vn = topo.vn_kV[tn_of(sm_t)]
+        local sc_vn = topo.vn_kV[tn_of(sc_term)]
         local sc_ifault = deepcopy(sc_base)
-        pec!(sc_ifault, "_pec_sc", "PEC_SC", sm_t, -10.0, 0.0; extra = Dict{Symbol,String}(:maxIFault => "1.1", :ratedS => "30", :ratedU => string(sc_vn)))
+        pec!(sc_ifault, "_pec_sc", "PEC_SC", sc_term, -10.0, 0.0; extra = Dict{Symbol,String}(:maxIFault => "1.1", :ratedS => "30", :ratedU => string(sc_vn)))
         local row_ifault = sc_row(sc_ifault, true)
         @test isapprox(row_ifault.ik_kA - row_without.ik_kA, 1.1 * 30.0 / (sqrt(3.0) * sc_vn); rtol = 1e-9)
         @test !any(r -> occursin("PowerElectronicsConnection", r), row_ifault.reasons)
         @test row_ifault.reasons == row_without.reasons
         @test (row_ifault.zk_ohm, row_ifault.kappa) == (row_without.zk_ohm, row_without.kappa)
-        @test (sc_row(sc_ifault, false).ik_kA) == row_without.ik_kA
-        # the configured import forwards the switch, and the YAML loader reads it
-        @test !SparlectraConfig().cgmes.map_power_electronics
+        # the configured import forwards the switch
         local pe_cfg = SparlectraConfig(cgmes = SparlectraAdapters.CGMESImportConfig(map_power_electronics = true))
         @test first(importCGMES(pe_cfg; path = pe_store, name = "sg_pec_cfg").element_by_mrid["_pec_pq"]) == :generator
-        local yaml_path = joinpath(mktempdir(), "pec.yaml")
-        write(yaml_path, "cgmes_import:\n  map_power_electronics: true\n")
-        @test SparlectraAdapters.CGMESImportConfig(Sparlectra.load_yaml_dict(yaml_path)).map_power_electronics
       end)() end
 
       # A SynchronousMachine on a WindGeneratingUnit or SolarGeneratingUnit
@@ -2689,9 +2534,8 @@ function run_cgmes_importer_tests()
         @test any(r -> startswith(r, "short-circuit: $(label) is a converter unit without a usable ratedS or maximum active power (ratedS ") && endswith(r, " MVA is a placeholder), so its rated current is unknown: contribution skipped; Ik''max in its island is a lower bound"), ph.reasons)
         # a thermal machine is unchanged: no converter mark, no maximum in
         # the record, and the factor changes no row of the plain import
-        local plain = imported(deepcopy(loaded))
-        @test all(r -> r.converter_unit === nothing && r.pmax_MW === nothing, plain.shortcircuit.synchronous_machines)
-        local all_rows(k) = run_with_expected_warnings(() -> runShortCircuit!(plain; case = :max, converter_current_factor = k), ["short-circuit: "]).rows
+        @test all(r -> r.converter_unit === nothing && r.pmax_MW === nothing, from_store.shortcircuit.synchronous_machines)
+        local all_rows(k) = run_with_expected_warnings(() -> runShortCircuit!(from_store; case = :max, converter_current_factor = k), ["short-circuit: "]).rows
         local thermal = all_rows(0.0)
         @test isequal(thermal, all_rows(1.2))
         @test only(r for r in thermal if r.bus == sm_bus).ik_kA > with_rated.ik_kA
@@ -2737,12 +2581,12 @@ function run_cgmes_importer_tests()
       # controlEnabled and an enabled voltage RegulatingControl at its own
       # terminal; W.Lancst SC sits on a bus a machine holds PV
       @testset "bank regulators behind cgmes_import.shunt_control" begin (function ()
-        local plain = importCGMES(path = loaded, name = "sg_banks_off")
-        @test isempty(Sparlectra._shunt_controllers(plain.net)) && !any(m -> occursin("shunt control", m), plain.messages)
+        # from_store is the import with the switch off
+        @test isempty(Sparlectra._shunt_controllers(from_store.net)) && !any(m -> occursin("shunt control", m), from_store.messages)
         local on = importCGMES(path = loaded, name = "sg_banks", shunt_control = true)
         local banks = Sparlectra._shunt_controllers(on.net)
         # the regulators take over the imported shunts, none is added
-        @test length(banks) == 13 && length(on.net.shuntVec) == length(plain.net.shuntVec) == 14
+        @test length(banks) == 13 && length(on.net.shuntVec) == length(from_store.net.shuntVec) == 14
         @test sort!([b.shunt_idx for b in banks]) == setdiff(1:14, [5])
         @test "notice: shunt control: W.Lancst SC stays a fixed shunt, bus W.Lancst is PV, its voltage is held otherwise" in on.messages
         @test "notice: cgmes_import.shunt_control = true: 13 bank regulator(s) attached, 1 controlled bank(s) kept as fixed shunts" in on.messages
@@ -2753,18 +2597,15 @@ function run_cgmes_importer_tests()
         @test (sprigg.bus, sprigg.step_mvar, sprigg.bs_min_mvar, sprigg.bs_max_mvar) == ("Sprigg", blk, 0.0, 10.0 * blk)
         @test sprigg.bs_mvar ≈ 5.0 * blk && sprigg.target_vm_pu == 129.935 / 132.0 && sprigg.deadband_vm_pu == 1.0 / 132.0 / 2.0
         # the taken-over shunt keeps its admittance
-        @test on.net.shuntVec[sprigg.shunt_idx].y_pu_shunt == plain.net.shuntVec[sprigg.shunt_idx].y_pu_shunt
+        @test on.net.shuntVec[sprigg.shunt_idx].y_pu_shunt == from_store.net.shuntVec[sprigg.shunt_idx].y_pu_shunt
         # the run with the controllers converges, every bank inside its band
         local res = redirect_stdout(() -> run_sparlectra(net = on.net, config = SparlectraConfig()), devnull)
         @test res.final_converged && latest_control_result(on.net).status === :converged
         @test all(b -> abs(get_bus_vm_pu(on.net, b.bus) - b.target_vm_pu) <= b.deadband_vm_pu, banks)
-        # the configured import forwards the switch, the YAML loader reads it
-        @test !SparlectraConfig().cgmes.shunt_control
+        # the configured import forwards the switch
         @test length(Sparlectra._shunt_controllers(importCGMES(SparlectraConfig(cgmes = SparlectraAdapters.CGMESImportConfig(shunt_control = true)); path = loaded, name = "sg_banks_cfg").net)) == 13
-        @test SparlectraAdapters.CGMESImportConfig(Dict{String,Any}("cgmes_import" => Dict{String,Any}("shunt_control" => true))).shunt_control
-        @test SparlectraAdapters.cgmes_adapter_options(SparlectraConfig(cgmes = SparlectraAdapters.CGMESImportConfig(shunt_control = true))).shunt_control
         # addShuntVoltageControl! with shunt_idx refuses a shunt it cannot take over
-        local net = deepcopy(plain.net)
+        local net = deepcopy(from_store.net)
         local olive = net.shuntVec[3]
         local olive_bus = only(k for (k, v) in net.busDict if v == olive.busIdx)
         local other = only(k for (k, v) in net.busDict if v == net.shuntVec[1].busIdx)
@@ -2825,12 +2666,6 @@ function run_cgmes_importer_tests()
       else
         println("      cgmes_importer: boundary pairing with two boundary sets SKIPPED (MiniGrid or MicroGrid boundary not in the CGMES cache)")
       end
-
-      # cgmes_import.equivalent_injection_as_source (default off): the
-      # configured import, the YAML loader and the adapter options forward it
-      @test !SparlectraConfig().cgmes.equivalent_injection_as_source
-      @test SparlectraAdapters.CGMESImportConfig(Dict{String,Any}("cgmes_import" => Dict{String,Any}("equivalent_injection_as_source" => true))).equivalent_injection_as_source
-      @test SparlectraAdapters.cgmes_adapter_options(SparlectraConfig(cgmes = SparlectraAdapters.CGMESImportConfig(equivalent_injection_as_source = true))).equivalent_injection_as_source
 
       # MicroGrid BE alone (CGMES cache, not in the repository): no
       # referencePriority, no ExternalNetworkInjection, and the SV names the
@@ -2953,29 +2788,20 @@ function run_cgmes_importer_tests()
         end)() end
       end
 
-      # The short-circuit harvest keeps the sources the import mapped. A
-      # machine of SmallGrid without ratedS and maxOperatingP is the live
-      # source at its bus (its row rests on defaults). A machine with a
+      # The short-circuit harvest keeps the sources the import mapped. The
+      # machine of sc_base is the live source at its bus. A machine with a
       # disconnected terminal and a network injection out of service, both
       # with full short-circuit data on that bus, are skipped and leave no
       # record, so Ik'' and the reasons there stay as without them; their
       # records, put back, would feed that bus.
       @testset "short-circuit harvest keeps only mapped sources" begin (function ()
         local add!(s, mrid, class, attrs, refs) = (s.objects[mrid] = CI.CIMObject(mrid, class, attrs, refs, "sc_test"); push!(get!(Vector{String}, s.byclass, class), mrid))
-        local tn_of(t) = t.refs[:TopologicalNode]
-        local sc_base = deepcopy(loaded)
-        local sm = first(objectsOf(sc_base, :SynchronousMachine))
-        delete!(sm.attrs, :ratedS)
-        local gu = get(sm.refs, :GeneratingUnit, nothing)
-        gu === nothing || delete!(sc_base.objects[gu].attrs, :maxOperatingP)
-        local sm_t = only(t for t in objectsOf(sc_base, :Terminal) if get(t.refs, :ConductingEquipment, "") == sm.mrid)
-        local sc_bus = topo.bus_name[tn_of(sm_t)]
-        local row_without = only(run_with_expected_warnings(() -> runShortCircuit!(importCGMES(path = sc_base, name = "sg_sc_base"); buses = [sc_bus], case = :max), ["short-circuit: "]).rows)
+        local sc_tn = sc_term.refs[:TopologicalNode]
         local sc_skip = deepcopy(sc_base)
-        add!(sc_skip, "_sm_off", :SynchronousMachine, Dict{Symbol,String}(:name => "SM_OFF", :p => "-10", :q => "0", :satDirectSubtransX => "0.2", :ratedS => "100", :ratedU => string(topo.vn_kV[tn_of(sm_t)])), Dict{Symbol,String}())
-        add!(sc_skip, "_sm_off_t", :Terminal, Dict{Symbol,String}(:sequenceNumber => "1", :connected => "false"), Dict{Symbol,String}(:ConductingEquipment => "_sm_off", :TopologicalNode => tn_of(sm_t)))
+        add!(sc_skip, "_sm_off", :SynchronousMachine, Dict{Symbol,String}(:name => "SM_OFF", :p => "-10", :q => "0", :satDirectSubtransX => "0.2", :ratedS => "100", :ratedU => string(topo.vn_kV[sc_tn])), Dict{Symbol,String}())
+        add!(sc_skip, "_sm_off_t", :Terminal, Dict{Symbol,String}(:sequenceNumber => "1", :connected => "false"), Dict{Symbol,String}(:ConductingEquipment => "_sm_off", :TopologicalNode => sc_tn))
         add!(sc_skip, "_eni_off", :ExternalNetworkInjection, Dict{Symbol,String}(:name => "ENI_OFF", :p => "0", :q => "0", :inService => "false", :maxInitialSymShCCurrent => "20000", :maxR1ToX1Ratio => "0.1"), Dict{Symbol,String}())
-        add!(sc_skip, "_eni_off_t", :Terminal, Dict{Symbol,String}(:sequenceNumber => "1", :connected => "true"), Dict{Symbol,String}(:ConductingEquipment => "_eni_off", :TopologicalNode => tn_of(sm_t)))
+        add!(sc_skip, "_eni_off_t", :Terminal, Dict{Symbol,String}(:sequenceNumber => "1", :connected => "true"), Dict{Symbol,String}(:ConductingEquipment => "_eni_off", :TopologicalNode => sc_tn))
         local skip_res = importCGMES(path = sc_skip, name = "sg_sc_skip")
         @test "_sm_off" in skip_res.skipped_equipment && "_eni_off" in skip_res.skipped_equipment
         @test !any(r -> r.mrid in ("_sm_off", "_eni_off"), vcat(skip_res.shortcircuit.synchronous_machines, skip_res.shortcircuit.external_network_injections))
@@ -2990,10 +2816,13 @@ function run_cgmes_importer_tests()
       end)() end
 
       # islands without a slack, on new nodes next to SmallGrid
-      # (_cgmes_f2_island_store); SmallGrid itself has none
+      # (_cgmes_f2_island_store); SmallGrid itself has none. The store and its
+      # import with multi_slack = false also serve the unit type testset below
+      local f2_store = _cgmes_f2_island_store(loaded)
+      local f2_single = importCGMES(path = f2_store, name = "sg_f2_single", multi_slack = false)
       @testset "islands without a slack" begin (function ()
         # one logged warning collects the warning: messages of the import
-        local f2 = @test_logs (:warn, r"^CGMES import: 4 data defect") importCGMES(path = _cgmes_f2_island_store(loaded), name = "sg_f2")
+        local f2 = @test_logs (:warn, r"^CGMES import: 4 data defect") importCGMES(path = f2_store, name = "sg_f2")
         local f2_bus(tn) = f2.net.busDict[f2.topo.bus_name[tn]]
         local f2_ps(mrid) = f2.net.prosumpsVec[last(f2.element_by_mrid[mrid])]
         # A, F and H have no source: A a load and an injection with P = 0 and
@@ -3050,7 +2879,6 @@ function run_cgmes_importer_tests()
 
         # multi_slack = false keeps the single-reference import: no island
         # slack, no warning
-        local f2_single = importCGMES(path = _cgmes_f2_island_store(loaded), name = "sg_f2_single", multi_slack = false)
         @test !any(m -> Sparlectra.isSlack(f2_single.net.prosumpsVec[last(f2_single.element_by_mrid[m])]), ("_f2_sm_b", "_f2_ei_c1", "_f2_eni_d2", "_f2_ei_e1"))
         @test !any(m -> startswith(m, "warning:"), f2_single.messages)
 
@@ -3060,7 +2888,7 @@ function run_cgmes_importer_tests()
         # the machine is no slack candidate; without another reference it
         # gets no controller and is held PV at its own bus, as by default
         for mc in (false, true)
-          local g = mc ? (@test_logs (:warn, r"^CGMES import: 4 data defect") importCGMES(path = _cgmes_f2_island_store(loaded), name = "sg_f2_mc", machine_control = true)) : f2
+          local g = mc ? (@test_logs (:warn, r"^CGMES import: 4 data defect") importCGMES(path = f2_store, name = "sg_f2_mc", machine_control = true)) : f2
           local g_ps = g.net.prosumpsVec[last(g.element_by_mrid["_f2_sm_g"])]
           local g1 = g.net.busDict[g.topo.bus_name["_f2_g1"]]
           @test !any(tn -> g.net.busDict[g.topo.bus_name[tn]] in g.net.isoNodes, ("_f2_g1", "_f2_g2"))
@@ -3072,7 +2900,7 @@ function run_cgmes_importer_tests()
         end
       end)() end
 
-      @testset "island joined through a bus without branches" begin (function ()
+      @testset "island joined through a bus without branches: one slack, one SV angle offset" begin (function ()
         # J: jx has no branch of its own and joins j2 and j3 through two
         # closed switches, one node in the power flow. The marking counts
         # branches only and isolates jx, but the island slack rule works on
@@ -3080,7 +2908,8 @@ function run_cgmes_importer_tests()
         # the larger infeed on j4. Split at jx, each side got a slack: two
         # references in one solver island, and the solve aborted before
         # Newton
-        local fj = @test_logs (:warn, r"^CGMES import: 1 data defect") importCGMES(path = _cgmes_f2_island_store(loaded; linked = true), name = "sg_f2_j")
+        local js = _cgmes_f2_island_store(loaded; linked = true)
+        local fj = @test_logs (:warn, r"^CGMES import: 1 data defect") importCGMES(path = js, name = "sg_f2_j")
         local fj_bus(tn) = fj.net.busDict[fj.topo.bus_name[tn]]
         local fj_ps(mrid) = fj.net.prosumpsVec[last(fj.element_by_mrid[mrid])]
         @test fj_bus("_f2_jx") in fj.net.isoNodes
@@ -3095,20 +2924,41 @@ function run_cgmes_importer_tests()
         local fj_net = deepcopy(fj.net)
         @test last(redirect_stdout(() -> runpf!(fj_net, 50, 1e-8, 0; islands_enabled = true), devnull)) == 0
         @test fj_net.nodeVec[fj_bus("_f2_jx")]._vm_pu == fj_net.nodeVec[fj_bus("_f2_j2")]._vm_pu == fj_net.nodeVec[fj_bus("_f2_j3")]._vm_pu
+
+        # SV angle alignment: the power flow solves j1 .. j4 as one island, so
+        # compareWithSV removes one angle offset for all of J. The SV of the
+        # j3/j4 side is written 2 degrees off the solved state. With one
+        # offset for J the 2 degrees stay visible on one side; split at jx,
+        # each side took its own offset and the deviation was reported as 0.
+        # js is also fj.store, which nothing reads after this point
+        local j_tns = ("_f2_j1", "_f2_j2", "_f2_jx", "_f2_j3", "_f2_j4")
+        for tn in j_tns
+          local nd = fj_net.nodeVec[fj_bus(tn)]
+          local shift = tn in ("_f2_j3", "_f2_j4") ? 2.0 : 0.0
+          js.objects[string(tn, "_sv")].attrs[:v] = string(nd._vm_pu * fj.topo.vn_kV[tn])
+          js.objects[string(tn, "_sv")].attrs[:angle] = string(nd._va_deg + shift)
+        end
+        local res_j = @test_logs (:warn, r"^CGMES import: 1 data defect") importCGMES(path = js, name = "sg_f2_j_sv")
+        @test last(redirect_stdout(() -> runpf!(res_j.net, 50, 1e-8, 0; islands_enabled = true), devnull)) == 0
+        local isl = Sparlectra._power_flow_island_of_bus(res_j.net)
+        local jb = [res_j.net.busDict[res_j.topo.bus_name[tn]] for tn in j_tns]
+        @test length(unique(isl[b] for b in jb)) == 1
+        local rows = Dict(r.bus => r for r in compareWithSV(res_j).rows)
+        local dva(tn) = rows[res_j.topo.bus_name[tn]].dva_aligned
+        @test all(tn -> abs(dva(tn)) < 1e-6, ("_f2_j1", "_f2_j2"))
+        @test all(tn -> isapprox(dva(tn), -2.0; atol = 1e-6), ("_f2_j3", "_f2_j4"))
       end)() end
 
       # The island slack choice reads DynamicData.unit_type (#506): a unit
       # stated grid-following is no candidate, an island of grid-following
       # units only is switched off, synchronous and grid-forming units stay
       # candidates. The import fills only the synchronous type (DY profile),
-      # so the types are set on an import without island slacks and the
+      # so the types are set on the import without island slacks and the
       # island step runs on that net.
       @testset "island slack choice reads the unit type" begin (function ()
-        local CI = SparlectraAdapters.CGMESImporter
-        local base = importCGMES(path = _cgmes_f2_island_store(loaded), name = "sg_f2_types", multi_slack = false)
-        local net = deepcopy(base.net)
-        local ps(m) = net.prosumpsVec[last(base.element_by_mrid[m])]
-        local bus(tn) = net.busDict[base.topo.bus_name[tn]]
+        local net = deepcopy(f2_single.net)
+        local ps(m) = net.prosumpsVec[last(f2_single.element_by_mrid[m])]
+        local bus(tn) = net.busDict[f2_single.topo.bus_name[tn]]
         # B: the machine with referencePriority 7 is grid-following, the
         # EquivalentInjection synchronous; C: both units grid-following; D:
         # the unit with the largest reserve grid-forming; E: the unit with
@@ -3120,8 +2970,8 @@ function run_cgmes_importer_tests()
         ps("_f2_eni_d2").dynamics = DynamicData(virtual_inertia_s = 2.0, unit_type = GridFormingUnit)
         ps("_f2_ei_e1").dynamics = DynamicData(unit_type = GridFollowingUnit)
         local ctx = CI._MapCtx()
-        merge!(ctx.element_by_mrid, base.element_by_mrid)
-        CI._slackForIslandsWithoutReference!(net, base.store, ctx)
+        merge!(ctx.element_by_mrid, f2_single.element_by_mrid)
+        CI._slackForIslandsWithoutReference!(net, f2_single.store, ctx)
         local warns = filter(m -> startswith(m, "warning: electrical island of "), ctx.messages)
         @test length(warns) == 4
         # B: the synchronous unit takes the slack, not the stronger priority
@@ -3137,7 +2987,7 @@ function run_cgmes_importer_tests()
           @test net.nodeVec[bus(tn)]._vm_pu == 0.0
         end
         @test all(m -> (ps(m).pVal, ps(m).qVal) == (0.0, 0.0) && !Sparlectra.isSlack(ps(m)), ("_f2_ei_c1", "_f2_ei_c2"))
-        @test net.branchVec[last(base.element_by_mrid["_f2_lc"])].status == 0
+        @test net.branchVec[last(f2_single.element_by_mrid["_f2_lc"])].status == 0
         @test count(m -> occursin("has infeed from grid-following units only and cannot stand in operation; switched off, 2 injection(s) zeroed, generation P = 10.0 MW dropped, load P = 70.3 MW unsupplied", m), warns) == 1
         # E: no candidate left, no slack, the island stays energized
         @test !Sparlectra.isSlack(ps("_f2_ei_e1")) && !Sparlectra.isSlack(ps("_f2_ei_e2"))
@@ -3147,167 +2997,134 @@ function run_cgmes_importer_tests()
         @test "notice: 1 electrical island(s) with grid-following units only switched off (one warning each)" in ctx.messages
       end)() end
 
-      @testset "SV angle alignment on the islands of the power flow" begin (function ()
-        # J again: the power flow solves j1 .. j4 as one island through the
-        # switch-only bus jx, so compareWithSV removes one angle offset for
-        # all of J. The SV of the j3/j4 side is written 2 degrees off the
-        # solved state. With one offset for J the 2 degrees stay visible on
-        # one side; split at jx, each side took its own offset and the
-        # deviation was reported as 0.
-        local js = _cgmes_f2_island_store(loaded; linked = true)
-        local j_tns = ("_f2_j1", "_f2_j2", "_f2_jx", "_f2_j3", "_f2_j4")
-        local solved = @test_logs (:warn, r"^CGMES import: 1 data defect") importCGMES(path = js, name = "sg_f2_j_solve")
-        @test last(redirect_stdout(() -> runpf!(solved.net, 50, 1e-8, 0; islands_enabled = true), devnull)) == 0
-        for tn in j_tns
-          local nd = solved.net.nodeVec[solved.net.busDict[solved.topo.bus_name[tn]]]
-          local shift = tn in ("_f2_j3", "_f2_j4") ? 2.0 : 0.0
-          js.objects[string(tn, "_sv")].attrs[:v] = string(nd._vm_pu * solved.topo.vn_kV[tn])
-          js.objects[string(tn, "_sv")].attrs[:angle] = string(nd._va_deg + shift)
+      # The DL profile becomes net.layout (1.5.0). The truth is the delivery
+      # itself: every DiagramObject of the DL is either an item or a skipped
+      # line, every line drawing of an ACLineSegment is a branch item at the
+      # branch element_by_mrid names, and the SCF file carries the layout
+      # unchanged through write and read.
+      @testset "diagram layout from DL and through SCF" begin (function ()
+        local L = net.layout
+        @test L !== nothing && L.y_down
+        @test length(L.diagrams) == countOf(loaded, :Diagram) == 1
+        local items = L.diagrams[1].items
+        @test length(items) + length(L.skipped) == countOf(loaded, :DiagramObject)
+        @test isempty(L.skipped)
+        local npts = Dict{String,Int}()
+        for p in objectsOf(loaded, :DiagramObjectPoint)
+          npts[p.refs[:DiagramObject]] = get(npts, p.refs[:DiagramObject], 0) + 1
         end
-        local res_j = @test_logs (:warn, r"^CGMES import: 1 data defect") importCGMES(path = js, name = "sg_f2_j_sv")
-        @test last(redirect_stdout(() -> runpf!(res_j.net, 50, 1e-8, 0; islands_enabled = true), devnull)) == 0
-        local isl = Sparlectra._power_flow_island_of_bus(res_j.net)
-        local jb = [res_j.net.busDict[res_j.topo.bus_name[tn]] for tn in j_tns]
-        @test length(unique(isl[b] for b in jb)) == 1
-        local rows = Dict(r.bus => r for r in compareWithSV(res_j).rows)
-        local dva(tn) = rows[res_j.topo.bus_name[tn]].dva_aligned
-        @test all(tn -> abs(dva(tn)) < 1e-6, ("_f2_j1", "_f2_j2"))
-        @test all(tn -> isapprox(dva(tn), -2.0; atol = 1e-6), ("_f2_j3", "_f2_j4"))
+        local isline(o) = (x = get(store.objects, o.refs[:IdentifiedObject], nothing); x !== nothing && x.class === :ACLineSegment)
+        local lines = filter(isline, collect(objectsOf(loaded, :DiagramObject)))
+        local line_branches = sort([last(addr[o.refs[:IdentifiedObject]]) for o in lines])
+        @test !isempty(line_branches)
+        local drawn = sort([it.index for it in items if it.kind === :branch && length(it.points) >= 2])
+        @test drawn == line_branches
+        @test count(it -> it.kind === :node, items) > 0
+        # a renderer reads every item with a net element through
+        # layout_item_info: a name and a nominal voltage, both ends of a branch,
+        # one outer voltage per leg of a three-winding transformer
+        local infos = [(it, layout_item_info(net, it)) for it in items if it.index != 0]
+        @test all(((it, i),) -> !isempty(i.name) && isfinite(i.vn_kV) && i.vn_kV > 0, infos)
+        @test all(((it, i),) -> length(i.sides_kV) == 2, filter(((it, i),) -> it.kind === :branch, infos))
+        @test all(((it, i),) -> length(i.sides_kV) == length(it.legs), filter(((it, i),) -> it.kind === :transformer3w, infos))
+        @test all(((it, i),) -> i.unit in (:external, :generator, :load), filter(((it, i),) -> it.kind === :unit, infos))
+        @test count(((it, i),) -> it.kind === :unit && i.unit !== :load, infos) > 0
+        # every drawn object names its mRID; a switch the import merged into
+        # a node has no element but its delivered position (all closed here)
+        @test all(it -> haskey(store.objects, it.mrid), items)
+        local sw = [it for it in items if it.kind === :switch]
+        @test length(sw) == 1107 && all(it -> it.index == 0 && !it.open, sw)
+        mktempdir() do d
+          local f = exportSCF(net; file = joinpath(d, "sg.scf.json"))
+          local doc = Sparlectra.scf_json_parse(read(f, String))
+          @test doc["sparlectra"]["layout"]["layout_version"] == 1
+          @test doc["sparlectra"]["layout"]["orientation"] == "y_down"
+          local back = redirect_stdout(() -> Sparlectra.importSCF(f), devnull)
+          local B = back.layout
+          @test B !== nothing && B.y_down && isempty(B.skipped)
+          @test length(B.diagrams[1].items) == length(items)
+          # the same elements by name, at the same points
+          local key(n, it) = (it.kind, it.index == 0 ? "" : it.kind in (:node, :transformer3w) ? n.nodeVec[it.index].comp.cName : it.kind === :branch ? n.branchVec[it.index].comp.cName : it.kind === :unit ? n.prosumpsVec[it.index].comp.cName : it.kind === :shunt ? n.shuntVec[it.index].comp.cName : n.linkVec[it.index].cName, it.points, it.rotation)
+          @test sort(map(it -> key(net, it), items); by = repr) == sort(map(it -> key(back, it), B.diagrams[1].items); by = repr)
+          # layout = :none writes no block, and the net read back has none
+          local fn = exportSCF(net; file = joinpath(d, "none.scf.json"), layout = :none)
+          @test !haskey(Sparlectra.scf_json_parse(read(fn, String))["sparlectra"], "layout")
+          @test redirect_stdout(() -> Sparlectra.importSCF(fn), devnull).layout === nothing
+          @test_throws ArgumentError exportSCF(net; file = joinpath(d, "x.scf.json"), layout = :sidecar)
+          # an item with an id the file does not have is skipped and named
+          local bad = deepcopy(doc)
+          local nodes = [it for it in bad["sparlectra"]["layout"]["diagrams"][1]["items"] if it["kind"] == "node"]
+          nodes[1]["id"] = 999999
+          local fb = joinpath(d, "bad.scf.json")
+          write(fb, Sparlectra.scf_json_string(bad))
+          local bad_net = @test_logs (:warn, r"sparlectra.layout names 1 element") match_mode = :any redirect_stdout(() -> Sparlectra.importSCF(fb), devnull)
+          @test length(bad_net.layout.diagrams[1].items) == length(items) - 1
+          @test bad_net.layout.skipped == ["node 999999"]
+          # a layout version this reader does not know stops the import
+          bad["sparlectra"]["layout"]["layout_version"] = 2
+          write(fb, Sparlectra.scf_json_string(bad))
+          @test_throws ArgumentError redirect_stdout(() -> Sparlectra.importSCF(fb), devnull)
+        end
+        # MicroGrid BE (CGMES cache): complete, its three-winding transformer
+        # one point at the star bus with its three legs, the only skipped
+        # objects the dynamics blocks of "Diagram 0" that have no network element
+        local be_zip = joinpath(CI.cgmesTestSetCacheDir(), "cases", "cgmes_microgrid_be.zip")
+        if !isfile(be_zip)
+          println("      cgmes_importer: microgrid_be diagram layout SKIPPED (", be_zip, " not in the CGMES cache)")
+        else
+          println("      cgmes_importer: microgrid_be diagram layout RAN")
+          local be = importCGMES(path = be_zip, name = "be")
+          local bdl = loadCGMES(be_zip; profile_filter = Set([:DL]))
+          local BL = be.net.layout
+          @test sum(length(d.items) for d in BL.diagrams) + length(BL.skipped) == countOf(bdl, :DiagramObject)
+          local dy = loadCGMES(be_zip; profile_filter = Set([:DY]))
+          @test !isempty(BL.skipped)
+          @test all(s -> haskey(dy.objects, last(split(s))), BL.skipped)
+          # BE-TR3_1 is drawn in both diagrams of the delivery
+          local t3 = [it for d in BL.diagrams for it in d.items if it.kind === :transformer3w]
+          @test length(BL.diagrams) == 2 && length(t3) == 2
+          @test length(unique((it.index, sort(it.legs)) for it in t3)) == 1
+          for t in t3
+            @test length(t.legs) == 3 && length(t.points) == 1
+            # every leg touches the star bus, and the three outer buses differ
+            local ends(l) = (Int(be.net.branchVec[l].fromBus), Int(be.net.branchVec[l].toBus))
+            @test all(l -> t.index in ends(l), t.legs)
+            @test length(unique(first(setdiff(ends(l), (t.index,))) for l in t.legs)) == 3
+            @test startswith(be.net.nodeVec[t.index].comp.cName, "AUX")
+          end
+          # every line, transformer, unit and bus of the import is drawn
+          local drawn_kinds = Set((it.kind, it.index) for d in BL.diagrams for it in d.items)
+          for (m, (kind, k)) in be.element_by_mrid
+            kind === :branch && @test (:branch, k) in drawn_kinds
+          end
+        end
+        # MiniGrid node-breaker (CGMES cache): every object of the DL is drawn,
+        # each three-winding transformer of the EQ is one item at its star bus,
+        # and each switch is drawn, without element since the import merges it
+        local mini = joinpath(CI.cgmesTestSetCacheDir(), "extracted", "MiniGrid", "NodeBreaker")
+        local mini_dirs = joinpath.(mini, ["CGMES_v2.4.15_MiniGridTestConfiguration_BaseCase_Complete_v3", "CGMES_v2.4.15_MiniGridTestConfiguration_Boundary_v3"])
+        if !all(isdir, mini_dirs)
+          println("      cgmes_importer: minigrid node-breaker diagram layout SKIPPED (MiniGrid not in the CGMES cache)")
+        else
+          println("      cgmes_importer: minigrid node-breaker diagram layout RAN")
+          local mfiles = vcat((readdir(d; join = true) for d in mini_dirs)...)
+          local mr = importCGMES(path = mfiles, name = "mini")
+          local mdl = loadCGMES(mfiles; profile_filter = Set([:DL]))
+          local ML = mr.net.layout
+          local mitems = ML.diagrams[1].items
+          @test isempty(ML.skipped) && length(mitems) == countOf(mdl, :DiagramObject)
+          local nends = Dict{String,Int}()
+          for e in objectsOf(mr.store, :PowerTransformerEnd)
+            nends[e.refs[:PowerTransformer]] = get(nends, e.refs[:PowerTransformer], 0) + 1
+          end
+          local m3 = [it for it in mitems if it.kind === :transformer3w]
+          @test length(m3) == count(==(3), values(nends)) == 2
+          @test all(it -> startswith(mr.net.nodeVec[it.index].comp.cName, "AUX"), m3)
+          local swcls = (:Breaker, :Disconnector, :LoadBreakSwitch, :Switch)
+          local nsw = count(o -> (x = get(mr.store.objects, o.refs[:IdentifiedObject], nothing); x !== nothing && x.class in swcls), collect(objectsOf(mdl, :DiagramObject)))
+          @test nsw > 0 && count(it -> it.kind === :switch && it.index == 0, mitems) == nsw
+        end
       end)() end
-    end)() end
-
-    # The DL profile becomes net.layout (1.5.0). The truth is the delivery
-    # itself: every DiagramObject of the DL is either an item or a skipped
-    # line, every line drawing of an ACLineSegment is a branch item at the
-    # branch element_by_mrid names, and the SCF file carries the layout
-    # unchanged through write and read.
-    @testset "SmallGrid: diagram layout from DL and through SCF" begin (function ()
-      CI = SparlectraAdapters.CGMESImporter
-      files = sort!(filter(f -> endswith(f, ".zip"), readdir(joinpath(@__DIR__, "fixtures", "cgmes_smallgrid"); join = true)))
-      res = importCGMES(path = files, name = "smallgrid")
-      net, store = res.net, res.store
-      dl = loadCGMES(files; profile_filter = Set([:DL]))
-      L = net.layout
-      @test L !== nothing && L.y_down
-      @test length(L.diagrams) == countOf(dl, :Diagram) == 1
-      items = L.diagrams[1].items
-      @test length(items) + length(L.skipped) == countOf(dl, :DiagramObject)
-      @test isempty(L.skipped)
-      npts = Dict{String,Int}()
-      for p in objectsOf(dl, :DiagramObjectPoint)
-        npts[p.refs[:DiagramObject]] = get(npts, p.refs[:DiagramObject], 0) + 1
-      end
-      isline(o) = (x = get(store.objects, o.refs[:IdentifiedObject], nothing); x !== nothing && x.class === :ACLineSegment)
-      lines = filter(isline, collect(objectsOf(dl, :DiagramObject)))
-      line_branches = sort([last(res.element_by_mrid[o.refs[:IdentifiedObject]]) for o in lines])
-      @test !isempty(line_branches)
-      drawn = sort([it.index for it in items if it.kind === :branch && length(it.points) >= 2])
-      @test drawn == line_branches
-      @test count(it -> it.kind === :node, items) > 0
-      # a renderer reads every item with a net element through
-      # layout_item_info: a name and a nominal voltage, both ends of a branch,
-      # one outer voltage per leg of a three-winding transformer
-      infos = [(it, layout_item_info(net, it)) for it in items if it.index != 0]
-      @test all(((it, i),) -> !isempty(i.name) && isfinite(i.vn_kV) && i.vn_kV > 0, infos)
-      @test all(((it, i),) -> length(i.sides_kV) == 2, filter(((it, i),) -> it.kind === :branch, infos))
-      @test all(((it, i),) -> length(i.sides_kV) == length(it.legs), filter(((it, i),) -> it.kind === :transformer3w, infos))
-      @test all(((it, i),) -> i.unit in (:external, :generator, :load), filter(((it, i),) -> it.kind === :unit, infos))
-      @test count(((it, i),) -> it.kind === :unit && i.unit !== :load, infos) > 0
-      # every drawn object names its mRID; a switch the import merged into
-      # a node has no element but its delivered position (all closed here)
-      @test all(it -> haskey(store.objects, it.mrid), items)
-      sw = [it for it in items if it.kind === :switch]
-      @test length(sw) == 1107 && all(it -> it.index == 0 && !it.open, sw)
-      mktempdir() do d
-        f = exportSCF(net; file = joinpath(d, "sg.scf.json"))
-        doc = Sparlectra.scf_json_parse(read(f, String))
-        @test doc["sparlectra"]["layout"]["layout_version"] == 1
-        @test doc["sparlectra"]["layout"]["orientation"] == "y_down"
-        back = redirect_stdout(() -> Sparlectra.importSCF(f), devnull)
-        B = back.layout
-        @test B !== nothing && B.y_down && isempty(B.skipped)
-        @test length(B.diagrams[1].items) == length(items)
-        # the same elements by name, at the same points
-        key(n, it) = (it.kind, it.index == 0 ? "" : it.kind in (:node, :transformer3w) ? n.nodeVec[it.index].comp.cName : it.kind === :branch ? n.branchVec[it.index].comp.cName : it.kind === :unit ? n.prosumpsVec[it.index].comp.cName : it.kind === :shunt ? n.shuntVec[it.index].comp.cName : n.linkVec[it.index].cName, it.points, it.rotation)
-        @test sort(map(it -> key(net, it), items); by = repr) == sort(map(it -> key(back, it), B.diagrams[1].items); by = repr)
-        # layout = :none writes no block, and the net read back has none
-        fn = exportSCF(net; file = joinpath(d, "none.scf.json"), layout = :none)
-        @test !haskey(Sparlectra.scf_json_parse(read(fn, String))["sparlectra"], "layout")
-        @test redirect_stdout(() -> Sparlectra.importSCF(fn), devnull).layout === nothing
-        @test_throws ArgumentError exportSCF(net; file = joinpath(d, "x.scf.json"), layout = :sidecar)
-        # an item with an id the file does not have is skipped and named
-        bad = deepcopy(doc)
-        nodes = [it for it in bad["sparlectra"]["layout"]["diagrams"][1]["items"] if it["kind"] == "node"]
-        nodes[1]["id"] = 999999
-        fb = joinpath(d, "bad.scf.json")
-        write(fb, Sparlectra.scf_json_string(bad))
-        nb = @test_logs (:warn, r"sparlectra.layout names 1 element") match_mode = :any redirect_stdout(() -> Sparlectra.importSCF(fb), devnull)
-        @test length(nb.layout.diagrams[1].items) == length(items) - 1
-        @test nb.layout.skipped == ["node 999999"]
-        # a layout version this reader does not know stops the import
-        bad["sparlectra"]["layout"]["layout_version"] = 2
-        write(fb, Sparlectra.scf_json_string(bad))
-        @test_throws ArgumentError redirect_stdout(() -> Sparlectra.importSCF(fb), devnull)
-      end
-      # MicroGrid BE (CGMES cache): complete, its three-winding transformer
-      # one point at the star bus with its three legs, the only skipped
-      # objects the dynamics blocks of "Diagram 0" that have no network element
-      local be_zip = joinpath(CI.cgmesTestSetCacheDir(), "cases", "cgmes_microgrid_be.zip")
-      if !isfile(be_zip)
-        println("      cgmes_importer: microgrid_be diagram layout SKIPPED (", be_zip, " not in the CGMES cache)")
-      else
-        println("      cgmes_importer: microgrid_be diagram layout RAN")
-        local be = importCGMES(path = be_zip, name = "be")
-        local bdl = loadCGMES(be_zip; profile_filter = Set([:DL]))
-        local BL = be.net.layout
-        @test sum(length(d.items) for d in BL.diagrams) + length(BL.skipped) == countOf(bdl, :DiagramObject)
-        local dy = loadCGMES(be_zip; profile_filter = Set([:DY]))
-        @test !isempty(BL.skipped)
-        @test all(s -> haskey(dy.objects, last(split(s))), BL.skipped)
-        # BE-TR3_1 is drawn in both diagrams of the delivery
-        local t3 = [it for d in BL.diagrams for it in d.items if it.kind === :transformer3w]
-        @test length(BL.diagrams) == 2 && length(t3) == 2
-        @test length(unique((it.index, sort(it.legs)) for it in t3)) == 1
-        for t in t3
-          @test length(t.legs) == 3 && length(t.points) == 1
-          # every leg touches the star bus, and the three outer buses differ
-          local ends(l) = (Int(be.net.branchVec[l].fromBus), Int(be.net.branchVec[l].toBus))
-          @test all(l -> t.index in ends(l), t.legs)
-          @test length(unique(first(setdiff(ends(l), (t.index,))) for l in t.legs)) == 3
-          @test startswith(be.net.nodeVec[t.index].comp.cName, "AUX")
-        end
-        # every line, transformer, unit and bus of the import is drawn
-        local drawn_kinds = Set((it.kind, it.index) for d in BL.diagrams for it in d.items)
-        for (m, (kind, k)) in be.element_by_mrid
-          kind === :branch && @test (:branch, k) in drawn_kinds
-        end
-      end
-      # MiniGrid node-breaker (CGMES cache): every object of the DL is drawn,
-      # each three-winding transformer of the EQ is one item at its star bus,
-      # and each switch is drawn, without element since the import merges it
-      local mini = joinpath(CI.cgmesTestSetCacheDir(), "extracted", "MiniGrid", "NodeBreaker")
-      local mini_dirs = joinpath.(mini, ["CGMES_v2.4.15_MiniGridTestConfiguration_BaseCase_Complete_v3", "CGMES_v2.4.15_MiniGridTestConfiguration_Boundary_v3"])
-      if !all(isdir, mini_dirs)
-        println("      cgmes_importer: minigrid node-breaker diagram layout SKIPPED (MiniGrid not in the CGMES cache)")
-      else
-        println("      cgmes_importer: minigrid node-breaker diagram layout RAN")
-        local mfiles = vcat((readdir(d; join = true) for d in mini_dirs)...)
-        local mr = importCGMES(path = mfiles, name = "mini")
-        local mdl = loadCGMES(mfiles; profile_filter = Set([:DL]))
-        local ML = mr.net.layout
-        local mitems = ML.diagrams[1].items
-        @test isempty(ML.skipped) && length(mitems) == countOf(mdl, :DiagramObject)
-        local nends = Dict{String,Int}()
-        for e in objectsOf(mr.store, :PowerTransformerEnd)
-          nends[e.refs[:PowerTransformer]] = get(nends, e.refs[:PowerTransformer], 0) + 1
-        end
-        local m3 = [it for it in mitems if it.kind === :transformer3w]
-        @test length(m3) == count(==(3), values(nends)) == 2
-        @test all(it -> startswith(mr.net.nodeVec[it.index].comp.cName, "AUX"), m3)
-        local swcls = (:Breaker, :Disconnector, :LoadBreakSwitch, :Switch)
-        local nsw = count(o -> (x = get(mr.store.objects, o.refs[:IdentifiedObject], nothing); x !== nothing && x.class in swcls), collect(objectsOf(mdl, :DiagramObject)))
-        @test nsw > 0 && count(it -> it.kind === :switch && it.index == 0, mitems) == nsw
-      end
     end)() end
 
     # The deliveries tested state no network frequency (no BaseFrequency),

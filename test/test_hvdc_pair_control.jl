@@ -95,8 +95,9 @@ function run_hvdc_pair_control_tests()
   end)() end
 
   @testset "transfer target and exact pairing invariant" begin (function ()
+    # the rating of 150 MW does not bind at 100 MW
     net, f_idx, t_idx = _build_hvdc_two_area_net("hvdc_transfer")
-    addHvdcPairControl!(net; from_bus = "B2", to_bus = "B4", p_transfer_mw = 100.0, loss_mw = 4.0, loss_fraction = 0.05)
+    addHvdcPairControl!(net; from_bus = "B2", to_bus = "B4", p_transfer_mw = 100.0, loss_mw = 4.0, loss_fraction = 0.05, p_rating_mw = 150.0)
     result = _hvdc_run!(net)
     @test result.converged == true
     @test result.status == :converged
@@ -110,8 +111,23 @@ function run_hvdc_pair_control_tests()
     @test only(rows).p_transfer_mw == 100.0
     @test only(rows).loss_mw == 9.0
     @test only(rows).to_p_mw == 91.0
-    # both islands solved with their own references
-    @test result.powerflow_solves >= 1
+    # result surface: actuator range, report row, and the slack outcomes
+    # written back to the parent net
+    act = only(filter(e -> e.actuator == :hvdc_p_transfer_mw, controllableElements(net)))
+    @test act.quantity == :hvdc_transfer && act.actuator_min == -150.0 && act.actuator_max == 150.0
+    link_row = only(buildACPFlowReport(net; ite = 1, converged = true).hvdc_links)
+    @test link_row.mode == :setpoint && link_row.p_from_MW == 100.0 && link_row.loss_MW == 9.0
+    for n in net.nodeVec
+      Sparlectra.getNodeType(n) == Sparlectra.Slack || continue
+      @test n._pƩGen !== nothing && n._qƩGen !== nothing
+    end
+    # reversed transfer: a negative target swaps the sending side
+    net_v, fv_idx, tv_idx = _build_hvdc_two_area_net("hvdc_reverse"; seed_from_p = 0.0, seed_to_p = 0.0)
+    addHvdcPairControl!(net_v; from_bus = "B2", to_bus = "B4", p_transfer_mw = -60.0, loss_mw = 2.0)
+    result_v = _hvdc_run!(net_v)
+    @test result_v.converged == true
+    @test net_v.prosumpsVec[fv_idx].pVal == 60.0
+    @test net_v.prosumpsVec[tv_idx].pVal == -62.0
     # rating clamp: a target above the rating stops at the rating, the
     # controller reports at_limit and counts as done for the framework
     net_r, fr_idx, tr_idx = _build_hvdc_two_area_net("hvdc_rating")
@@ -121,33 +137,12 @@ function run_hvdc_pair_control_tests()
     @test (net_r.prosumpsVec[fr_idx].pVal, net_r.prosumpsVec[tr_idx].pVal) == (-100.0, 96.0)
     @test ctrl_r.at_limit && ctrl_r.status == :at_limit && !ctrl_r.converged
     @test result_r.converged == true
-    # result surface: actuator range, report row, the fixed row of a Stage-0
-    # link, and the slack outcomes written back to the parent net
-    net_s, _, _ = _build_hvdc_two_area_net("hvdc_rows")
-    addHvdcPairControl!(net_s; from_bus = "B2", to_bus = "B4", p_transfer_mw = 80.0, loss_mw = 3.0, p_rating_mw = 150.0)
-    _hvdc_run!(net_s)
-    act = only(filter(e -> e.actuator == :hvdc_p_transfer_mw, controllableElements(net_s)))
-    @test act.quantity == :hvdc_transfer && act.actuator_min == -150.0 && act.actuator_max == 150.0
-    link_row = only(buildACPFlowReport(net_s; ite = 1, converged = true).hvdc_links)
-    @test link_row.mode == :setpoint && link_row.p_from_MW == 80.0 && link_row.loss_MW == 3.0
+    # the fixed row of a Stage-0 link
     net_s0, _, _ = _build_hvdc_two_area_net("hvdc_rows_stage0")
     link = addHvdcLink!(net_s0; from_bus = "B2", to_bus = "B4")
     @test link.source == :api && link.controller_name === nothing
     row0 = only(Sparlectra._hvdc_link_flow_rows(net_s0))
     @test row0.mode == :fixed && row0.p_from_MW == 80.0 && row0.p_to_MW == 76.0 && row0.loss_MW == 4.0
-    for n in net_s.nodeVec
-      Sparlectra.getNodeType(n) == Sparlectra.Slack || continue
-      @test n._pƩGen !== nothing && n._qƩGen !== nothing
-    end
-  end)() end
-
-  @testset "reversed transfer" begin (function ()
-    net, f_idx, t_idx = _build_hvdc_two_area_net("hvdc_reverse"; seed_from_p = 0.0, seed_to_p = 0.0)
-    addHvdcPairControl!(net; from_bus = "B2", to_bus = "B4", p_transfer_mw = -60.0, loss_mw = 2.0)
-    result = _hvdc_run!(net)
-    @test result.converged == true
-    @test net.prosumpsVec[f_idx].pVal == 60.0
-    @test net.prosumpsVec[t_idx].pVal == -62.0
   end)() end
 
   @testset "voltage-target side reaches the setpoint" begin (function ()

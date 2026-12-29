@@ -77,7 +77,6 @@ function run_dtf_importer_tests()
     @test pu.b ≈ -1.0e-5 * zbase
 
     net = SparlectraAdapters.DTFImporter.build_net(case)
-    @test net isa Sparlectra.Net
     @test length(net.trafos) == 1
     @test length(net.branchVec) == 1
     winding = only(net.trafos).side1
@@ -98,34 +97,11 @@ function run_dtf_importer_tests()
     @test zero_g_net.branchVec[1].g_pu == 0.0
     @test Sparlectra.bus_shunt_totals_pu(zero_g_net).total_g_pu ≈ 0.0
 
-    @test length(case.outages) == 1
-    @test only(case.outages).from == "PV"
-    @test length(case.trailing_records) == 1
-
     # The classic result print shows `net.name` as "Case"; it must reflect the
     # originating file name, not a free-text description card from the file.
     named_net = SparlectraAdapters.DTFImporter.build_net(_synthetic_dtf_case(path = "/some/dir/FOR001B.DAT"))
     @test named_net.name == "FOR001B.DAT"
     @test net.name == "synthetic"
-  end)() end
-
-  # SCF export of a DTF-sourced net (issue #342): the writer is net-based,
-  # not format-based, so a DTF import must reach the case format with its
-  # reference names and its tap data intact.
-  @testset "SCF export of a DTF-sourced net" begin (function ()
-    dtf_net = SparlectraAdapters.DTFImporter.build_net(_synthetic_dtf_case_with_tap_control(longitudinal_range_percent = 10.0, actual_tap_step = 7, max_tap_step = 10))
-    root = Sparlectra.net_to_scf(dtf_net; source_format = "dtf", source_reference = "synthetic")
-    @test root["sparlectra"]["meta"]["source_format"] == "dtf"
-    # bus reference names (the DTF station names) survive the export
-    names = Set(String(e["name"]) for e in values(root["sparlectra"]["extra"]))
-    @test all(bus -> bus in names, keys(dtf_net.busDict))
-    # the transformer reaches data.generic_branch with a live ratio
-    @test haskey(root["data"], "generic_branch")
-    @test all(r -> r["k"] > 0.0, root["data"]["generic_branch"])
-    d = mktempdir()
-    a = exportSCF(dtf_net; file = joinpath(d, "a.scf.json"), source_format = "dtf")
-    b = exportSCF(dtf_net; file = joinpath(d, "b.scf.json"), source_format = "dtf")
-    @test read(a, String) == read(b, String)
   end)() end
 
   @testset "native DTF importer honors configured tap-changer model" begin (function ()
@@ -167,7 +143,8 @@ function run_dtf_importer_tests()
 
   # The shipped demo deck: the text path of the importer on a file every
   # checkout has (the decks of the testsets below are local files). Cards
-  # in fixed columns, a transformer control with its typed model, an outage
+  # in fixed columns, a transformer control with its typed model, the SCF
+  # export with its reference names and tap data (issue #342), an outage
   # record that resolves to one branch.
   @testset "shipped demo deck sp_dtf5" begin (function ()
     deck = joinpath(dirname(@__DIR__), "data", "dtf_demo", "sp_dtf5.DAT")
@@ -179,6 +156,14 @@ function run_dtf_importer_tests()
     @test (control.from, control.to, control.longitudinal_range_percent, control.max_tap_step, control.actual_tap_step) == ("SUED", "STADT", 16.0, 8, 2)
     net = SparlectraAdapters.DTFImporter.build_net(case)
     @test only(net.trafos).side1.phase_taps !== nothing
+    root = Sparlectra.net_to_scf(net; source_format = "dtf", source_reference = "sp_dtf5")
+    @test root["sparlectra"]["meta"]["source_format"] == "dtf"
+    # bus reference names (the DTF station names) survive the export
+    names = Set(String(e["name"]) for e in values(root["sparlectra"]["extra"]))
+    @test all(bus -> bus in names, keys(net.busDict))
+    # the transformer reaches data.generic_branch with a live ratio
+    @test haskey(root["data"], "generic_branch")
+    @test all(r -> r["k"] > 0.0, root["data"]["generic_branch"])
     ite, erg = runpf!(net, 50, 1e-8, 0)
     @test erg == 0
     vm = Dict(name => net.nodeVec[idx]._vm_pu for (name, idx) in net.busDict)
@@ -216,17 +201,18 @@ function run_dtf_importer_tests()
   # The slack name of the size card is what follows its counts, not its
   # last word: a bus name may hold a blank, and some decks carry a fifth
   # number before the name. The deck is the demo deck with its slack bus
-  # renamed; a name read in part names no bus of the deck.
+  # renamed; a name read in part names no bus of the deck. The plain name is
+  # the demo deck itself, checked above.
   @testset "slack name of the size card" begin (function ()
     deck_text = read(joinpath(dirname(@__DIR__), "data", "dtf_demo", "sp_dtf5.DAT"), String)
     d = mktempdir()
-    for (label, size_card, name) in [
-      ("four counts, plain name", "    5    6    0    1  NORD", "NORD"),
-      ("four counts, a blank in the name", "    5    6    0    1  NORD A", "NORD A"),
-      ("five numbers, a blank in the name", "    5    6    0    1    0     NORD A", "NORD A"),
+    name = "NORD A"
+    for (label, size_card) in [
+      ("four counts, a blank in the name", "    5    6    0    1  NORD A"),
+      ("five numbers, a blank in the name", "    5    6    0    1    0     NORD A"),
     ]
       text = replace(deck_text, "    5    6    0    1  NORD" => size_card)
-      name == "NORD" || (text = replace(text, "NORD    " => "NORD A  "))
+      text = replace(text, "NORD    " => "NORD A  ")
       path = joinpath(d, "slack.DAT")
       write(path, text)
       case = SparlectraAdapters.DTFImporter.read_dtf(path)

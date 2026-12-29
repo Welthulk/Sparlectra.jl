@@ -57,9 +57,14 @@ function run_terminal_status_tests()
     setBranchStatus!(br, true)
   end)() end
 
-  @testset "dangling-node reference anchor: line, open at to" begin (function ()
+  @testset "line open at to: island report, dangling-node reference anchor, report columns" begin (function ()
     # reduction under test
     net = _ts_line_net("ts_anchor"; to_status = 0)
+    # island report before the solve: the open-side bus is isolated
+    @test net.busDict["B"] in net.isoNodes
+    islands = Sparlectra.detect_ac_islands(net)
+    @test length(islands.rows) == 1
+    @test islands.rows[1].n_bus == 1
     ite, erg = runpf!(net, 30, 1e-12, 0)
     @test erg == 0
     calcNetLosses!(net)
@@ -91,6 +96,14 @@ function run_terminal_status_tests()
     @test br.tBranchFlow.pFlow == 0.0 && br.tBranchFlow.qFlow == 0.0
     # loss bookkeeping: branch loss equals the closed-terminal power
     @test isapprox(br.pLosses, br.fBranchFlow.pFlow; atol = 1e-12)
+    # result surface: report columns of the open terminal
+    rep = buildACPFlowReport(net; ite = 1, converged = true)
+    row = only(rep.branches)
+    @test row.terminal_state == :open_to
+    @test !ismissing(row.open_end_vm_pu) && row.open_end_vm_pu > 1.0
+    # SE guard: a flow measurement on the partial branch is rejected
+    meas = [Sparlectra.Measurement(typ = Sparlectra.PflowMeas, value = 0.0, sigma = 0.01, branchIdx = 1, direction = :from, id = "bad")]
+    @test_throws ErrorException with_state_estimation_config(() -> runse!(net, meas); max_iter = 10, tol = 1e-6)
   end)() end
 
   @testset "dangling-node reference anchor: transformer, both sides" begin (function ()
@@ -189,28 +202,6 @@ function run_terminal_status_tests()
     _, erg3 = runpf!(net, 30, 1e-10, 0)
     @test erg3 == 0
     @test isapprox(get_bus_vm_pu(net, "B"), vm_b_closed; atol = 1e-9)
-  end)() end
-
-  @testset "island report: open-side bus is isolated" begin (function ()
-    net = _ts_line_net("ts_iso"; to_status = 0, load_at_b = false)
-    @test net.busDict["B"] in net.isoNodes
-    report = Sparlectra.detect_ac_islands(net)
-    @test length(report.rows) == 1
-    @test report.rows[1].n_bus == 1
-  end)() end
-
-  @testset "result surface: report columns of an open terminal" begin (function ()
-    net = _ts_line_net("ts_results"; to_status = 0)
-    _, erg = runpf!(net, 30, 1e-10, 0)
-    @test erg == 0
-    calcNetLosses!(net)
-    rep = buildACPFlowReport(net; ite = 1, converged = true)
-    row = only(rep.branches)
-    @test row.terminal_state == :open_to
-    @test !ismissing(row.open_end_vm_pu) && row.open_end_vm_pu > 1.0
-    # SE guard: a flow measurement on the partial branch is rejected
-    meas = [Sparlectra.Measurement(typ = Sparlectra.PflowMeas, value = 0.0, sigma = 0.01, branchIdx = 1, direction = :from, id = "bad")]
-    @test_throws ErrorException with_state_estimation_config(() -> runse!(net, meas); max_iter = 10, tol = 1e-6)
   end)() end
   return true
 end

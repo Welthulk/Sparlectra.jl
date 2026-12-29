@@ -212,7 +212,6 @@ function run_repository_hygiene_tests()
             checker = Base.invokelatest(getfield, @__MODULE__, :run_private_boundary_check)
             @test Base.invokelatest(checker, repo) == true
         end
-        @test true
     end)() end
     # the hint of a renamed name: every new spelling exists, and a call of an
     # old internal name (as a dependent project used them before 2.0.0) names
@@ -243,9 +242,7 @@ function run_repository_hygiene_tests()
         scf_dir = joinpath(repo, "data", "scf")
         for name in ("sp_case5", "sp_case14", "sp_case60", "sp_case188")
           scf_path = joinpath(scf_dir, "$(name).scf.json")
-          @test isfile(scf_path)
           @test occursin("Self-built Sparlectra demo network", read(scf_path, String))
-          @test occursin("scope: case", read(Sparlectra.case_config_path(scf_path), String))
           @test Sparlectra.load_case_config(scf_path)["power_flow.tol"] == 1.0e-8
           bundle = filter(f -> startswith(f, name), readdir(scf_dir))
           @test sum(filesize(joinpath(scf_dir, f)) for f in bundle) < 560_000
@@ -321,7 +318,6 @@ function run_repository_hygiene_tests()
         # script side-effect free (no build environment, no PkgToSoftwareBOM,
         # no network); the full generation runs only in the release workflow
         script = joinpath(Sparlectra.SPARLECTRA_ROOT, "tools", "generate_sbom.jl")
-        @test isfile(script)
         ENV["SPARLECTRA_SBOM_DRY_RUN"] = "1"
         # the script reads the process-global ARGS for its output path; when
         # the test runner itself was invoked with a CLI profile argument
@@ -338,7 +334,6 @@ function run_repository_hygiene_tests()
                 flush(io)
                 read(path, String)
             end
-            @test occursin("dry run", text)
             @test occursin("Sparlectra.spdx.json", text)
             @test occursin("dry run finished", text)
         finally

@@ -108,11 +108,6 @@ function run_legacy_upfc_control_tests()
         # both interchange exports now SUCCEED on the compensated net, writing the
         # base impedance instead of rejecting the negative-r operating point
         mktempdir() do d
-          base_ok = _build_upfc_mesh()
-          runpf!(base_ok, 30, 1e-8, 0)
-          calcNetLosses!(base_ok)
-          writeCGMESFiles(base_ok; path = mkpath(joinpath(d, "base_cgmes")))
-          writeMatpowerCasefile(base_ok, joinpath(d, "base.m"))
           calcNetLosses!(net)
           @test (writeCGMESFiles(net; path = mkpath(joinpath(d, "upfc_cgmes"))); true)
           @test (writeMatpowerCasefile(net, joinpath(d, "upfc.m")); true)

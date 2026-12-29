@@ -246,18 +246,28 @@ function netDiagramSVG(net::Sparlectra.Net; diagram::Integer = 1, width::Real = 
     title = string("<title>", _sld_esc(info.name), "</title>")
     pts = [(X(x), Y(y)) for (x, y) in it.points]
     x0, y0 = first(pts)
-    poly(w) = string("<polyline points=\"", join((string(_sld_num(x), ",", _sld_num(y)) for (x, y) in pts), " "), "\" fill=\"none\" stroke=\"", c, "\" stroke-width=\"", w, "\"")
+    points = join((string(_sld_num(x), ",", _sld_num(y)) for (x, y) in pts), " ")
+    poly(w) = string("<polyline points=\"", points, "\" fill=\"none\" stroke=\"", c, "\" stroke-width=\"", w, "\"")
+    # A thin line, a small square and a dot are hard to hit with the mouse.
+    # Each gets an invisible, wider pointer target right before it (class
+    # sld-hit, zoom.jl): it shows the same tooltip, lights the element up
+    # under the pointer, and a page takes a click on it for the element that
+    # follows. Symbols carry theirs inside their group (sld-pad).
+    hitline(tip) = string("<polyline class=\"sld-hit\" points=\"", points, "\" fill=\"none\" stroke=\"#fff\" stroke-width=\"", _SLD_HIT_WIDTH, "\" pointer-events=\"stroke\">", tip, "</polyline>\n")
+    pad = isempty(attrs) ? "" : string("<circle class=\"sld-pad\" r=\"", _SLD_HIT_RADIUS, "\" fill=\"none\" pointer-events=\"all\"/>")
     if link != 0
       ln = net.linkVec[link]
       open = ln.status != 1
-      print(io, poly(2), " data-link=\"", link, "\" style=\"cursor:pointer\"", open ? " class=\"sld-off\"" : _heat_attrs(NaN, hl[j]), "><title>", _sld_esc(ln.cName), open ? " (open)" : "", "</title></polyline>\n")
+      tip = string("<title>", _sld_esc(ln.cName), open ? " (open)" : "", "</title>")
+      print(io, hitline(tip), poly(2), " data-link=\"", link, "\" style=\"cursor:pointer\"", open ? " class=\"sld-off\"" : _heat_attrs(NaN, hl[j]), ">", tip, "</polyline>\n")
     elseif it.kind === :wire
       print(io, poly(1), " opacity=\"0.7\"/>\n")
     elseif it.kind === :node
       if length(pts) >= 2
-        print(io, poly(5), attrs, ">", title, "</polyline>\n")
+        print(io, isempty(attrs) ? "" : hitline(title), poly(5), attrs, ">", title, "</polyline>\n")
       else
         # a junction dot keeps its size around its own middle (sld-mid)
+        isempty(attrs) || print(io, "<circle class=\"sld-hit sld-mid\" cx=\"", _sld_num(x0), "\" cy=\"", _sld_num(y0), "\" r=\"", _SLD_HIT_RADIUS - 2, "\" fill=\"none\" pointer-events=\"all\">", title, "</circle>\n")
         print(io, "<circle cx=\"", _sld_num(x0), "\" cy=\"", _sld_num(y0), "\" r=\"3\" fill=\"", c, "\"", _sld_with_class(attrs, "sld-mid"), ">", title, "</circle>\n")
       end
       # the bus name above the start of the busbar at 11 screen pixels,
@@ -267,9 +277,10 @@ function netDiagramSVG(net::Sparlectra.Net; diagram::Integer = 1, width::Real = 
       # a line out of service is drawn dotted (sld-off, zoom.jl); the script
       # of legend.jl marks lines without flow in the run and names both kinds
       if it.index != 0 && net.branchVec[it.index].status != 1
-        print(io, poly(2), _sld_with_class(attrs, "sld-off"), "><title>", _sld_esc(info.name), " (out of service)</title></polyline>\n")
+        tip = string("<title>", _sld_esc(info.name), " (out of service)</title>")
+        print(io, hitline(tip), poly(2), _sld_with_class(attrs, "sld-off"), ">", tip, "</polyline>\n")
       else
-        print(io, poly(2), attrs, ">", title, "</polyline>\n")
+        print(io, isempty(attrs) ? "" : hitline(title), poly(2), attrs, ">", title, "</polyline>\n")
       end
     elseif it.kind === :branch || it.kind === :transformer3w
       # transformer symbol at its point, turned by its rotation; an item
@@ -294,19 +305,21 @@ function netDiagramSVG(net::Sparlectra.Net; diagram::Integer = 1, width::Real = 
         swattrs = string(swattrs, " data-mrid=\"", _sld_esc(it.mrid), "\" data-open=\"", info.open, "\"")
       end
       swtitle = it.index == 0 && !isempty(it.mrid) ? string("<title>", _sld_esc(it.mrid), info.open ? " (open)" : "", "</title>") : title
+      hs = h + 5.0
+      isempty(swattrs) || print(io, "<rect class=\"sld-hit sld-mid\" x=\"", _sld_num(x0 - hs), "\" y=\"", _sld_num(y0 - hs), "\" width=\"", _sld_num(2hs), "\" height=\"", _sld_num(2hs), "\" fill=\"none\" pointer-events=\"all\">", swtitle, "</rect>\n")
       print(io, "<rect class=\"sld-mid\" x=\"", _sld_num(x0 - h), "\" y=\"", _sld_num(y0 - h), "\" width=\"", _sld_num(2h), "\" height=\"", _sld_num(2h), "\" fill=\"", fill, "\" stroke=\"#e6edf3\" stroke-width=\"1.5\"", swattrs, ">", swtitle, "</rect>\n")
     elseif it.kind === :unit
       foot = _sld_foot(_sld_bus(net, it), (x0, y0), bars)
       print(io, _sld_connection(foot, (x0, y0), wires, c))
       if info.unit === :generator || info.unit === :external
         label = info.unit === :external ? "E" : "G"
-        print(io, "<g transform=\"translate(", _sld_num(x0), ",", _sld_num(y0), ")\"", attrs, ">", title, sym(string(_sld_infeed_arrow(foot, (x0, y0), c), "<circle r=\"7\" fill=\"", _SLD_BG, "\" stroke=\"", c, "\" stroke-width=\"2\"/><text y=\"3.5\" fill=\"", c, "\" font-size=\"9\" font-family=\"monospace\" text-anchor=\"middle\">", label, "</text>")), "</g>\n")
+        print(io, "<g transform=\"translate(", _sld_num(x0), ",", _sld_num(y0), ")\"", attrs, ">", title, sym(string(pad, _sld_infeed_arrow(foot, (x0, y0), c), "<circle r=\"7\" fill=\"", _SLD_BG, "\" stroke=\"", c, "\" stroke-width=\"2\"/><text y=\"3.5\" fill=\"", c, "\" font-size=\"9\" font-family=\"monospace\" text-anchor=\"middle\">", label, "</text>")), "</g>\n")
       else
-        print(io, "<g transform=\"translate(", _sld_num(x0), ",", _sld_num(y0), ") rotate(", _sld_num(it.rotation), ")\"", attrs, ">", title, sym(string("<path d=\"M0,-6 L0,6 M-4,1 L0,6 L4,1\" fill=\"none\" stroke=\"", c, "\" stroke-width=\"1.5\" pointer-events=\"all\"/>")), "</g>\n")
+        print(io, "<g transform=\"translate(", _sld_num(x0), ",", _sld_num(y0), ") rotate(", _sld_num(it.rotation), ")\"", attrs, ">", title, sym(string(pad, "<path d=\"M0,-6 L0,6 M-4,1 L0,6 L4,1\" fill=\"none\" stroke=\"", c, "\" stroke-width=\"1.5\" pointer-events=\"all\"/>")), "</g>\n")
       end
     elseif it.kind === :shunt
       print(io, _sld_connection(_sld_foot(_sld_bus(net, it), (x0, y0), bars), (x0, y0), wires, c))
-      print(io, "<g transform=\"translate(", _sld_num(x0), ",", _sld_num(y0), ") rotate(", _sld_num(it.rotation), ")\"", attrs, ">", title, sym(string("<rect x=\"-5\" y=\"-2\" width=\"10\" height=\"4\" fill=\"", _SLD_BG, "\"/><path d=\"M-5,-2 L5,-2 M-5,2 L5,2 M0,-7 L0,-2\" fill=\"none\" stroke=\"", c, "\" stroke-width=\"1.5\" pointer-events=\"all\"/>")), "</g>\n")
+      print(io, "<g transform=\"translate(", _sld_num(x0), ",", _sld_num(y0), ") rotate(", _sld_num(it.rotation), ")\"", attrs, ">", title, sym(string(pad, "<rect x=\"-5\" y=\"-2\" width=\"10\" height=\"4\" fill=\"", _SLD_BG, "\"/><path d=\"M-5,-2 L5,-2 M-5,2 L5,2 M0,-7 L0,-2\" fill=\"none\" stroke=\"", c, "\" stroke-width=\"1.5\" pointer-events=\"all\"/>")), "</g>\n")
     end
   end
   isempty(group) || print(io, "</g>\n")

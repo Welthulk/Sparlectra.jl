@@ -15,9 +15,11 @@
 # file: lib/SparlectraAdapters/test/test_legacy_state_estimation.jl
 # purpose: legacy profile: the tap PF equivalence gate of the core suite with
 #          the CGMES-like stored changer sets on an in-memory store of the
-#          importer (the core runs the nameplate and typed cases). The
-#          helpers are defined in test_state_estimation.jl of this suite,
-#          which the legacy group includes first.
+#          importer (the core runs the nameplate and typed cases and the
+#          KCL regression of a live tap), and the release count of the SE
+#          service import of case6495rte. The helpers are defined in
+#          test_state_estimation.jl of this suite, which the legacy group
+#          includes first.
 using Sparlectra
 using SparlectraAdapters
 using Test
@@ -29,7 +31,8 @@ function test_state_estimation_tap_pf_equivalence()::Bool
   # nameplate, typed and stored data paths), and setTapEstimation! returns
   # that s0. This is the correctness anchor of the whole tap overlay.
   @testset "State estimation tap PF equivalence gate" begin (function ()
-    for c in _tap_changer_cases()
+    # the nameplate and typed cases of the list run in the core suite
+    for c in filter(c -> occursin("CGMES", c.name), _tap_changer_cases())
       net = c.net()
       c.build(net, c.n, true)
       ite, erg = runpf!(net, 40, 1e-12, 0; method = :rectangular)
@@ -52,31 +55,29 @@ function test_state_estimation_tap_pf_equivalence()::Bool
       @test ok
       ok || println("      PF gate failed: ", c.name, " max ", maximum(abs.(h .- z)))
     end
+  end)() end
 
-    # regression (case57 corner finding at the parallel-trafo buses 4/18):
-    # a LIVE tap off neutral (tap_ratio moved by a generator deviation or a
-    # tap-controller step) must keep generated measurements self-consistent.
-    # branchFlow_pu used to read the NEUTRAL ratio/angle while the Ybus
-    # stamps the live tap, so the measured KCL missed at the trafo corners.
-    knet = _tap_gate_net()
-    kbr = knet.branchVec[3]
-    kbr.tap_ratio = kbr.ratio / (1.0 + 2.0 * kbr.tap_step)   # 2 mechanical steps off neutral
-    _, kerg = runpf!(knet, 40, 1e-10, 0)
-    @test kerg == 0
-    kmeas = generateMeasurementsFromPF(knet; noise = false)
-    for bus in eachindex(knet.nodeVec)
-      kpinj = only(m.value for m in kmeas if m.typ == Sparlectra.PinjMeas && m.busIdx == bus)
-      kqinj = only(m.value for m in kmeas if m.typ == Sparlectra.QinjMeas && m.busIdx == bus)
-      kpfl = 0.0
-      kqfl = 0.0
-      for m in kmeas
-        m.typ in (Sparlectra.PflowMeas, Sparlectra.QflowMeas) || continue
-        kbrm = knet.branchVec[m.branchIdx]
-        ((m.direction == :from && Int(kbrm.fromBus) == bus) || (m.direction == :to && Int(kbrm.toBus) == bus)) || continue
-        m.typ == Sparlectra.PflowMeas ? (kpfl += m.value) : (kqfl += m.value)
-      end
-      @test isapprox(kpinj, kpfl; atol = 1e-8)
-      @test isapprox(kqinj, kqfl; atol = 1e-8)
+  return true
+end
+
+function test_state_estimation_matpower_release_count()::Bool
+  # case6495rte (not shipped; read from the large-case directory, the Web UI
+  # case cache under the user's home, so a gate worktree finds it too): TAP 1
+  # on all 9019 branches, which made every branch a transformer before the
+  # MATPOWER line rule; 1603 transformers after it. The file has no
+  # mpc.sparlectra.tap_changers block, so the import of the SE service
+  # releases none of them (once all 9019 were released and the rank test ran
+  # for days).
+  @testset "Tap changer data: case6495rte release count" begin (function ()
+    path = large_case_path("case6495rte.m")
+    if path === nothing
+      println("      tap changer data: case6495rte SKIPPED (case6495rte not in the MATPOWER cache)")
+    else
+      net = Sparlectra.import_case(path, SparlectraConfig(); run_kind = :state_estimation).net
+      @test length(net.branchVec) == 9019
+      @test length(net.trafos) == 1603
+      @test count(br -> Sparlectra._tap_release_mode(br) !== nothing, net.branchVec) == 0
+      println("      tap changer data: case6495rte RAN (", path, ")")
     end
   end)() end
 
@@ -86,6 +87,9 @@ end
 function run_legacy_state_estimation_tests()
   @testset "Tap PF equivalence gate" begin (function ()
     @test _se_run_quiet(test_state_estimation_tap_pf_equivalence) == true
+  end)() end
+  @testset "MATPOWER release count" begin (function ()
+    @test test_state_estimation_matpower_release_count() == true
   end)() end
   return true
 end

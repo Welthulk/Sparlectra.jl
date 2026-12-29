@@ -31,7 +31,16 @@ using Sparlectra
 const _SMALLGRID_DIR = joinpath(@__DIR__, "fixtures", "cgmes_smallgrid")
 const _SMALLGRID_TABLE = joinpath(@__DIR__, "fixtures", "measurements", "smallgrid_synthetic.table.csv")
 
-_smallgrid_import() = redirect_stdout(() -> importCGMES(path = sort!(filter(f -> endswith(f, ".zip"), readdir(_SMALLGRID_DIR; join = true)))), devnull)
+const _SMALLGRID_IMPORT = Ref{Any}(nothing)
+
+# the SmallGrid import, read from the four zip files once per process; every
+# caller gets its own copy
+function _smallgrid_import()
+  if _SMALLGRID_IMPORT[] === nothing
+    _SMALLGRID_IMPORT[] = redirect_stdout(() -> importCGMES(path = sort!(filter(f -> endswith(f, ".zip"), readdir(_SMALLGRID_DIR; join = true)))), devnull)
+  end
+  return deepcopy(_SMALLGRID_IMPORT[])
+end
 
 # the id importMeasurementTable gives a terminal or node row
 _table_row_id(r) = string(r.type, "@", isempty(r.terminal_mrid) ? r.node_mrid : r.terminal_mrid)

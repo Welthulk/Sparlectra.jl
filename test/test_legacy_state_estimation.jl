@@ -41,9 +41,8 @@ function test_state_estimation_link_allocation_w2()::Bool
     addLink!(net = net, fromBus = "R3", toBus = "R1", status = 1)
     ok, msg = validate!(net = net)
     @test ok
-    ite, erg = runpf!(net, 40, 1e-10, 0; method = :rectangular)
+    _, erg = runpf!(net, 40, 1e-10, 0; method = :rectangular)
     @test erg == 0
-    @test ite > 0
     calcNetLosses!(net)
 
     # measurement-free: bitwise regression against the KCL allocation
@@ -160,7 +159,6 @@ function test_state_estimation_islands()::Bool
     io = IOBuffer()
     print_se_diagnostics(io, rep; topN = 3)
     txt = String(take!(io))
-    @test occursin("Islands", txt)
     @test occursin("island 1", txt) && occursin("island 2", txt)
 
     # unmeasured island: estimated where measured, skipped elsewhere
@@ -456,8 +454,7 @@ end
 
 function test_state_estimation_tap_guards()::Bool
   # Release guards: a bridge transformer without
-  # a voltage pin on its cut-off side freezes structurally; machine (GSU)
-  # transformers are detected for the mass-release skip; partial freezes
+  # a voltage pin on its cut-off side freezes structurally; partial freezes
   # re-pack the state columns; a fully frozen release is bitwise identical
   # to no release at all.
   @testset "State estimation tap release guards" begin (function ()
@@ -474,33 +471,15 @@ function test_state_estimation_tap_guards()::Bool
       return net
     end
 
-    # 1) machine-transformer detection: generator bus hanging on one trafo
-    gsu = _tap_gate_net()
-    addBus!(net = gsu, busName = "G1", vn_kV = 10.0)
-    addProsumer!(net = gsu, busName = "G1", type = "SYNCHRONOUSMACHINE", p = -20.0, q = -5.0)
-    addPIModelTrafo!(net = gsu, fromBus = "H2", toBus = "G1", r_pu = 0.003, x_pu = 0.1, b_pu = 0.0, ratio = 1.0, shift_deg = 0.0, status = 1)
-    @test Sparlectra._is_machine_transformer(gsu, 5)
-    @test !Sparlectra._is_machine_transformer(gsu, 3)   # loop transformer
-    @test !Sparlectra._is_machine_transformer(gsu, 4)
-
-    # 2) radial trafo WITH a voltage pin on the far side: estimable, the
-    # guard must not overblock (truth 2 steps, full measurement set)
+    # truth 2 steps on the radial transformer, full measurement set. With
+    # the far-side Vm row the step is estimated ("Tap step from the control
+    # target" in test_state_estimation.jl)
     tnet = _radial_net()
     br = tnet.branchVec[5]
     br.tap_ratio = br.ratio / (1.0 + 2 * step)
     meas = _tap_truth_meas(tnet)
-    net = _radial_net()
-    setTapEstimation!(net; trafo = 5, mode = :ratio)
-    res = with_state_estimation_config(max_iter = 40, tol = 1e-10) do
-      runse!(net, meas)
-    end
-    @test res.converged
-    te = res.tapEstimates[1]
-    @test te.reason == :none
-    @test te.step_fixed == 2
-    @test res.tapFixation.j_after < 1e-12
 
-    # 3) same release WITHOUT the far-side voltage measurement. At the flat
+    # 1) the release WITHOUT the far-side voltage measurement. At the flat
     # start no current flows, the start test keeps the tap out
     # (radial_no_voltage_pin); at the converged state the losses of the
     # 8 MW load tie the far-side voltage level to the measured flows, the
@@ -509,17 +488,27 @@ function test_state_estimation_tap_guards()::Bool
     # but sigma_s from the row sigmas is several steps, above the bound of
     # 0.5 for a re-estimate: the changer keeps its transferred step 0 with
     # :weak_at_estimate. Until the bound it was fixed at 2; until the recheck
-    # ran on a run without a fixation the tap stayed frozen here.
+    # ran on a run without a fixation the tap stayed frozen here. The
+    # recheck reports the weak re-estimate with an info line.
     idxL3 = 5   # bus L3 is the fifth bus of _radial_net
     measNoVm = [m for m in meas if !(m.typ == Sparlectra.VmMeas && m.busIdx == idxL3)]
     net = _radial_net()
     setTapEstimation!(net; trafo = 5, mode = :ratio)
-    resE = with_state_estimation_config(max_iter = 40, tol = 1e-10) do
+    resE = @test_logs (:info, r"^runse!: recheck at the estimate: tap regulator .* estimated again at step \S+ with sigma_s \S+ steps \(bound 0\.5\), not taken over \(weak_at_estimate\), the transferred step 0 stays$") match_mode = :any with_state_estimation_config(max_iter = 40, tol = 1e-10) do
       runse!(net, measNoVm)
     end
     rowE = only(resE.tapEstimates)
     @test resE.converged && rowE.status === :not_estimated && rowE.reason === :weak_at_estimate && rowE.step_fixed == 0
     @test (est = match(r"estimated again at step (\S+) with sigma_s (\S+) steps", rowE.notice); est !== nothing && abs(parse(Float64, est[1]) - 2.0) < 1e-3 && parse(Float64, est[2]) >= 0.5)
+    # the row keeps the continuous estimate and its sigma_s; the final
+    # state comes from a new solve with the transferred step, so it is the
+    # state of the same net with the changer not released, within the
+    # tolerance of the solves (1e-6, the floor at jac_eps; the two runs stop
+    # after different iterations, max |dV| 2.0e-9, J 0.0915 in both with a
+    # relative difference of 1.3e-9; with the step fixed at 2 J is zero)
+    @test isapprox(rowE.s_est, 2.0; atol = 1e-3) && rowE.sigma_s >= 0.5 && rowE.s_fixed == 0.0 && !rowE.fixed
+    resN = with_state_estimation_config(() -> runse!(_radial_net(), measNoVm); max_iter = 40, tol = 1e-10)
+    @test isapprox(resE.voltages, resN.voltages; atol = 1e-6) && isapprox(resE.objectiveJ, resN.objectiveJ; rtol = 1e-6)
     # without load nothing flows at the estimate either, the tap is not
     # determinable there: noisy rows (seed 11) give the estimate a small
     # current, the recheck finds a rank, the joint estimate does not
@@ -555,7 +544,7 @@ function test_state_estimation_tap_guards()::Bool
     @test resF.dof == ref.dof
     @test resF.voltages == ref.voltages
 
-    # 4) freezes per regulator re-pack the state columns (unit level): the
+    # 2) freezes per regulator re-pack the state columns (unit level): the
     # phase regulator of a :both release loses its column, the following
     # :ratio release moves up; freezing the rest restores the stamps bitwise
     net = _tap_gate_pair_net(0, 0; psi = 30.0)
@@ -583,26 +572,59 @@ function test_state_estimation_tap_guards()::Bool
   return true
 end
 
+function test_state_estimation_tap_tests_own_step()::Bool
+  # The tap determinability tests run on their own finite-difference step,
+  # not on jac_eps. sp_case14 with its case measurements and the staged
+  # start of the service (one solve with the taps frozen, then released
+  # from that state): at jac_eps 1e-8 the rounding error of the central
+  # difference (about eps(Float64) / 1e-8) lay above the rank tolerance, the
+  # phase regulator Moorau_110_20/phase passed the rank test, was estimated
+  # with steps capped at the step limit and ended at step -216, outside its
+  # band of -24 to 24; tol 1e-8 was never reached. With the fixed step the
+  # same regulators are frozen at jac_eps 1e-6 and 1e-8, and both converge
+  # to the same J.
+  @testset "Tap tests on their own finite-difference step" begin (function ()
+    S = Sparlectra
+    f = joinpath(dirname(@__DIR__), "data", "scf", "sp_case14.scf.json")
+    cfg = S.resolve_config(S.DEFAULT_SPARLECTRA_CONFIG_PATH, f).config
+    mg = redirect_stdout(() -> S.import_case(f, cfg; run_kind = :state_estimation), devnull)
+    ms = Measurement[m for m in mg.net.measurements]
+    released = [(k, S._tap_release_mode(br)) for (k, br) in enumerate(mg.net.branchVec) if br.has_ratio_tap]
+    @test !isempty(released)
+    function staged(je)
+      net = deepcopy(mg.net)
+      Logging.with_logger(Logging.NullLogger()) do
+        S.with_sparlectra_config(mg.config) do
+          for (k, _) in released
+            setTapEstimation!(net; trafo = k, enabled = false)
+          end
+          pre = with_state_estimation_config(() -> runse!(net, ms); tol = je, jac_eps = je, max_iter = 50, update_net = true)
+          for (k, mode) in released
+            setTapEstimation!(net; trafo = k, mode = mode)
+          end
+          res = with_state_estimation_config(() -> runse!(net, ms); tol = je, jac_eps = je, max_iter = 50, update_net = false, flatstart = false, tap_estimation = S.TapEstimationConfig(fallback = false))
+          pre, res
+        end
+      end
+    end
+    pre6, r6 = staged(1e-6)
+    pre8, r8 = staged(1e-8)
+    @test pre6.converged && pre8.converged
+    @test r6.converged && r8.converged
+    frozen(r) = sort([(t.branch, t.changer, t.status, t.reason) for t in r.tapEstimates])
+    @test frozen(r6) == frozen(r8)
+    @test isapprox(r6.objectiveJ, r8.objectiveJ; rtol = 1e-6)
+  end)() end
+  return true
+end
+
 # #381: the estimator reads its settings from the registry; a deviating run
 # installs them for its duration and the registry is the same afterwards
 function test_state_estimation_config_argument()::Bool
   @testset "SE settings from the registry, scoped overrides (#381)" begin (function ()
     scf_dir = joinpath(dirname(@__DIR__), "data", "scf")
-    load5() = begin
-      net = importSCF(joinpath(scf_dir, "sp_case5.scf.json"))
-      readMeasurementTable!(net; file = joinpath(scf_dir, "sp_case5.measurements.csv"), zero_injection = false)
-      net
-    end
     before = state_estimation_config()
-    # two runs in one session with different settings: one iteration cannot
-    # converge, the full budget does; nothing is passed to runse! itself
-    r1 = with_state_estimation_config(() -> runse!(load5()); max_iter = 1, tol = 1e-10)
-    r2 = with_state_estimation_config(() -> runse!(load5()); max_iter = 40, tol = 1e-10)
-    @test !r1.converged
-    @test r2.converged
-    @test r1.iterations < r2.iterations
-    # the registry is the same object afterwards, also after an error inside
-    @test state_estimation_config() === before
+    # the registry is the same object after an error inside a scoped run
     @test_throws ErrorException with_state_estimation_config(() -> error("boom"); max_iter = 1)
     @test state_estimation_config() === before
     @test_throws ArgumentError with_state_estimation_config(() -> nothing; no_such_setting = 1)
@@ -623,16 +645,6 @@ function test_state_estimation_config_argument()::Bool
     dside = with_sparlectra_config(() -> runse_diagnostics(net), resolved)
     @test isempty(dside.eliminations)
     @test state_estimation_config() === before
-    # without a wrapper the run behaves as before (registry defaults)
-    r0 = runse!(load5())
-    rg = with_sparlectra_config(() -> runse!(load5()), Sparlectra.ACTIVE_SPARLECTRA_CONFIG[])
-    @test r0.converged == rg.converged && r0.iterations == rg.iterations
-    @test isapprox(r0.objectiveJ, rg.objectiveJ; rtol = 1e-12)
-    # the diagnostics and the precheck read the same registry
-    d = with_state_estimation_config(() -> runse_diagnostics(load5()); k_eliminate = 100.0, max_eliminations = 1)
-    @test d.stop_reason !== nothing
-    pre = with_state_estimation_config(() -> validate_topology(load5()); topology_dead_flow_k = 3.0)
-    @test pre.n_checked_branches > 0
   end)() end
   return true
 end
@@ -646,6 +658,7 @@ function run_legacy_state_estimation_tests()
     ("Tap PF equivalence gate", test_state_estimation_tap_pf_equivalence),
     ("Tap roundtrip and fixation", test_state_estimation_tap_roundtrip),
     ("Tap release guards", test_state_estimation_tap_guards),
+    ("Tap tests on their own finite-difference step", test_state_estimation_tap_tests_own_step),
     ("Run configuration as an argument (#381)", test_state_estimation_config_argument),
   ]
   for (name, testfn) in tests

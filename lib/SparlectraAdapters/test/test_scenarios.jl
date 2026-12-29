@@ -13,61 +13,9 @@
 # limitations under the License.
 
 # file: lib/SparlectraAdapters/test/test_scenarios.jl
-# purpose: the patch model, its load-time validation
-#          (rejections carry the scenario name and the op index), the
-#          sparlectra.scenarios file round trip, the legacy contingencies
-#          mapping, and the N-1 expansion equality with the existing
-#          generators, on the tracked MATPOWER warmup case
-#          (load_fixture_net: the downloaded case14 is gone; the length
-#          assertions are all RELATIVE to the case, so only the fixture
-#          changed).
-
-# the field-by-field round-trip comparison of the SCF tests, shared here
-isdefined(@__MODULE__, :scf_roundtrip_field_diffs) || include("test_scf_support.jl")
-
-# every value of two result rows except the label (name, kind, elements)
-_scenario_values_equal(x, y) = all(f -> f in (:name, :kind, :elements) || isequal(getproperty(x, f), getproperty(y, f)), fieldnames(Sparlectra.Batch.ContingencyResult))
-
-function _scenario_case14()
-  cfg = Sparlectra.load_sparlectra_config(Sparlectra.DEFAULT_SPARLECTRA_CONFIG_PATH; reload = true)
-  mpc = SparlectraAdapters.MatpowerIO.read_case(abspath(joinpath(dirname(@__DIR__), "data", "mpower", "warmup_casePST.m")); legacy_compat = true)
-  case = SparlectraAdapters.convert_case(MatpowerAdapter(), mpc, SparlectraAdapters.matpower_adapter_options(cfg))
-  net = Sparlectra.build_net(case; config = cfg)
-  return case, net
-end
-
-# A hand-built QSTS index over a built net, as the CGMES series union will
-# carry it: dense ids over buses, branches (ratio 0 is a line), prosumers
-# (the reference unit stands in as the external grid), shunts, links and
-# tap controllers. `ids` maps (group, internal index) to the id, the group
-# being :bus, :branch, :prosumer, :shunt, :link or :tap.
-function _qsts_test_index(net::Sparlectra.Net; parked::Dict{Int,Sparlectra.ProSumer} = Dict{Int,Sparlectra.ProSumer}(), origin::Symbol = :cgmes_series)
-  kinds = Dict{Int,Symbol}()
-  internals = Dict{Int,Int}()
-  names = Dict{Int,String}()
-  mrids = Dict{String,Int}()
-  ids = Dict{Tuple{Symbol,Int},Int}()
-  function add!(group::Symbol, kind::Symbol, internal::Int)
-    id = length(kinds) + 1
-    kinds[id] = kind
-    internals[id] = internal
-    names[id] = string(kind, " ", internal)
-    mrids[string("_", kind, "_", internal)] = id
-    ids[(group, internal)] = id
-    return nothing
-  end
-  foreach(b -> add!(:bus, :bus, b), eachindex(net.nodeVec))
-  foreach(i -> add!(:branch, net.branchVec[i].ratio != 0.0 ? :transformer : :branch, i), eachindex(net.branchVec))
-  foreach(i -> add!(:prosumer, net.prosumpsVec[i].referencePri !== nothing ? :external_grid : Sparlectra.isGenerator(net.prosumpsVec[i]) ? :generator : :load, i), eachindex(net.prosumpsVec))
-  foreach(i -> add!(:shunt, :shunt, i), eachindex(net.shuntVec))
-  foreach(i -> add!(:link, :link, i), eachindex(net.linkVec))
-  foreach(i -> add!(:tap, :tap_controller, i), eachindex(Sparlectra.tap_controllers(net)))
-  return ScenarioIndex(kinds, internals, names, mrids, parked, origin), ids
-end
-
-function run_scenario_patch_tests()
-  return nothing
-end
+# purpose: the screening acceptance of the scenario engine on the shipped
+#          MATPOWER case sp_case300; the patch model and the other checks
+#          of the engine are in test/test_scenarios.jl of the core.
 
 function run_scenario_engine_extended_tests()
 
@@ -94,19 +42,5 @@ function run_scenario_engine_extended_tests()
     end
   end)() end
 
-  return nothing
-end
-
-# The injection batch (runInjectionBatch) on the shipped sp_case14: the CPU
-# batch gives every scenario the voltages, convergence and iteration count
-# of a single runpf! on a copy with the scaled loads (bit for bit), serial
-# and threaded alike, also with the warm start from the solved base case
-# (solved on the CPU also for a GPU configuration);
-# power mode with warmed workers gives the same states; the scenario
-# generators are reproducible; a GPU request without the CUDA extension runs
-# on the CPU with the reason, or throws with gpu_fallback_to_cpu off; with
-# the extension loaded (GPU environment) the GPU batch matches the CPU batch,
-# also in its float32_mixed and two-phase variants.
-function run_injection_batch_tests()
   return nothing
 end

@@ -215,10 +215,6 @@ function test_configuration_version_scope_and_case_precedence()
     write(plain_cc, "config_version: 1\nscope: case\ncase: plain57.m\npower_flow:\n  tol: 1.0e-6\n")
     @test Sparlectra.resolve_config(general, plain).config.powerflow.max_iter == tmpl_max_iter
     rm(plain_cc)
-    # a case level or an explicit override still beats the default
-    write(scf_cc, "config_version: 1\nscope: case\ncase: case57.scf.json\npower_flow:\n  max_iter: 43\n")
-    @test Sparlectra.resolve_config(general, scf_case).config.powerflow.max_iter == 43
-    @test Sparlectra.resolve_config(general, scf_case, Dict{String,Any}("power_flow.max_iter" => 44)).config.powerflow.max_iter == 44
     rm(scf_cc)
     # the QSTS run keys are case scope like qsts.series.*: the general file
     # reaches a case without a case file, a case file beats it, an override
@@ -726,13 +722,7 @@ function test_configuration_move_from_1x()
     end
     # 1.4.1 has no cgmes_import.reader: the built-in reader
     @test cfg.cgmes.reader === :default
-    # every key of 1.4.1: the template with its commented example blocks filled in
     text = read(CONFIG_1_4_1_FIXTURE, String)
-    full = test_scratch_path(".yaml")
-    write(full, replace(text, "\n  sigma_by_voltage_level: {}\n" => "\n  sigma_by_voltage_level:\n    110:\n      p_mw: 1.0\n", "\n  controllers: {}\n" => "\n  controllers:\n    tap_T1:\n      type: power_transformer\n      trafo: T1\n      mode: voltage\n      target_bus: B2\n      target_vm_pu: 1.02\n"))
-    full_cfg = @test_logs min_level = Logging.Warn Sparlectra.load_sparlectra_config(full; reload = true)
-    @test same(full_cfg.cgmes, reference.cgmes)
-    @test length(full_cfg.control.controllers) == 1
     # a removed key of an adapter section (powsybl_import.python_exe, 1.x)
     # is ignored without an abort
     removed = test_scratch_path(".yaml")

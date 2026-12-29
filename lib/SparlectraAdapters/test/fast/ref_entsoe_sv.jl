@@ -51,10 +51,33 @@ function _ref_check_against_sv(res, bands)
 end
 
 function run_ref_entsoe_sv_tests()
-  @testset "ENTSO-E SmallGrid power flow against the SV profile" begin (function ()
-    # bands: the measured state of the SmallGrid import against its SV
-    # (max dvm 0.00014 pu, 0.01 deg, flows max 0.1 MW) with headroom
-    _ref_check_against_sv(_ref_smallgrid_import(), (n = 118, dvm = 5e-4, dva = 0.05, dp = 0.5, dq = 0.5, units = 22))
+  # one import for the power flow and the estimator, each on its own object:
+  # the solve changes voltages and bus types, the estimator writes its
+  # measurements into the net
+  @testset "ENTSO-E SmallGrid" begin (function ()
+    imported = _ref_smallgrid_import()
+    result = deepcopy(imported)
+    @testset "power flow against the SV profile" begin (function ()
+      # bands: the measured state of the SmallGrid import against its SV
+      # (max dvm 0.00014 pu, 0.01 deg, flows max 0.1 MW) with headroom
+      _ref_check_against_sv(imported, (n = 118, dvm = 5e-4, dva = 0.05, dp = 0.5, dq = 0.5, units = 22))
+    end)() end
+
+    @testset "a noise-free measurement table reproduces the SV state" begin (function ()
+      rows = generateMeasurementTableFromSV(result; noise = false)
+      set = importMeasurementTable([MeasurementRow(i, r.timestamp, r.measurement_mrid, r.terminal_mrid, r.node_mrid, r.type, r.value, r.sigma, r.source, r.valid, :none, "") for (i, r) in enumerate(rows)], cgmesMeasurementKeys(result)).sets[1]
+      @test length(set.measurements) == length(rows)
+      # without zero-injection rows: the SV state leaves up to 0.14 MVAr at
+      # the passive buses, ZI rows at 1 kW would pull the estimate off it
+      applyMeasurementSet!(result.net, set; zero_injection = false)
+      se = with_state_estimation_config(update_net = false) do
+        runse!(result.net)
+      end
+      @test se.converged
+      @test se.objectiveJ < 1e-8
+      dvm = [abs(abs(se.voltages[m.busIdx]) - m.value) for m in set.measurements if m.typ == Sparlectra.VmMeas]
+      @test maximum(dvm) < 1e-8
+    end)() end
   end)() end
 
   # MicroGrid (BE and NL) is not part of the repository: it is read from the
@@ -93,21 +116,5 @@ function run_ref_entsoe_sv_tests()
     end)() end
   end
 
-  @testset "SmallGrid: a noise-free measurement table reproduces the SV state" begin (function ()
-    result = _ref_smallgrid_import()
-    rows = generateMeasurementTableFromSV(result; noise = false)
-    set = importMeasurementTable([MeasurementRow(i, r.timestamp, r.measurement_mrid, r.terminal_mrid, r.node_mrid, r.type, r.value, r.sigma, r.source, r.valid, :none, "") for (i, r) in enumerate(rows)], cgmesMeasurementKeys(result)).sets[1]
-    @test length(set.measurements) == length(rows)
-    # without zero-injection rows: the SV state leaves up to 0.14 MVAr at
-    # the passive buses, ZI rows at 1 kW would pull the estimate off it
-    applyMeasurementSet!(result.net, set; zero_injection = false)
-    se = with_state_estimation_config(update_net = false) do
-      runse!(result.net)
-    end
-    @test se.converged
-    @test se.objectiveJ < 1e-8
-    dvm = [abs(abs(se.voltages[m.busIdx]) - m.value) for m in set.measurements if m.typ == Sparlectra.VmMeas]
-    @test maximum(dvm) < 1e-8
-  end)() end
   return true
 end

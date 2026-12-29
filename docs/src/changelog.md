@@ -1,3 +1,11 @@
+# Version 2.4.1 - 2026-12-29
+
+Line diagram that is easier to use with the mouse.
+
+- **Changed:** Lines, switches, loads and shunts of the line diagram answer to a click a few pixels beside them, and the element under the pointer is drawn thicker (SparlectraDiagram 0.1.6).
+- **Changed:** Recompute on the line diagram of the Web UI keeps the page: the run computes in the background, then the same view shows the new values (SparlectraApp 2.4.1).
+- **Fixed:** The line diagram of a run had no Voltage and Loading buttons when the case file holds no solution (SparlectraApp 2.4.1).
+
 # Version 2.4.0 - 2026-12-29
 
 Current limit for couplers, one default tolerance for the power flow.

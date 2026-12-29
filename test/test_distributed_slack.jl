@@ -110,18 +110,21 @@ function run_distributed_slack_tests()
     resid0 = _dslack_p_residual(net0)
     # Classically the REF bus absorbs the whole imbalance alone.
     @test abs(sum(resid0) - resid0[1]) < 1e-7
+    # pg_weighted solve shared the same way: Pg 30/20 MW gives the shares 0.6/0.4
+    net_pg = _dslack_testnet()
+    _, erg_pg = runpf_rectangular!(net_pg, 30, 1e-8, 0; distributed_slack_enabled = true, distributed_slack_p_mode = :pg_weighted)
+    @test erg_pg == 0
+    vm_pg, va_pg = _dslack_vmva(net_pg)
+    lambda_pg = Sparlectra.rectangular_pf_status(net_pg).distributed_slack_lambda_p_pu
 
     @testset "conservation: residual pattern equals alpha*lambda" begin (function ()
-      net2 = _dslack_testnet()
-      _, erg2 = runpf_rectangular!(net2, 30, 1e-8, 0; distributed_slack_enabled = true, distributed_slack_p_mode = :pg_weighted)
-      @test erg2 == 0
-      st = Sparlectra.rectangular_pf_status(net2)
+      st = Sparlectra.rectangular_pf_status(net_pg)
       @test st.distributed_slack_active == true
       @test st.distributed_slack_mode == :pg_weighted
       @test isapprox(st.distributed_slack_alpha_sum, 1.0; atol = 1e-12)
       lambda_pu = st.distributed_slack_lambda_p_pu
       @test lambda_pu > 0.0
-      resid = _dslack_p_residual(net2)
+      resid = _dslack_p_residual(net_pg)
       # alpha = (0.6, 0.4) from pg = (30, 20); REF and load keep their spec.
       @test isapprox(resid[2], 0.6 * lambda_pu; atol = 1e-7)
       @test isapprox(resid[3], 0.4 * lambda_pu; atol = 1e-7)
@@ -137,7 +140,7 @@ function run_distributed_slack_tests()
       @test length(part) == 2
       @test isapprox(sort([r.alpha for r in part]), [0.4, 0.6]; atol = 1e-12)
       @test isapprox(sum(r.dp_mw for r in part), st.distributed_slack_lambda_p_mw; atol = 1e-9)
-      active, shares = Sparlectra._distributed_slack_bus_shares(net2)
+      active, shares = Sparlectra._distributed_slack_bus_shares(net_pg)
       @test active
       @test length(shares) == 2
       @test isapprox(sort([a for (a, _) in values(shares)]), [0.4, 0.6]; atol = 1e-12)
@@ -166,12 +169,6 @@ function run_distributed_slack_tests()
     end)() end
 
     @testset "explicit weights reproduce the state of the matching mode" begin (function ()
-      # pg_weighted reference: Pg 30/20 MW gives the shares 0.6/0.4
-      net_pg = _dslack_testnet()
-      _, erg_pg = runpf_rectangular!(net_pg, 30, 1e-8, 0; distributed_slack_enabled = true, distributed_slack_p_mode = :pg_weighted)
-      @test erg_pg == 0
-      vm_pg, va_pg = _dslack_vmva(net_pg)
-      lambda_pg = Sparlectra.rectangular_pf_status(net_pg).distributed_slack_lambda_p_pu
       # weights -> state and lambda_P they must reproduce: all weight on the
       # REF bus gives the classical state, and lambda_P is the classically
       # REF-absorbed power; weights 30/20 give the pg_weighted state

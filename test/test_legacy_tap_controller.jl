@@ -15,8 +15,8 @@
 # file: test/test_legacy_tap_controller.jl
 # purpose: legacy profile: the testsets of test/test_tap_controller.jl that pin an earlier
 #          change (an issue, a bug, a bit-identity or off-path guarantee).
-#          They moved here unchanged from test_tap_controller.jl; the helpers they use
-#          are defined in that file, which the legacy group includes first.
+#          They moved here from test_tap_controller.jl, which the legacy group
+#          includes first; the net builders they use are repeated below.
 using Sparlectra
 using Test
 
@@ -203,7 +203,6 @@ function run_legacy_tap_controller_tests()
       # honest limit region: an unreachable target clamps the susceptance and
       # reports at_limit — constant-B, the reactive output then follows V²
       lnet = build_svc_net()
-      run_sparlectra(net = lnet)
       addShuntVoltageControl!(lnet; bus = "Load", target_vm_pu = 1.0, bs_min_mvar = -10.0, bs_max_mvar = 10.0, deadband_vm_pu = 1e-3)
       run_sparlectra(net = lnet)
       lctrl = only(Sparlectra._shunt_controllers(lnet))
@@ -221,6 +220,7 @@ function run_legacy_tap_controller_tests()
       @test els[1].actuator == :shunt_bs_mvar
       @test (els[1].actuator_min, els[1].actuator_max) == (-60.0, 60.0)
       @test els[1].quantity == :bus_voltage
+      @test els[1].discrete === false
       @test els[1].converged === true
       cres = latest_control_result(net)
       @test cres !== nothing
@@ -387,16 +387,6 @@ function run_legacy_tap_controller_tests()
       @test prow.step_mvar ≈ 10.0
       @test prow.step_position == round(Int, ctrl.bs_mvar / 10.0)
       @test prow.parked === true
-
-      # continuous SVC untouched: inert mode field, unchanged vocabulary
-      cnet = build_sag()
-      cctrl = addShuntVoltageControl!(cnet; bus = "Mid", target_vm_pu = 0.95, bs_min_mvar = -40.0, bs_max_mvar = 40.0)
-      run_control!(cnet)
-      @test cctrl.step_mvar === nothing
-      @test cctrl.converged
-      cels = controllableElements(cnet)
-      @test cels[1].device == "SVC (variable shunt)"
-      @test cels[1].discrete === false
 
       # config surface: step_mvar instantiates the discrete bank, re-apply
       # skips (idempotency)
@@ -579,12 +569,11 @@ function run_legacy_tap_controller_tests()
       @test first_bank == first_statcom_at_limit + 1
     end)() end
 
-    @testset "SVC vs STATCOM limit characteristic (#297 Draft E)" begin (function ()
-      # The Draft E acceptance: on the SAME depressed-voltage case the SVC's
-      # delivered Q collapses with V^2 (constant clamped susceptance through
-      # the Y-bus) while the STATCOM's falls only linearly with V (constant
-      # current). Both devices are rated identically at 1.0 pu, so at V < 1
-      # the STATCOM must deliver MORE reactive support by the factor 1/V.
+    @testset "SVC capacitive clamp under sag (#297 Draft E)" begin (function ()
+      # The SVC side of the Draft E contrast: on a depressed-voltage case the
+      # SVC stands at its capacitive limit with a constant clamped susceptance
+      # in the Y-bus, so its delivered Q follows V^2. The STATCOM side
+      # (constant current, Q = V * S_max) is the STATCOM testset above.
       rating_mvar = 10.0
       build_sag_net = function ()
         snet = Net(name = "limit_contrast", baseMVA = 100.0)
@@ -599,37 +588,17 @@ function run_legacy_tap_controller_tests()
         return snet
       end
 
-      # SVC at Mid, clamped capacitive: Q_delivered = V^2 * B_max
+      # SVC at Mid, clamped capacitive: the stamped susceptance is B_max and
+      # the bus stays below 1.0 pu
       svcnet = build_sag_net()
       addShuntVoltageControl!(svcnet; bus = "Mid", target_vm_pu = 1.0, bs_min_mvar = -rating_mvar, bs_max_mvar = rating_mvar)
       run_sparlectra(net = svcnet)
       svc = only(Sparlectra._shunt_controllers(svcnet))
       @test svc.at_limit
       @test svc.bs_mvar == rating_mvar
-      v_svc = get_bus_vm_pu(svcnet, "Mid")
-      q_svc = v_svc^2 * rating_mvar                     # constant-B limit region
       sh = svcnet.shuntVec[svc.shunt_idx]
       @test imag(sh.y_pu_shunt) * svcnet.baseMVA ≈ rating_mvar atol = 1e-9
-
-      # STATCOM at Mid (needs a machine there), same 1.0-pu rating
-      stnet = build_sag_net()
-      addProsumer!(net = stnet, busName = "Mid", type = "GENERATOR", p = 0.0, q = 0.0)
-      ok, msg = validate!(net = stnet)
-      ok || error(msg)
-      addMachineVoltageControl!(stnet; bus = "Mid", target_bus = "Load", target_vm_pu = 1.0, s_max_mva = rating_mvar)
-      run_control!(stnet)
-      st = only([c for c in stnet.machineControls if c isa MachineVoltageControl])
-      @test st.at_limit
-      v_st = get_bus_vm_pu(stnet, "Mid")
-      q_st = st.q_mvar
-
-      # the characteristic split: quadratic vs linear collapse under sag
-      @test v_svc < 1.0
-      @test v_st < 1.0
-      @test q_st ≈ v_st * rating_mvar atol = 2e-2       # linear: V * I_max
-      @test q_svc < v_svc * rating_mvar                  # quadratic sits BELOW the linear law at V < 1
-      @test q_st / rating_mvar ≈ v_st atol = 2e-3        # normalized delivered Q equals V ...
-      @test q_svc / rating_mvar ≈ v_svc^2 atol = 2e-3    # ... versus V^2
+      @test get_bus_vm_pu(svcnet, "Mid") < 1.0
     end)() end
 
     @testset "Control loop console output once per run (#387)" begin (function ()
@@ -673,32 +642,29 @@ function run_legacy_tap_controller_tests()
       @test count("control pass ", out) + closing_lines == res.powerflow_solves - 1
       @test occursin("no active-set change", out)
       @test count(l -> occursin("start projection selected", string(l.message)), logs) <= 1
-      # detection off: no wrong-branch block at all, not even on the first pass
-      net = _controlled_net()
-      res, out, logs = _run_captured(net, ControlConfig(); wrong_branch = :off)
-      @test res.last_pf_status === :ok
-      @test !occursin("Wrong-branch check:", out)
-      # the full per-pass output stays available for debugging the loop
-      net = _controlled_net()
-      res, out, logs = _run_captured(net, ControlConfig(verbose_passes = true))
-      @test count("Q-Limit Active-Set Summary", out) == res.powerflow_solves
-      # log_iterations off: quiet passes without the summary line
-      net = _controlled_net()
-      res, out, logs = _run_captured(net, ControlConfig(log_iterations = false))
-      @test !occursin("control pass ", out)
-      # result header: passes and the total next to the last-pass count
-      net = _controlled_net()
-      result = run_sparlectra(net = net, config = _runner_cfg())
+      # result header of that run: passes and the total next to the
+      # last-pass count
+      calcNetLosses!(net)
       hdr_path = tempname()
       open(hdr_path, "w") do io
         redirect_stdout(io) do
-          printACPFlowResults(net, result.elapsed_s, result.iterations, 1e-9, false, ""; converged = result.final_converged)
+          printACPFlowResults(net, 0.0, res.last_pf_iterations, 1e-9, false, ""; converged = res.converged)
         end
       end
       hdr_text = read(hdr_path, String)
       @test occursin("Control passes :", hdr_text)
       @test occursin("last pass", hdr_text)
       @test occursin(string(net.control_result.total_pf_iterations, " inner iterations in total"), hdr_text)
+      # the three switches in one run. Detection off: no wrong-branch block at
+      # all, not even on the first pass. verbose_passes: the full per-pass
+      # output stays available for debugging the loop. log_iterations off:
+      # no summary line per pass
+      snet = _controlled_net()
+      sres, sout, _ = _run_captured(snet, ControlConfig(verbose_passes = true, log_iterations = false); wrong_branch = :off)
+      @test sres.last_pf_status === :ok
+      @test !occursin("Wrong-branch check:", sout)
+      @test count("Q-Limit Active-Set Summary", sout) == sres.powerflow_solves
+      @test !occursin("control pass ", sout)
 
       # the AC island table once per run on a net with two AC islands, also
       # when control passes and tap probes solve it several times (every solve
@@ -861,6 +827,155 @@ function run_legacy_tap_controller_tests()
       end
       @test err isa ArgumentError
       @test occursin("control.controllers.s1", sprint(showerror, err))
+    end)() end
+
+    @testset "Passed configuration decides the island fan-out of control solves" begin (function ()
+      # The runtime.parallel switch of the run configuration decides the island
+      # fan-out of the control solves, while the active configuration says the
+      # opposite: a SparlectraConfig handed to run_control! (control loop and
+      # disabled path) and the configuration of run_sparlectra, which hands it
+      # on to run_control! (with and without the DC seed, which rebuilds it).
+      # The fan-out needs a second thread, and gates and CI run with one, so
+      # the runs go to a child process with two threads. Its stderr lands in
+      # the same text: a warning or error of the child shows in the assertions.
+      script = test_scratch_path(".jl")
+      write(script, raw"""
+      using Sparlectra
+      function two_island_net()
+        net = Net(name = "machine_rvc_islands", baseMVA = 100.0)
+        addBus!(net = net, busName = "Slack", vn_kV = 110.0)
+        addBus!(net = net, busName = "GenBus", vn_kV = 110.0)
+        addBus!(net = net, busName = "Load", vn_kV = 110.0)
+        addProsumer!(net = net, busName = "Slack", type = "EXTERNALNETWORKINJECTION", vm_pu = 1.02, va_deg = 0.0, referencePri = "Slack")
+        addProsumer!(net = net, busName = "GenBus", type = "SYNCHRONOUSMACHINE", p = 30.0, q = 0.0, qMin = -50.0, qMax = 50.0)
+        addProsumer!(net = net, busName = "Load", type = "ENERGYCONSUMER", p = -70.0, q = -20.0)
+        addPIModelACLine!(net = net, fromBus = "Slack", toBus = "GenBus", r_pu = 0.02, x_pu = 0.12, b_pu = 0.01, status = 1)
+        addPIModelACLine!(net = net, fromBus = "GenBus", toBus = "Load", r_pu = 0.02, x_pu = 0.12, b_pu = 0.01, status = 1)
+        # a separate two-bus island with its own reference
+        addBus!(net = net, busName = "Slack2", vn_kV = 110.0)
+        addBus!(net = net, busName = "Load2", vn_kV = 110.0)
+        addProsumer!(net = net, busName = "Slack2", type = "EXTERNALNETWORKINJECTION", vm_pu = 1.0, va_deg = 0.0, referencePri = "Slack2")
+        addProsumer!(net = net, busName = "Load2", type = "ENERGYCONSUMER", p = -20.0, q = -5.0)
+        addPIModelACLine!(net = net, fromBus = "Slack2", toBus = "Load2", r_pu = 0.02, x_pu = 0.12, b_pu = 0.01, status = 1)
+        addMachineVoltageControl!(net; bus = "GenBus", target_bus = "Load", target_vm_pu = 1.05, deadband_vm_pu = 5e-4)
+        return net
+      end
+      function run_cfg(parallel::Bool; control::Bool = true, dc_seed::Bool = false)
+        pf = PowerFlowConfig(max_iter = 30, tol = 1e-9, islands_parallel_min_buses = 1, start_mode = Sparlectra.StartModeConfig(dc_seed_unconditional = dc_seed))
+        return SparlectraConfig(
+          powerflow = pf,
+          control = ControlConfig(enabled = control, max_outer_iterations = 15),
+          output = OutputConfig(logfile_results = :off, startup_latency_hint = false),
+          runtime = RuntimeConfig(parallel = ParallelRuntimeConfig(enabled = parallel)),
+        )
+      end
+      println("threads ", Threads.nthreads())
+      for passed in (false, true), (entry, control, dc_seed) in ((:run_control, true, false), (:run_control, false, false), (:run_sparlectra, true, false), (:run_sparlectra, true, true))
+        net = two_island_net()
+        profile = Dict{Symbol,Any}(:enabled => true)
+        cfg = run_cfg(passed; control = control, dc_seed = dc_seed)
+        with_sparlectra_config(run_cfg(!passed)) do
+          redirect_stdout(devnull) do
+            if entry === :run_control
+              run_control!(net; pf_config = cfg, control_config = cfg.control, verbose = 0, performance_profile = profile)
+            else
+              run_sparlectra(net = net, config = cfg, performance_profile = profile)
+            end
+          end
+        end
+        fanout = haskey(get(profile, :timings, Dict{Symbol,Any}()), :parallel_wall_time)
+        println("case ", entry, " control=", control, " dc_seed=", dc_seed, " passed=", passed, " status=", latest_control_result(net).status, " fanout=", fanout)
+      end
+      """)
+      library = normpath(joinpath(@__DIR__, ".."))
+      buffer = IOBuffer()
+      run(pipeline(Cmd(`$(Base.julia_cmd()) --startup-file=no --threads=2 --project=$(library) $(script)`; ignorestatus = true); stdout = buffer, stderr = buffer))
+      out = String(take!(buffer))
+      cases = collect(eachmatch(r"case (\w+) control=(\w+) dc_seed=(\w+) passed=(\w+) status=(\w+) fanout=(\w+)", out))
+      @test occursin("threads 2", out)
+      @test !occursin(r"Warning|Error|ERROR", out)
+      @test length(cases) == 8
+      length(cases) == 8 || println(out)
+      for c in cases
+        # the passed configuration decides the fan-out, not the active one; the
+        # case fields only name a failing case in the test report
+        case = (entry = c[1], control = c[2], dc_seed = c[3])
+        @test (; case..., fanout = c[6]) == (; case..., fanout = c[4])
+        @test (; case..., status = c[5]) == (; case..., status = c[2] == "true" ? "converged" : "disabled")
+      end
+    end)() end
+
+    @testset "Tap direction probe on islands, isolated buses and a transformer without flow" begin (function ()
+      # Two AC islands that both have branches. The direction probe solved
+      # with islands switched off and refused this net with the
+      # islands-disabled error, although the run solves it island by island.
+      # The controlled island must end exactly as the same island alone.
+      pf = PowerFlowConfig(max_iter = 30, tol = 1e-9)
+      add_tap_ctrl! = n -> addPowerTransformerControl!(n; trafo = string(getNetBranch(net = n, fromBus = "Slack", toBus = "Mid").branchIdx), mode = :voltage, target_bus = "Load", target_vm_pu = 1.035, control_ratio = true, control_phase = false, is_discrete = true, deadband_vm_pu = 5e-3, max_outer_iters = 8)
+      rnet, rtbr = _build_net()
+      add_tap_ctrl!(rnet)
+      rres = run_control!(rnet; pf_config = pf)
+      inet, itbr = _build_two_island_net()
+      islands = Sparlectra.detect_ac_islands(inet).rows
+      @test length(islands) == 2 && all(row -> row.n_branch > 0, islands)
+      _, ierg0 = redirect_stdout(() -> runpf!(inet; config = pf), devnull)
+      @test ierg0 == 0
+      @test abs(get_bus_vm_pu(inet, "Load") - 1.035) > 5e-3   # starts outside the deadband
+      add_tap_ctrl!(inet)
+      ires = redirect_stdout(() -> run_control!(inet; pf_config = pf), devnull)
+      @test ires.status === :converged
+      @test only(Sparlectra.tap_controllers(inet)).converged
+      @test itbr.tap_ratio != 1.0
+      @test abs(get_bus_vm_pu(inet, "Load") - 1.035) <= 5e-3
+      @test rres.status === :converged
+      @test itbr.tap_ratio == rtbr.tap_ratio
+      @test isapprox(get_bus_vm_pu(inet, "Load"), get_bus_vm_pu(rnet, "Load"); atol = 1e-9)
+
+      # An isolated bus keeps its type through the solve. Every pass after the
+      # first solves the same net again; the bus written back as PQ was an
+      # island without a reference there and the second solve stopped.
+      xnet, xtbr = _build_net()
+      addBus!(net = xnet, busName = "Spare", vn_kV = 110.0)
+      addProsumer!(net = xnet, busName = "Spare", type = "ENERGYCONSUMER", p = -5.0, q = -1.0)
+      @test markIsolatedBuses!(net = xnet, log = false) == [4]
+      add_tap_ctrl!(xnet)
+      xres = redirect_stdout(() -> run_control!(xnet; pf_config = pf), devnull)
+      @test xres.status === :converged && xres.powerflow_solves > 1
+      @test Sparlectra.isIsolated(xnet.nodeVec[4])
+      @test xtbr.tap_ratio == rtbr.tap_ratio
+      @test isapprox(get_bus_vm_pu(xnet, "Load"), get_bus_vm_pu(rnet, "Load"); atol = 1e-9)
+      @test redirect_stdout(() -> runpf!(xnet; config = pf), devnull)[2] == 0
+
+      # A failed probe solve on the same net. The island path throws instead
+      # of returning a status, the probe must still answer as on one island
+      # (0 when the perturbed solve fails) and restore the branch. One Newton
+      # iteration keeps the solved net converged but not the probe step.
+      tight = PowerFlowConfig(max_iter = 1, tol = 1e-9)
+      r_run = itbr.tap_ratio
+      @test r_run + itbr.tap_step <= itbr.tap_max   # the probe can step up
+      rdir = redirect_stdout(() -> Sparlectra._ratio_probe_direction(inet, itbr, only(Sparlectra.tap_controllers(inet)), tight), devnull)
+      @test rdir == 0.0
+      @test itbr.tap_ratio == r_run && itbr.ratio == r_run
+      Sparlectra.clearTapControllers!(inet)
+      addPowerTransformerControl!(inet; trafo = string(itbr.branchIdx), mode = :branch_active_power, target_branch = ("Slack", "Mid"), p_target_mw = 0.0, control_ratio = false, control_phase = true)
+      redirect_stdout(() -> runpf!(inet; config = pf), devnull)
+      phi_run, x_run = itbr.phase_shift_deg, itbr.x_pu
+      pdir = redirect_stdout(() -> Sparlectra._phase_probe_direction(inet, itbr, only(Sparlectra.tap_controllers(inet)), tight), devnull)
+      @test pdir == 0.0
+      @test itbr.phase_shift_deg == phi_run && itbr.angle == phi_run && itbr.x_pu == x_run
+
+      # The same transformer steers no flow: behind it hangs one load and no
+      # other connection. The probe sees no change beyond the mismatch bound,
+      # and the shift stays whatever the tolerance (before 2.4.0 it ran to one
+      # end of its range, decided by rounding).
+      for tol in (1e-10, 1e-4)
+        snet, sbr = _build_net()
+        addPowerTransformerControl!(snet; trafo = string(sbr.branchIdx), mode = :branch_active_power, target_branch = ("Slack", "Mid"), p_target_mw = 0.0, control_ratio = false, control_phase = true)
+        phi0 = sbr.phase_shift_deg
+        sres = redirect_stdout(() -> run_control!(snet; pf_config = PowerFlowConfig(max_iter = 30, tol = tol)), devnull)
+        @test (tol, sres.status, sbr.phase_shift_deg) == (tol, :blocked, phi0)
+        @test Sparlectra._phase_probe_direction(snet, sbr, only(Sparlectra.tap_controllers(snet)), PowerFlowConfig(tol = tol)) === nothing
+      end
     end)() end
 
   end)()

@@ -104,26 +104,30 @@ function _scf_series_error_text(f)::String
   end
 end
 
+# repeats per task count of the parallel comparisons: five against a rare
+# race. With one thread both runs take the serial loop, so one is enough
+const _QSTS_PARALLEL_REPEATS = Threads.nthreads() > 1 ? 5 : 1
+
 # mode A on worker threads against the serial run `serial` of `series`
-# (written to `serial_files`), five times per task count: identical values
-# and identical bytes in all four files
+# (written to `serial_files`): identical values and identical bytes in all
+# four files
 function _qsts_mode_a_parallel_check(series::SCFSeries, cfg::SparlectraConfig, serial::QstsResult, serial_files::AbstractVector{<:AbstractString})
   dir = mktempdir()
-  for tasks in unique([2, Threads.nthreads()]), rep in 1:5
+  for tasks in unique([2, Threads.nthreads()]), rep in 1:_QSTS_PARALLEL_REPEATS
     par = redirect_stdout(() -> runQsts(series; config = cfg, parallel_enabled = true, parallel_max_tasks = tasks, parallel_min_work_items = 2), devnull)
     @test _qsts_results_equal(serial, par)
     par_files = writeQstsResults(joinpath(dir, string("parallel_", tasks, "_", rep)), par)
     @test all(read(a) == read(b) for (a, b) in zip(serial_files, par_files))
   end
-  parallel_comparison_report("QSTS mode A, 96 steps (5 repeats per task count)")
+  parallel_comparison_report("QSTS mode A, 96 steps (repeats per task count: $(_QSTS_PARALLEL_REPEATS))")
   return nothing
 end
 
 function _qsts_mode_b_parallel_testset(series::SCFSeries)
   @testset "mode B series in parallel" begin (function ()
     # three series of 24 steps from the example day, the series in
-    # parallel and the steps in order; five runs per task count, identical
-    # values and file bytes against the serial run
+    # parallel and the steps in order; identical values and file bytes
+    # against the serial run
     local cfg = _qsts_example_config(:sequential)
     local part(r) = SCFSeries(name = string("day ", first(r)), base = series.base, steps = [SCFSeriesStep(i, series.steps[k].timestamp, series.steps[k].label) for (i, k) in enumerate(r)],
                               ops = series.ops[r], step_minutes = 15)
@@ -134,7 +138,7 @@ function _qsts_mode_b_parallel_testset(series::SCFSeries)
     @test ticks == collect(1:72)
     local dir = mktempdir()
     local serial_files = [writeQstsResults(joinpath(dir, string("serial_", s)), serial[s]) for s in 1:3]
-    for tasks in unique([2, Threads.nthreads()]), rep in 1:5
+    for tasks in unique([2, Threads.nthreads()]), rep in 1:_QSTS_PARALLEL_REPEATS
       local par = redirect_stdout(() -> runQsts(parts; config = cfg, parallel_enabled = true, parallel_max_tasks = tasks, parallel_min_work_items = 2), devnull)
       @test all(_qsts_results_equal(serial[s], par[s]) for s in 1:3)
       local same_bytes = true
@@ -144,7 +148,7 @@ function _qsts_mode_b_parallel_testset(series::SCFSeries)
       end
       @test same_bytes
     end
-    parallel_comparison_report("QSTS mode B, three series of 24 steps (5 repeats per task count)")
+    parallel_comparison_report("QSTS mode B, three series of 24 steps (repeats per task count: $(_QSTS_PARALLEL_REPEATS))")
   end)() end
 end
 
@@ -309,6 +313,11 @@ function run_scf_series_tests()
       # step 57 equals a solve by hand bit for bit: a copy of the base net,
       # the voltages of the base solution, the delta, the step configuration
       local base_net = Sparlectra.build_net(series; config = cfg)
+      # without qsts.snapshot_controls the tap of the regulated transformer
+      # stays at the value of the delta (the base case, the series has no tap
+      # op); the next testset runs the day with the key
+      local moorau = Sparlectra.find_trafo_branch(base_net, only(c.trafo for c in Sparlectra.tap_controllers(base_net)))
+      @test all(==(moorau.tap_ratio), serial.branch_values[findfirst(br -> br === moorau, base_net.branchVec), findfirst(==("tap_ratio"), QSTS_BRANCH_QUANTITIES), :])
       local solved_base = deepcopy(base_net)
       @test redirect_stdout(() -> Sparlectra._execute_sparlectra_powerflow!(solved_base, Sparlectra.Batch._qsts_base_config(cfg)), devnull).erg == 0
       local work = deepcopy(base_net)
@@ -362,11 +371,9 @@ function run_scf_series_tests()
       local moorau = Sparlectra.find_trafo_branch(base_net, only(c.trafo for c in Sparlectra.tap_controllers(base_net)))
       local j = findfirst(br -> br === moorau, base_net.branchVec)
       local tap = findfirst(==("tap_ratio"), QSTS_BRANCH_QUANTITIES)
-      local plain = redirect_stdout(() -> runQsts(series; config = Sparlectra.SparlectraConfig(Dict{String,Any}("qsts" => Dict{String,Any}("mode" => "snapshots")))), devnull)
       local ctrl = redirect_stdout(() -> runQsts(series; config = Sparlectra.SparlectraConfig(Dict{String,Any}("qsts" => Dict{String,Any}("mode" => "snapshots", "snapshot_controls" => true)))), devnull)
-      # without the key the tap stays at the value of the delta (the base
-      # case, the series has no tap op); with it the controller moves it
-      @test all(==(moorau.tap_ratio), plain.branch_values[j, tap, :])
+      # with the key the controller moves the tap (the testset above holds
+      # that it stays without it)
       @test any(!=(moorau.tap_ratio), ctrl.branch_values[j, tap, :])
       @test all(s -> s.status === :solved && s.control_status === :converged, ctrl.steps) && any(s -> s.outer_iterations >= 1, ctrl.steps)
       # a tap_pos op on the regulated transformer is the tap of its step
@@ -563,6 +570,29 @@ function run_scf_series_tests()
       @test maximum(filter(!isnan, abs.(snap.bus_values[:, 1, :] .- r.bus_values[:, 1, :]))) < 1e-4
       local auto = Sparlectra._sparlectra_config_with(cfg; powerflow = Sparlectra._copy_powerflow_with(cfg.powerflow; mode = :auto))
       @test_throws "a sequential run needs power_flow.mode = manual" runQsts(series; config = auto)
+
+      @testset "mode B chart" begin (function ()
+        # Moorau_20 (bus 8): one point per solved step, the voltage band of
+        # the run
+        local solved = count(st -> st.status === :solved, r.steps)
+        local c = qstsChart(r, "8", "vm_pu")
+        @test count("<circle", c.svg) == solved == 96 && count("<polyline", c.svg) == 1
+        @test c.band == (r.qsts.vm_min_pu, r.qsts.vm_max_pu)
+        @test occursin("<title>Moorau_20 (8) vm_pu</title>", c.svg) && occursin("<title>step total_p_loss_mw</title>", qstsChart(r, "", "total_p_loss_mw").svg)
+        @test sprint(show, MIME"image/svg+xml"(), c) == c.svg && startswith(c.svg, "<svg ")
+        # a branch flow has no band; the loading has its upper limit; a
+        # controller and a step quantity chart as well
+        @test qstsChart(r, "26", "p_from_mw").band === nothing
+        @test isequal(qstsChart(r, "26", "loading_pct").band, (NaN, r.qsts.loading_max_pct))
+        @test count("<circle", qstsChart(r, "8#MSC", "position").svg) == 96 && count("<circle", qstsChart(r, "", "total_p_loss_mw").svg) == 96
+        # the line out from 14:00 to 15:45 breaks the flow line into two parts
+        @test count("<polyline", qstsChart(r, "26", "p_from_mw").svg) == 2 && count("<circle", qstsChart(r, "26", "p_from_mw").svg) == 88
+        @test qstsChart(r, "8", "vm_pu"; band = (0.95, NaN)).band === (0.95, NaN)
+        @test qstsChart(r, "8", "vm_pu"; band = nothing).svg != c.svg
+        @test qstsChart(r, "8", "vm_pu").svg == c.svg
+        @test_throws "unknown element id" qstsChart(r, "no-such", "vm_pu")
+        @test_throws "band must be :auto" qstsChart(r, "8", "vm_pu"; band = :wide)
+      end)() end
     end)() end
 
     # the day on sp_case188: a ring of four couplers with a current limit, one
@@ -770,30 +800,6 @@ function run_scf_series_tests()
       # a snapshot run and the snapshot start refuse an event series
       @test_throws "qsts.mode = sequential only" runQsts(back; config = Sparlectra.SparlectraConfig(Dict{String,Any}("qsts" => Dict{String,Any}("mode" => "snapshots"))))
       @test_throws "qsts.sequential_start = snapshot" runQsts(back; config = Sparlectra.SparlectraConfig(Dict{String,Any}("qsts" => Dict{String,Any}("mode" => "sequential", "sequential_start" => "snapshot"))))
-    end)() end
-
-    @testset "mode B chart" begin (function ()
-      local r = redirect_stdout(() -> runQsts(series; config = _qsts_example_config(:sequential)), devnull)
-      local solved = count(st -> st.status === :solved, r.steps)
-      # Moorau_20 (bus 8): one point per solved step, the voltage band of
-      # the run
-      local c = qstsChart(r, "8", "vm_pu")
-      @test count("<circle", c.svg) == solved == 96 && count("<polyline", c.svg) == 1
-      @test c.band == (r.qsts.vm_min_pu, r.qsts.vm_max_pu)
-      @test occursin("<title>Moorau_20 (8) vm_pu</title>", c.svg) && occursin("<title>step total_p_loss_mw</title>", qstsChart(r, "", "total_p_loss_mw").svg)
-      @test sprint(show, MIME"image/svg+xml"(), c) == c.svg && startswith(c.svg, "<svg ")
-      # a branch flow has no band; the loading has its upper limit; a
-      # controller and a step quantity chart as well
-      @test qstsChart(r, "26", "p_from_mw").band === nothing
-      @test isequal(qstsChart(r, "26", "loading_pct").band, (NaN, r.qsts.loading_max_pct))
-      @test count("<circle", qstsChart(r, "8#MSC", "position").svg) == 96 && count("<circle", qstsChart(r, "", "total_p_loss_mw").svg) == 96
-      # the line out from 14:00 to 15:45 breaks the flow line into two parts
-      @test count("<polyline", qstsChart(r, "26", "p_from_mw").svg) == 2 && count("<circle", qstsChart(r, "26", "p_from_mw").svg) == 88
-      @test qstsChart(r, "8", "vm_pu"; band = (0.95, NaN)).band === (0.95, NaN)
-      @test qstsChart(r, "8", "vm_pu"; band = nothing).svg != c.svg
-      @test qstsChart(r, "8", "vm_pu").svg == c.svg
-      @test_throws "unknown element id" qstsChart(r, "no-such", "vm_pu")
-      @test_throws "band must be :auto" qstsChart(r, "8", "vm_pu"; band = :wide)
     end)() end
   end)() end
 end

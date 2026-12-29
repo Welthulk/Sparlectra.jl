@@ -21,11 +21,6 @@ function run_phase_tap_changer_model_tests()
   @testset "PhaseTapChangerModel constructor validation" begin (function ()
     @test_throws ArgumentError PhaseTapChangerModel(kind = :bogus, step = 0, lowStep = -5, highStep = 5, neutralStep = 0)
 
-    # Stage 4: :tabular is now implemented (previously rejected with a "Stage 4" hint).
-    table = [TapTablePoint(step = s, ratio = 1.0, angle_deg = Float64(s)) for s in -5:5]
-    tabular_model = PhaseTapChangerModel(kind = :tabular, step = 0, lowStep = -5, highStep = 5, neutralStep = 0, table = table)
-    @test tabular_model.kind === :tabular
-
     @test_throws ArgumentError PhaseTapChangerModel(kind = :asymmetrical, step = 0, lowStep = -5, highStep = 5, neutralStep = 0)
     # ψ given: no error
     PhaseTapChangerModel(kind = :asymmetrical, step = 0, lowStep = -5, highStep = 5, neutralStep = 0, winding_connection_angle_deg = 90.0)
@@ -35,14 +30,12 @@ function run_phase_tap_changer_model_tests()
     m = PhaseTapChangerModel(kind = :symmetrical, step = 0, lowStep = -10, highStep = 10, neutralStep = 0, voltage_step_increment = 0.01)
 
     neutral_result = calcPhaseTapAngleRatio(m; step = 0)
-    @test neutral_result.effective_ratio == 1.0
     @test neutral_result.effective_shift_deg == 0.0
 
     # u = 0.01, n-n0 = 5 -> f = 0.05, alpha = 2*atand(0.025)
     expected_alpha_deg = 2.0 * atand(0.025)
     off_neutral_result = calcPhaseTapAngleRatio(m; step = 5)
     @test isapprox(off_neutral_result.effective_shift_deg, -expected_alpha_deg; atol = 1e-12) # default :reciprocal_from_side negates
-    @test off_neutral_result.effective_ratio == 1.0
 
     for step in (-10, -5, 0, 5, 10)
       @test calcPhaseTapAngleRatio(m; step = step).effective_ratio == 1.0

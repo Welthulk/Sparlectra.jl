@@ -256,18 +256,14 @@ function run_legacy_upfc_control_tests()
           brij = getNetBranch(net = net, fromBus = "I", toBus = "J")
           @test all(isfinite, (real(u.v_se_pu), imag(u.v_se_pu), brij.r_pu, brij.x_pu, u.p_se_mw))
           @test isfinite(u.dc_residual_mw)
+          # the smallest load drives |I_s| below the 1e-4 pu floor; the guard
+          # then holds the branch at its base impedance (no blow-up)
+          if load == 0.0005
+            @test abs(u.i_s_pu) < 1e-4                      # below the guard floor
+            @test isapprox(brij.r_pu, 0.02; atol = 1e-9)    # base impedance kept
+            @test isapprox(brij.x_pu, 0.18; atol = 1e-9)
+          end
         end
-        # the smallest load drives |I_s| below the 1e-4 pu floor; the guard then
-        # holds the branch at its base impedance (no blow-up)
-        net = _chain(0.0005)
-        r = addUpfcControl!(net; model = :full, fromBus = "I", toBus = "J", shunt_bus = "I",
-                            p_target_mw = 0.0, q_target_mvar = 0.0, q_shunt_mvar = 0.0,
-                            v_inj_max_pu = 0.30, s_max_mva = 120.0, deadband_p_mw = 1e-3, deadband_q_mvar = 1e-3, max_outer_iters = 60)
-        run_control!(net; control_config = ControlConfig(max_outer_iterations = 60))
-        brij = getNetBranch(net = net, fromBus = "I", toBus = "J")
-        @test abs(r.upfc.i_s_pu) < 1e-4                 # below the guard floor
-        @test isapprox(brij.r_pu, 0.02; atol = 1e-9)    # base impedance kept
-        @test isapprox(brij.x_pu, 0.18; atol = 1e-9)
       end)() end
 
 

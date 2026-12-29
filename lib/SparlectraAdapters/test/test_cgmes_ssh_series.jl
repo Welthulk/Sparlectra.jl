@@ -254,9 +254,10 @@ function run_cgmes_ssh_series_tests()
       @test all(b["missing_dependencies"] == [head.model_id] && any(n -> occursin("depends on the base SSH $(head.model_id)", n), b["notes"]) for b in man["bundle"])
       local gen = man["generator"]
       @test gen["seed"] == 1 && gen["steps"] == 96 && gen["step_minutes"] == 15 && gen["roles"]["SynchronousMachine:ThermalGeneratingUnit"] == "thermal"
-      # equal seeds give equal SSH bytes; another seed gives other values
-      local again = generateCGMESSSHSeries(base, joinpath(tmp, "again"); roles = roles, events = events)
-      local seed2 = generateCGMESSSHSeries(base, joinpath(tmp, "seed2"); roles = roles, events = events, seed = 2)
+      # another seed gives other values, compared in step 1 alone: there the
+      # profiles do not depend on the number of steps and no event has
+      # happened (equal seeds: the default ranges in the next testset)
+      local seed2 = generateCGMESSSHSeries(base, joinpath(tmp, "seed2"); roles = roles, steps = 2, seed = 2)
       ssh_of(p) = zip_readentry(ZipReader(read(p)), ssh_name, String)
       body(s) = s[last(findfirst("</md:FullModel>", s)):end]
       # the base description (a licence notice in the SmallGrid) stays, the
@@ -271,8 +272,7 @@ function run_cgmes_ssh_series_tests()
         return dk !== nothing && occursin("Synthetic SSH step $(k) of 96", dk) && (base_descr === nothing || startswith(dk, base_descr))
       end
       @test all(descr_ok, 1:96)
-      @test all(ssh_of(a) == ssh_of(b) for (a, b) in zip(r.bundles, again.bundles))
-      @test all(body(ssh_of(a)) != body(ssh_of(b)) for (a, b) in zip(r.bundles, seed2.bundles))
+      @test body(ssh_of(r.bundles[1])) != body(ssh_of(seed2.bundles[1]))
     end)() end
 
     @testset "CGMES SSH series: roles, profiles and balance" begin (function ()
@@ -304,12 +304,18 @@ function run_cgmes_ssh_series_tests()
       @test all(C.num(st.objects[th], :p) == round(C.num(base_store.objects[th], :p) * f; digits = 6) for (st, f) in zip(stores, r.thermal_factor))
       @test all(iszero, r.imbalance)
 
-      # range keys: the default ranges written out give the values of the run
-      # without them (only the description in the header differs)
+      # range keys: a second run with the same seed and the default ranges
+      # written out gives the same SSH bytes in every step, once the ranges
+      # are taken out of the description in the header
       local spec = TOML.parsefile(roles)
       local dflt = generateCGMESSSHSeries(base, joinpath(tmp, "range_default"); roles = merge(spec, Dict("range" => Dict("load" => [0.6, 1.2], "wind" => [0, 1.3]))), events = events)
-      ssh_body(p) = (s = zip_readentry(ZipReader(read(p)), ssh_name, String); s[last(findfirst("</md:FullModel>", s)):end])
-      @test all(ssh_body(a) == ssh_body(b) for (a, b) in zip(r.bundles, dflt.bundles))
+      local ranges = ", ranges load=0.6..1.2, wind=0..1.3"
+      ssh_of(p) = zip_readentry(ZipReader(read(p)), ssh_name, String)
+      function same_ssh(a, b)
+        local sb = ssh_of(b)
+        return count(ranges, sb) == 1 && ssh_of(a) == replace(sb, ranges => "")
+      end
+      @test all(same_ssh(a, b) for (a, b) in zip(r.bundles, dflt.bundles))
       # load and wind on narrower ranges over one day in two-hour steps, the
       # thermal factor bounded so that it binds on both sides: no step fails,
       # the rest stays with the slack and every step's bundle says how much
@@ -409,7 +415,7 @@ function run_cgmes_ssh_series_tests()
       local io = IOBuffer()
       printCGMESSeriesReport(io, rep)
       local txt = String(take!(io))
-      @test occursin("snapshot step 40: 1 switch(es) closed in the SSH", txt) && !occursin("snapshot step 39:", txt)
+      @test occursin("snapshot step 40: 1 switch(es) closed in the SSH, not retained, between two topological nodes (SSH against TP, case 3)", txt) && !occursin("snapshot step 39:", txt)
       local cfg = Sparlectra.SparlectraConfig(Dict())
       local u = redirect_stdout(() -> buildCGMESSeriesUnion(inputs; config = cfg), devnull)
       # one union node per TN of the base, boundary TNs included, no _TPL coupling
@@ -477,9 +483,11 @@ function run_cgmes_ssh_series_tests()
         local r3 = redirect_stdout(() -> runQsts(u3; config = seq, parallel_enabled = false), devnull)
         @test all(s -> s.status === :solved, r3.steps) && r3.steps[3].iterations == 1 && qstsSwitching(r3).step == [1]
         @test maximum(abs(x - y) for (x, y) in zip(r3.bus_values[:, :, 2], r3.bus_values[:, :, 3]) if !isnan(x); init = 0.0) <= 1e-12
-        # two unions in parallel equal the serial run; the vector writer puts
-        # each into series_<k> with its position in the manifest
-        local two = _sshs_two_unions_check(u, seq, r)
+        # two unions in parallel equal the serial run, here on the three steps
+        # (the 96 steps with threads: run_cgmes_ssh_series_parallel_tests);
+        # the vector writer puts each into series_<k> with its position in
+        # the manifest
+        local two = _sshs_two_unions_check(u3, seq, r3)
         local dir = mktempdir()
         local files = writeQstsResults(dir, two)
         @test length(files) == 12 && all(f -> startswith(f, joinpath(dir, "series_1")) || startswith(f, joinpath(dir, "series_2")), files)
@@ -591,18 +599,29 @@ function run_cgmes_ssh_series_tests()
   end
 end
 
+const _SSHS_PARALLEL_CASE = Ref{Any}(nothing)
+
+# The union of the 96 bundles, its mode B configuration and the serial run,
+# built once per process for the repeats of the threads profile. The loaded
+# snapshots are not kept.
+function _sshs_parallel_case()
+  _SSHS_PARALLEL_CASE[] === nothing || return _SSHS_PARALLEL_CASE[]
+  _SSHS_PARALLEL_CASE[] = mktempdir() do tmp
+    inputs = [CGMESSeriesInput(st; label = "step $(k)") for (k, st) in enumerate(_sshs_test_series(tmp).stores)]
+    u = redirect_stdout(() -> buildCGMESSeriesUnion(inputs; config = Sparlectra.SparlectraConfig(Dict())), devnull)
+    seq = _sshs_sequential_config(_sshs_olive_controllers(u))
+    r = redirect_stdout(() -> runQsts(u; config = seq, parallel_enabled = false), devnull)
+    return (; u, seq, r)
+  end
+  return _SSHS_PARALLEL_CASE[]
+end
+
 # Mode B on two unions on worker threads against the serial run, alone: the
 # threads profile (tools/run_gates.sh threads) repeats it with four threads.
 function run_cgmes_ssh_series_parallel_tests()
   @testset "CGMES SSH series: two unions in parallel" begin (function ()
-    mktempdir() do tmp
-      local fx = _sshs_test_series(tmp)
-      local inputs = [CGMESSeriesInput(st; label = "step $(k)") for (k, st) in enumerate(fx.stores)]
-      local u = redirect_stdout(() -> buildCGMESSeriesUnion(inputs; config = Sparlectra.SparlectraConfig(Dict())), devnull)
-      local seq = _sshs_sequential_config(_sshs_olive_controllers(u))
-      local r = redirect_stdout(() -> runQsts(u; config = seq, parallel_enabled = false), devnull)
-      @test all(s -> s.status === :solved, r.steps)
-      _sshs_two_unions_check(u, seq, r)
-    end
+    local (; u, seq, r) = _sshs_parallel_case()
+    @test all(s -> s.status === :solved, r.steps)
+    _sshs_two_unions_check(u, seq, r)
   end)() end
 end

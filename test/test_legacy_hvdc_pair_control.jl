@@ -39,19 +39,15 @@ function run_legacy_hvdc_pair_control_tests()
     end)() end
 
     @testset "YAML declaration round trip (#305 schema)" begin (function ()
-      # declared via control.controllers, run through the real config path,
-      # compared against the programmatic twin
-      net_prog, f_idx, t_idx = _build_hvdc_two_area_net("hvdc_yaml_prog")
-      addHvdcPairControl!(net_prog; from_bus = "B2", to_bus = "B4", p_transfer_mw = 90.0, loss_mw = 5.0)
-      _hvdc_run!(net_prog)
+      # declared via control.controllers and run through the real config path
       net_yaml, yf_idx, yt_idx = _build_hvdc_two_area_net("hvdc_yaml_decl")
       cfg = ControlConfig(controllers = Any[Dict{String,Any}("type" => "hvdc_pair", "name" => "b2b_main", "from_bus" => "B2", "to_bus" => "B4", "p_transfer_mw" => 90.0, "loss_mw" => 5.0)])
       @test applyConfiguredControllers!(net_yaml, cfg) == 1
       ctrl = only(Sparlectra._hvdc_pair_controllers(net_yaml))
       @test ctrl.name == "b2b_main"
       _hvdc_run!(net_yaml)
-      @test net_yaml.prosumpsVec[yf_idx].pVal == net_prog.prosumpsVec[f_idx].pVal == -90.0
-      @test net_yaml.prosumpsVec[yt_idx].pVal == net_prog.prosumpsVec[t_idx].pVal == 85.0
+      @test net_yaml.prosumpsVec[yf_idx].pVal == -90.0
+      @test net_yaml.prosumpsVec[yt_idx].pVal == 85.0
       # idempotent re-apply
       @test applyConfiguredControllers!(net_yaml, cfg) == 0
     end)() end

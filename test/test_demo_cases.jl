@@ -25,7 +25,8 @@ isdefined(@__MODULE__, :_DEMO_CASE_DIR) || include("demo_case_support.jl")
 function run_demo_case_tests()
   # one outer set, so a failing case still runs the sets after it
   @testset "Shipped demo cases" begin (function ()
-    for name in _DEMO_CASE_NAMES
+    # the format fixture sp_casePST takes part in the power flow only
+    for name in (_DEMO_CASE_NAMES..., "sp_casePST")
       @testset "$(name)" begin (function ()
         scf_path = joinpath(_DEMO_CASE_DIR, "$(name).scf.json")
 
@@ -33,11 +34,13 @@ function run_demo_case_tests()
         net = Sparlectra.import_case(scf_path, _DEMO_REF_CONFIG()).net
         _, erg = runpf!(net; verbose = 0)
         @test erg == 0
-        # every Newton step factorizes a regular Jacobian (sp_case60 and
-        # sp_case188 have a closed coupler, whose second bus once stayed in
-        # the system as a zero block and sent every step to the QR fallback)
+        # every Newton step factorizes a regular Jacobian (sp_case60,
+        # sp_case188 and sp_casePST have a closed coupler, whose second bus
+        # once stayed in the system as a zero block and sent every step to the
+        # QR fallback)
         st = Sparlectra.rectangular_pf_status(net)
         @test st.linear_solver === :umfpack_reuse && st.linear_solver_fallback_count == 0
+        name in _DEMO_CASE_NAMES || return nothing
 
         # 2) state estimation on the measurements the file itself carries;
         # the topology precheck advises on two of the shipped cases by design,
@@ -78,16 +81,6 @@ function run_demo_case_tests()
         covered = count(k -> any(q -> dist(ends[k], q) < 11.0, symbols) || any(j -> dist(ends[k], ends[j]) < 8.0, (k+1):length(ends)), eachindex(ends))
         @test (file, covered) == (file, 0)
       end
-    end)() end
-
-    # the format fixture sp_casePST: its busbar coupler joins Bus_9_230 to
-    # the rest, the same regular Jacobian as above
-    @testset "sp_casePST power flow without linear-solver fallback" begin (function ()
-      net = Sparlectra.import_case(joinpath(_DEMO_CASE_DIR, "sp_casePST.scf.json"), _DEMO_REF_CONFIG()).net
-      _, erg = runpf!(net; verbose = 0)
-      @test erg == 0
-      st = Sparlectra.rectangular_pf_status(net)
-      @test st.linear_solver === :umfpack_reuse && st.linear_solver_fallback_count == 0
     end)() end
 
     # sp_case6tap, the tap control case (diagram
@@ -220,14 +213,14 @@ function run_demo_case_tests()
 
       # structural: the net carries what it was built with
       strict = Sparlectra.SparlectraConfig(Dict{String,Any}("power_flow" => Dict{String,Any}("max_iter" => 1)))
-      carried = Sparlectra.import_case(scf_path, strict).net._import_config
+      cold_net = Sparlectra.import_case(scf_path, strict).net
+      carried = cold_net._import_config
       @test carried isa Sparlectra.SparlectraConfig
       @test carried.powerflow.max_iter == 1
 
       # behavioural, and the actual regression: a cold start cannot converge
       # in a single iteration. Under the old behaviour this run silently used
       # the global max_iter and converged, which is exactly what hid the bug.
-      cold_net = Sparlectra.import_case(scf_path, strict).net
       for nd in cold_net.nodeVec
         Sparlectra.setVmVa!(node = nd, vm_pu = 1.0, va_deg = 0.0)
       end

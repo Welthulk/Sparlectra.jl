@@ -140,7 +140,9 @@ function run_external_grid_tests()
     end
   end)() end
 
-  @testset "convertSlackToExternalGrid! demotes and stays consistent" begin (function ()
+  @testset "convertSlackToExternalGrid! demotes, stays consistent and prints as source" begin (function ()
+    # One converted net and one solve serve the demotion, the short-circuit
+    # comparison and the result print.
     net = _eg_fixture()
     note = convertSlackToExternalGrid!(net = net, sk_max_MVA = 500.0, rx_max = 0.1)
     @test occursin("slack bus B1", note)
@@ -159,9 +161,8 @@ function run_external_grid_tests()
     # A slack that already carries short-circuit records (an imported
     # external network injection and equivalent injection on B1): the new
     # source replaces them, so Ik'' at B1 is the same as without them. Left
-    # behind, both were stamped and the source counted twice.
-    plain = _eg_fixture()
-    convertSlackToExternalGrid!(net = plain, sk_max_MVA = 500.0, rx_max = 0.1)
+    # behind, both were stamped and the source counted twice. The short
+    # circuit reads no power flow state, so the solved net is the reference.
     declared = _eg_fixture()
     push!(declared.sc_sources.external_network_injections, (mrid = "eni-B1", name = "B1 feeder", bus = "B1", maxInitialSymShCCurrent_A = 2000.0, minInitialSymShCCurrent_A = nothing, maxR1ToX1Ratio = 0.1, minR1ToX1Ratio = nothing, maxR0ToX0Ratio = nothing, maxZ0ToZ1Ratio = nothing, ikSecond = nothing, governorSCD = nothing))
     push!(declared.sc_sources.equivalent_injections, (mrid = "ei-B1", name = "B1 X-node", bus = "B1", r_ohm = 1.0, x_ohm = 10.0, r0_ohm = nothing, x0_ohm = nothing, r2_ohm = nothing, x2_ohm = nothing))
@@ -169,15 +170,14 @@ function run_external_grid_tests()
     @test count(e -> e.bus == "B1", declared.sc_sources.external_network_injections) == 1
     @test !any(e -> e.bus == "B1", declared.sc_sources.equivalent_injections)
     ik_b1(n) = only(r for r in runShortCircuit!(n; case = :max).rows if r.bus == "B1").ik_kA
-    @test ik_b1(declared) ≈ ik_b1(plain) rtol = 1e-12
+    @test ik_b1(declared) ≈ ik_b1(net) rtol = 1e-12
 
     @test_throws ArgumentError convertSlackToExternalGrid!(net = Net(name = "noslack", baseMVA = 100.0), sk_max_MVA = 100.0)
     net2 = _eg_fixture()
     @test_throws ArgumentError convertSlackToExternalGrid!(net = net2, busName = "B2", sk_max_MVA = 100.0)
-  end)() end
 
-  @testset "result print states the connection: slack vs. source" begin (function ()
-    # Plain slack: the header names the slack bus, no source wording.
+    # Result print states the connection. Plain slack: the header names the
+    # slack bus, no source wording.
     plain = _eg_fixture()
     _, erg_p = runpf!(plain, 30, 1e-8, 0)
     @test erg_p == 0
@@ -192,10 +192,6 @@ function run_external_grid_tests()
 
     # Converted source: prose line with feeder data + internal slack, and
     # the type column reports SOURCE instead of SLACK on the internal bus.
-    net = _eg_fixture()
-    convertSlackToExternalGrid!(net = net, sk_max_MVA = 500.0, rx_max = 0.1)
-    _, erg = runpf!(net, 30, 1e-8, 0)
-    @test erg == 0
     mktempdir() do dir
       printACPFlowResults(net, 0.0, 3, 1e-8, true, dir)
       txt = read(joinpath(dir, "result_$(net.name).txt"), String)

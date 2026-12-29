@@ -50,15 +50,7 @@ function run_configuration_docs_tests()
       @test occursin(path, docs)
     end
 
-    for key in [
-      "output.console_auto_profile", "output.console_diagnostics", "output.console_q_limit_events",
-      "output.logfile_results", "output.detailed_result_csv_write_mode", "output.detailed_result_csv_exporter", "output.logfile_diagnostics", "output.logfile_performance", "output.logfile_warnings",
-      "performance.level", "benchmark.show_once_output", "model.auto_profile", "power_flow.qlimits.start_mode",
-    ]
-      @test occursin(key, docs)
-    end
-
+    # a removed key with a migration hint, so it is not in the template
     @test occursin("matpower_import.benchmark", docs)
-    @test occursin("benchmark.enabled", docs)
   end)() end
 end

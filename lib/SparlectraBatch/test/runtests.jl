@@ -5,9 +5,9 @@
 # purpose: tests of SparlectraBatch: the API of Sparlectra.Batch is exported
 #          unchanged; run_n1 gives the hand-derived result on a radial
 #          four-bus net and the result of runContingencies! on a shipped
-#          case; run_n2 covers every branch pair; the scenario engine and the
-#          QSTS tables answer through the names of this package; the code
-#          blocks of the README run as written.
+#          case; run_n2 covers every branch pair; the code blocks of the
+#          README run as written, among them a scenario set and a QSTS run
+#          through the names of this package.
 
 using Test
 using Sparlectra
@@ -22,11 +22,8 @@ end
 
 @testset "SparlectraBatch" begin
   @testset "exports the API of Sparlectra.Batch" begin (function ()
-    for name in names(Sparlectra.Batch)
-      name === :Batch && continue
-      @test isdefined(SparlectraBatch, name)
-      @test getfield(SparlectraBatch, name) === getfield(Sparlectra.Batch, name)
-    end
+    unchanged(name) = isdefined(SparlectraBatch, name) && getfield(SparlectraBatch, name) === getfield(Sparlectra.Batch, name)
+    @test [name for name in names(Sparlectra.Batch) if name !== :Batch && !unchanged(name)] == Symbol[]
     @test :runContingencies! in names(SparlectraBatch)
     @test :run_n1 in names(SparlectraBatch) && :run_n2 in names(SparlectraBatch)
   end)() end
@@ -54,12 +51,6 @@ end
     @test all(x -> x.converged, r.results)
     @test sum(x -> x.shed_load_mw, r.results) == 7.0
     @test r.report.n_cases == 4
-    # N-2 on the same net: four branches give six pairs. Both lines A-B out
-    # cut off everything behind B, and every pair with B-C sheds the 7 MW at C.
-    p = run_n2(net; parallel_enabled = false)
-    @test length(p.results) == 6
-    @test all(x -> x.kind === :pair && length(x.elements) == 2, p.results)
-    @test count(x -> x.shed_load_mw >= 7.0, p.results) >= 3
   end)() end
 
   @testset "run_n1 on a shipped case equals runContingencies!" begin (function ()
@@ -86,41 +77,12 @@ end
     @test_throws ArgumentError run_n2(CASE14; max_pairs = 10)
   end)() end
 
-  @testset "scenarios: the N-1 set equals the contingency batch" begin (function ()
-    net = importSCF(CASE14)
-    index = ScenarioIndex(read_scf_json(CASE14))
-    direct = runContingencies!(net, generateN1Branches(net); parallel_enabled = false)
-    scen = redirect_stdout(() -> runScenarios!(net, ScenarioSet(mode = :n1_branches); index = index), devnull)
-    @test length(scen) == length(direct)
-    @test [x.converged for x in scen] == [x.converged for x in direct]
-    @test [x.shed_load_mw for x in scen] == [x.shed_load_mw for x in direct]
-  end)() end
-
-  @testset "QSTS tables of the shipped day series" begin (function ()
-    data = joinpath(pkgdir(Sparlectra), "data", "qsts")
-    series = read_scf_series(joinpath(data, "sp_case14_day.qsts.zip"))
-    config = load_sparlectra_config(joinpath(data, "sp_case14_day.control.yaml"); overrides = Dict("qsts" => Dict("mode" => "sequential")))
-    day = redirect_stdout(() -> runQsts(series; config = config, parallel_enabled = false), devnull)
-    @test length(day.steps) == 96
-    metrics = qstsMetrics(day)
-    @test propertynames(metrics) == (:element_id, :metric, :value)
-    @test !isempty(metrics.metric)
-    switching = qstsSwitching(day)
-    @test all(1 .<= switching.step .<= 96)
-    long = qstsLongTable(day)
-    @test length(long.step) == length(long.value) > 96
-    k = findfirst(==("converged"), long.quantity)
-    @test qstsValues(day, long.element_id[k], "converged") == ones(96)
-    files = writeQstsResults(joinpath(mktempdir(), "day"), day)
-    @test all(isfile, files)
-  end)() end
-
   @testset "the README examples run as written" begin (function ()
+    # N-1 and N-2, a scenario set and the shipped day series as a QSTS run
     blocks = julia_blocks(joinpath(pkgdir(SparlectraBatch), "README.md"))
-    # the first block is the installation
-    @test occursin("Pkg.add([\"Sparlectra\", \"SparlectraBatch\"])", blocks[1])
     @test length(blocks) == 3
-    for code in blocks[2:end]
+    # the installation block is not run
+    for code in filter(b -> !occursin("Pkg.add", b), blocks)
       m = Module()
       @test redirect_stdout(() -> (Base.include_string(m, code); true), devnull)
     end

@@ -13,18 +13,14 @@
 # limitations under the License.
 
 # file: test/test_observability.jl
-# purpose: tests the observability side of state estimation: global/local
-#          observability metrics and the labeled measurement Jacobian, the
-#          matrix-only helpers (rank, matching, null-space dark states,
-#          criticality), the FD-aware rank tolerance on a linked net, and
-#          the Takahashi selected-inverse diagnostics (Omega_ii/wii/rn,
-#          FD column coloring, diag(Omega) criticality, #394), the
-#          observable islands of the P-theta model with the boundary
-#          iteration, the deficits of the P-theta and Q-V models (SVD and
-#          gain-matrix iteration, boundary rows, network islands), the
-#          estimation of the observable islands one by one
-#          (on_unobservable), the measurement placement and the weak
-#          class against an SVD reference
+# purpose: tests the observability checks that need MATPOWER cases: the
+#          observable islands and deficits of the P-theta and Q-V models
+#          on the sparse path against the SVD path (shipped SCF nets and
+#          removal patterns of sp_case118 and sp_case300), and the rank
+#          from the LDLt pivots against the decomposition, with the
+#          deficits, the restoration and the kept weak estimate on
+#          sp_case1354. The other observability checks are in the core
+#          package.
 
 using Test
 using Logging
@@ -36,30 +32,29 @@ using Random
 # runner `_se_run_quiet`, `large_case_path`) and test/testgrid.jl
 # (`createTest3BusNet`) included first, as test/runtests.jl does.
 
+const _OBS_FIXTURE = Ref{Any}(nothing)
+
 """
     observability_fixture() -> NamedTuple
 
-Builds the networks the observability test sets share ONCE: the solved
-3-bus net (`net3`, with the power-flow outcome in `pf3` so the tests can
-still assert it), the solved shipped `sp_case14` (`net14`), the solved link
-net with the bus link closed (`net_link`), the same net with the link open
-(`net_link_open`, judged unsolved as before) and the solved link net with a
-shunt on B2 (`net_link_shunt`), and for the observable-island sets the
-solved shipped IEEE 14-bus topology with its slack on bus 8 (`net14z`,
-case14_zeng), the solved sp_case60 (`net60`) and the solved
-two-island two_islands_prio (`net_two`). Only functions that take the measurement
-vector explicitly are called on the shared nets, or the test sets
-`net.measurements` themselves right before a convenience-form call, so the
-sets stay order independent.
+Builds the networks the observability test sets share ONCE per process: the
+solved 3-bus net (`net3`), the solved shipped `sp_case14` (`net14`), the
+solved link net with the bus link closed (`net_link`) and the solved link
+net with a shunt on B2 (`net_link_shunt`), and for the observable-island
+sets the solved shipped IEEE 14-bus topology with its slack on bus 8
+(`net14z`, case14_zeng) and the solved sp_case60 (`net60`). Both runners of
+this file take the same tuple. Only functions that take the measurement
+vector explicitly are called on the shared nets, or the test works on a
+copy, so the sets stay order independent.
 """
 function observability_fixture()
+  _OBS_FIXTURE[] === nothing || return _OBS_FIXTURE[]
   net3 = createTest3BusNet()
-  ite3, erg3 = runpf!(net3, 40, 1e-10, 0; method = :rectangular)
+  runpf!(net3, 40, 1e-10, 0; method = :rectangular)
   net14 = importSCF(joinpath(pkgdir(Sparlectra), "data", "scf", "sp_case14.scf.json"))
   runpf!(net14, 40, 1e-8, 0; method = :rectangular)
   net_link = create_se_link_net()
   runpf!(net_link, 40, 1e-10, 0; method = :rectangular)
-  net_link_open = create_se_link_net(link_status = 0)
   net_link_shunt = create_se_link_net(shunt_buses = ["B2"])
   runpf!(net_link_shunt, 40, 1e-10, 0; method = :rectangular)
   scf = joinpath(pkgdir(Sparlectra), "data", "scf")
@@ -67,98 +62,8 @@ function observability_fixture()
   runpf!(net14z, 40, 1e-8, 0; method = :rectangular)
   net60 = importSCF(joinpath(scf, "sp_case60.scf.json"))
   runpf!(net60, 40, 1e-8, 0; method = :rectangular)
-  net_two = redirect_stdout(() -> importSCF(joinpath(scf, "two_islands_prio.scf.json")), devnull)
-  redirect_stdout(() -> runpf!(net_two, 40, 1e-8, 0; method = :rectangular, islands_enabled = true), devnull)
-  return (net3 = net3, pf3 = (ite = ite3, erg = erg3), net14 = net14, net_link = net_link, net_link_open = net_link_open, net_link_shunt = net_link_shunt, net14z = net14z, net60 = net60, net_two = net_two)
-end
-
-function test_observability_metrics(fx)::Bool
-
-  return true
-end
-
-function test_observability_matrix_helpers()::Bool
-
-
-  return true
-end
-
-function test_observability_fd_rank_tolerance(fx)::Bool
-
-  return true
-end
-
-function test_observability_takahashi_diagnostics(fx)::Bool
-  # Takahashi task (0.10.0): the SE diagnostics Omega_ii/wii/rn via the
-  # shared selected inverse agree with the dense pinv path; K requests and
-  # guard failures fall back to dense; FD zeros are exact.
-  # helper: H, r, w at the solved SE state (optionally with shunt B states,
-  # the same construction validate_measurements uses)
-  function _diag_inputs(net, meas; robust::Bool = false)
-    res = with_state_estimation_config(max_iter = 40, tol = 1e-10, update_net = false, robust = robust) do
-      runse!(net, meas)
-    end
-    @assert res.converged
-    prep = Sparlectra._se_prepare(net, meas)
-    snet = prep.snet
-    am = prep.meas
-    nb = length(snet.nodeVec)
-    slackIdx = Sparlectra._find_slack_idx(snet)
-    releasedRows = res.shuntEstimates === nothing ? NamedTuple[] : NamedTuple[rw for rw in res.shuntEstimates if !rw.frozen]
-    bInit = Float64[rw.B_est for rw in releasedRows]
-    x = Sparlectra._initial_state_vector(snet, slackIdx; flatstart = false, shuntBInit = bInit)
-    # res.voltages already lives in the contracted (snet) index space
-    p = 0
-    for i = 1:nb
-      if i != slackIdx
-        p += 1
-        x[p] = angle(res.voltages[i])
-      end
-      x[nb-1+i] = abs(res.voltages[i])
-    end
-    Ybus = createYBUS(net = snet)
-    shuntMap = nothing
-    if !isempty(releasedRows)
-      sidxs = Int[]
-      sbuses = Int[]
-      for rw in releasedRows
-        sb = prep.busmap[prep.reps[rw.busIdx]]
-        push!(sidxs, snet.shuntDict[sb])
-        push!(sbuses, sb)
-        sh = snet.shuntVec[snet.shuntDict[sb]]
-        Ybus[sb, sb] -= sh.y_pu_shunt
-      end
-      shuntMap = Sparlectra.ShuntStateMap(sidxs, sbuses, (nb - 1) + nb + 1)
-    end
-    H, h = Sparlectra._measurement_jacobian_fd(am, snet, x, slackIdx, nb, Ybus; shuntMap = shuntMap)
-    z = Sparlectra._measurement_vector(am)
-    w = Sparlectra._weight_vector(am)
-    return H, z - h, w
-  end
-
-  function _assert_paths_agree(H, r, w)
-    d = Sparlectra._residual_diagnostics(H, r, w; minStates = typemax(Int))
-    t = Sparlectra._residual_diagnostics(H, r, w; minStates = 1)
-    @test d.omega_path == :dense
-    @test t.omega_path == :takahashi
-    @test t.omega === nothing
-    @test maximum(abs.(d.wii .- t.wii) ./ max.(abs.(d.wii), 1e-12)) < 1e-10
-    @test maximum(abs.(d.rn .- t.rn) ./ max.(abs.(d.rn), 1e-8)) < 1e-8
-    @test maximum(abs.(d.state_variances .- t.state_variances) ./ abs.(d.state_variances)) < 1e-10
-    # suspicion order identical
-    @test sortperm(abs.(d.rn); rev = true) == sortperm(abs.(t.rn); rev = true)
-    # the blockwise route (above the dense state cap) computes the same
-    # Omega diagonal and the same K maxima from the sparse factorization
-    b = Sparlectra._residual_diagnostics_blockwise(H, r, w)
-    @test b.omega_path == :blockwise
-    @test maximum(abs.(d.wii .- b.wii) ./ max.(abs.(d.wii), 1e-12)) < 1e-10
-    @test maximum(abs.(d.state_variances .- b.state_variances) ./ abs.(d.state_variances)) < 1e-10
-    kd = Sparlectra._residual_correlation_max(d.omega)   # the dense path always carries the full Omega
-    @test maximum(abs.(kd .- Sparlectra._residual_correlation_max_blockwise(H, w))) < 1e-8
-  end
-
-
-  return true
+  _OBS_FIXTURE[] = (net3 = net3, net14 = net14, net_link = net_link, net_link_shunt = net_link_shunt, net14z = net14z, net60 = net60)
+  return _OBS_FIXTURE[]
 end
 
 ## Measurement sets of the observable-island tests (concept 1.1.0, block A):
@@ -166,10 +71,6 @@ end
 _obs_full_set(net) = generateMeasurementsFromPF(net; includeVm = true, includePinj = true, includeQinj = true, includePflow = true, includeQflow = true, noise = false)
 _obs_is_injection(m) = m.typ in (Sparlectra.PinjMeas, Sparlectra.QinjMeas)
 _obs_cfg(f) = with_state_estimation_config(f; flatstart = true, jac_eps = 1e-6)
-_obs_mode(f, mode::Symbol; zero_injection::Symbol = :on) = with_state_estimation_config(f; flatstart = true, jac_eps = 1e-6, zero_injection = zero_injection, observability = Sparlectra.ObservabilityConfig(on_unobservable = mode))
-## the schedule and U-order tests without the passive-bus candidates
-## (zero_injection = off reports them in `passive_not_inserted`)
-_obs_zioff(f) = with_state_estimation_config(f; flatstart = true, jac_eps = 1e-6, zero_injection = :off)
 
 ## no observable island may contradict the region: the angle of every bus
 ## outside the observable island of the reference bus floats against the
@@ -192,35 +93,6 @@ function _obs_islands_consistent(net, isl)::Bool
     ok &= issorted([first(isl.island_buses[id]) for id in ids]) && isl.island_labels[ids] == labels && row.n_islands == length(ids)
   end
   return ok
-end
-
-## rank and dark columns of a set recomputed without the observability
-## code: the labeled Jacobian, rows then columns normalized to unit norm
-## (a zero row or column stays zero), a dense SVD, the FD-aware rank
-## tolerance and the 1.0.0 dark rule (null-vector entries above 1e-8)
-function _obs_svd_reference(net, meas)
-  netc = deepcopy(net)
-  empty!(netc.measurements)
-  append!(netc.measurements, meas)
-  H = Matrix{Float64}(_obs_cfg(() -> measurement_jacobian(netc)).H)
-  for i in axes(H, 1)
-    r = LinearAlgebra.norm(view(H, i, :))
-    r > 0.0 && (H[i, :] ./= r)
-  end
-  for j in axes(H, 2)
-    c = LinearAlgebra.norm(view(H, :, j))
-    c > 0.0 && (H[:, j] ./= c)
-  end
-  F = LinearAlgebra.svd(H; full = true)
-  cfg = _obs_cfg(state_estimation_config)
-  tol = cfg.rank_tol_factor * cfg.jac_eps * F.S[1]
-  r = count(>(tol), F.S)
-  # dark: the row of the orthonormal null basis above tol / sigma_max, at
-  # least 1e-8 (concept D1; 1.0.0 took every entry above 1e-8)
-  tau = max(1.0e-8, tol / F.S[1])
-  N = F.V[:, (r+1):end]
-  dark = Int[j for j in axes(N, 1) if LinearAlgebra.norm(view(N, j, :)) > tau]
-  return r, dark
 end
 
 ## the dark buses of the report as state columns (angle of bus b in column
@@ -336,131 +208,11 @@ function test_observability_islands(fx)::Bool
   return true
 end
 
-## The weak gaps, the state file and the restoration with scheduled values
-## (concept 1.1.0, M1, M2, M4 and block B) on the shipped IEEE 14-bus
-## topology with its slack on bus 8 (`net14z`) and on two_islands_prio.
-function test_observability_restore(fx)::Bool
-
-  return true
-end
-
-## The weak class (concept K3, G3, U4) against references computed here
-## from the labeled Jacobian of `measurement_jacobian` at the stored state.
-## The covariance reference: G = H' W H with W = 1/sigma^2, the covariance
-## inv(G) dense, or with constraint rows (`constraint = true`: the
-## zero-injection rows, weight 0) the upper-left block of the dense inverse
-## of the KKT matrix [G C'; C 0]; per in-service branch sqrt(g Cov g') in
-## MW, g from `measurement_jacobian` on one P flow row at the from end, per
-## bus the root of the diagonal entry of its Vm column in pu.
-function _obs_cov_reference(net, meas; constraint::Bool = false)
-  stored(f) = with_state_estimation_config(f; flatstart = false, jac_eps = 1e-6)
-  netc = deepcopy(net)
-  empty!(netc.measurements)
-  append!(netc.measurements, meas)
-  jm = stored(() -> measurement_jacobian(netc))
-  H = Matrix{Float64}(jm.H)
-  w = Float64[1.0 / meas[r.index].sigma^2 for r in jm.rows]
-  con = constraint ? [i for (i, r) in enumerate(jm.rows) if meas[r.index].zero_injection] : Int[]
-  w[con] .= 0.0
-  G = H' * (w .* H)
-  n = size(G, 1)
-  C = H[con, :]
-  Cov = isempty(con) ? inv(G) : inv([G C'; C zeros(length(con), length(con))])[1:n, 1:n]
-  brs = [k for (k, br) in enumerate(net.branchVec) if br.status == 1]
-  netf = deepcopy(net)
-  empty!(netf.measurements)
-  for k in brs
-    push!(netf.measurements, Measurement(typ = Sparlectra.PflowMeas, value = 0.0, sigma = 1.0, branchIdx = k, direction = :from, id = "g$(k)"))
-  end
-  Gf = Matrix{Float64}(stored(() -> measurement_jacobian(netf)).H)
-  nb = length(net.nodeVec)
-  flow = [sqrt(max(LinearAlgebra.dot(Gf[k, :], Cov * Gf[k, :]), 0.0)) for k in eachindex(brs)]
-  vm = [sqrt(Cov[nb - 1 + b, nb - 1 + b]) for b = 1:nb]
-  return (brs = brs, flow = flow, vm = vm, cond_g = LinearAlgebra.cond(G))
-end
-
-## The direction reference of the singular fallback (`_weak_directions`):
-## W^(1/2) H, a dense SVD, per direction the largest branch-flow standard
-## deviation |g_k . v_i| / sigma_i and the largest magnitude one |v_ji| /
-## sigma_i. Returns the affected buses (the ends of the branches whose flow
-## standard deviation over the weak directions exceeds `wf`, and the buses
-## whose magnitude standard deviation exceeds `wv`), those branches with
-## their standard deviation, the largest branch-flow standard deviation
-## over the weak directions (per branch, as on the covariance path), and the buses of the rule of
-## 790900bc (angle and magnitude rows of the weak directions scaled by
-## 1/sigma_i above rank_tol_factor * jac_eps).
-function _obs_weak_reference(net, meas; wf = 20.0, wv = 0.01)
-  stored(f) = with_state_estimation_config(f; flatstart = false, jac_eps = 1e-6)
-  netc = deepcopy(net)
-  empty!(netc.measurements)
-  append!(netc.measurements, meas)
-  jm = stored(() -> measurement_jacobian(netc))
-  sig = Float64[meas[r.index].sigma for r in jm.rows]
-  A = Matrix{Float64}(jm.H) ./ sig
-  brs = [k for (k, br) in enumerate(net.branchVec) if br.status == 1]
-  netf = deepcopy(net)
-  empty!(netf.measurements)
-  for k in brs
-    push!(netf.measurements, Measurement(typ = Sparlectra.PflowMeas, value = 0.0, sigma = 1.0, branchIdx = k, direction = :from, id = "g$(k)"))
-  end
-  G = Matrix{Float64}(stored(() -> measurement_jacobian(netf)).H)
-  F = LinearAlgebra.svd(A)
-  nb = length(net.nodeVec)
-  slack = findfirst(nd -> getNodeType(nd) == Sparlectra.Slack, net.nodeVec)
-  GV = G * F.V
-  s = [maximum(abs, GV[:, i]) / F.S[i] for i in eachindex(F.S)]
-  t = [maximum(abs, F.V[nb:(2nb-1), i]) / F.S[i] for i in eachindex(F.S)]
-  weak = [i for i in eachindex(F.S) if s[i] > wf || t[i] > wv]
-  R = F.V[:, weak] ./ F.S[weak]'
-  std = [LinearAlgebra.norm(GV[k, weak] ./ F.S[weak]) for k in eachindex(brs)]
-  hit = [k for k in eachindex(brs) if std[k] > wf]
-  vmstd = [LinearAlgebra.norm(R[nb - 1 + b, :]) for b = 1:nb]
-  buses = sort(unique(vcat([b for b = 1:nb if vmstd[b] > wv], [Int(net.branchVec[brs[k]].fromBus) for k in hit], [Int(net.branchVec[brs[k]].toBus) for k in hit])))
-  cfg = _obs_cfg(state_estimation_config)
-  tau = cfg.rank_tol_factor * cfg.jac_eps
-  oldBuses = [b for b = 1:nb if LinearAlgebra.norm(vcat(b == slack ? Float64[] : R[b < slack ? b : b - 1, :], R[nb - 1 + b, :])) > tau]
-  return (buses = buses, branches = brs[hit], std = std[hit], smax = maximum(std; init = 0.0), old_buses = oldBuses)
-end
-
-## `_weak_directions` (the fallback on a singular gain matrix) called the
-## way `_weak_network_island` calls it, at the stored state
-function _obs_weak_directions(net, meas, dense_max_n)
-  return _obs_cfg() do
-    cfg = Sparlectra.state_estimation_config()
-    prep, act, _ = Sparlectra._observability_rows(net, meas, "test")
-    snet = prep.snet
-    sl = Sparlectra._find_slack_idx(snet)
-    Y = Sparlectra.createYBUS(net = snet)
-    x = Sparlectra._initial_state_vector(snet, sl; flatstart = false)
-    H = SparseArrays.sparse(first(Sparlectra._measurement_jacobian_fd(act, snet, x, sl, length(snet.nodeVec), Y; eps = cfg.jac_eps)))
-    Sparlectra._weak_directions(H, act, snet, x, sl, Y, cfg.jac_eps, false, 20.0, 0.01, dense_max_n)
-  end
-end
-
-## bounds below every standard deviation: every in-service branch is
-## listed with its flow standard deviation (the values against a reference)
-const _OBS_WEAK_ALL = Sparlectra.SparlectraConfig(Dict{String,Any}("state_estimation" => Dict{String,Any}("observability" => Dict{String,Any}("weak_flow_sigma_mw" => 1.0e-9, "weak_vm_sigma_pu" => 1.0e-12))))
-
-function test_observability_weak(fx)::Bool
-
-  return true
-end
-
-## Measurement placement (concept test 9, A4, N4) on the shipped IEEE
-## 14-bus topology with its slack on bus 8 (`net14z`) and on
-## two_islands_prio. Every result is checked by evaluate_global_observability
-## on the set plus the suggested rows, not by the placement's own counts.
-function test_observability_placement(fx)::Bool
-
-  return true
-end
-
 function run_observability_tests()
 
   @testset "Observability" begin (function ()
     fx = observability_fixture()
-    tests =
-      [("Takahashi diagnostics", () -> test_observability_takahashi_diagnostics(fx)), ("Observable islands", () -> test_observability_islands(fx)), ]
+    tests = [("Observable islands", () -> test_observability_islands(fx))]
 
     for (name, testfn) in tests
       @testset "$name" begin (function ()
@@ -550,11 +302,16 @@ function run_observability_rank_tests()
     # to 1000 MW without 100:105, unreported in 1.0.0). The iteration
     # splits the net into many observable islands, most of them single
     # buses; the region is every non-slack bus.
+    # The last pattern runs under the check that it logs no warning, and its
+    # result is the reference of the pivot rule and the SVD further down.
     msfull = Measurement[m for m in netq.measurements]
-    for (r, d, dac) in ((700:702, 2, 0), (100:105, 5, 0), (50:60, 10, 5))
-      o = with_state_estimation_config(() -> evaluate_global_observability(netq, filter(m -> !(m.busIdx !== nothing && m.busIdx in r), msfull)); rank_method = :decomposition)
+    patterns = [(700:702, 2, 0), (100:105, 5, 0), (50:60, 10, 5)]
+    outcomes = map(patterns) do (r, d, dac)
+      evaluate() = with_state_estimation_config(() -> evaluate_global_observability(netq, filter(m -> !(m.busIdx !== nothing && m.busIdx in r), msfull)); rank_method = :decomposition)
+      o = r == 50:60 ? (@test_logs min_level = Logging.Warn evaluate()) : evaluate()
       @test (r, o.quality, o.angle_rank_deficit, o.magnitude_rank_deficit, o.rank_deficit, o.n_states - o.numerical_rank) == (r, :not_observable, d, 0, d, dac)
       @test (r, length(o.observable_islands.region_buses), o.observable_islands.n_islands > d) == (r, 1353, true)
+      o
     end
     # Restoration with scheduled values on two of the patterns (concept
     # test 8, U2, U3): without 700:702 the deficit 2 closes with the P
@@ -613,13 +370,17 @@ function run_observability_rank_tests()
         @test (isl.removed_boundary_injections, isl.rank_deficit) == (["Pinj_bus_30"], 1)
       end
     end
-    # eleven buses without any measurement, the pattern 50:60
+    # eleven buses without any measurement, the pattern 50:60, now as the
+    # set of the net for the convenience form (the pivot rule and the SVD
+    # reference); the decomposition result is the one of the loop above
     dark = Set(50:60)
     filter!(m -> !(hasproperty(m, :busIdx) && m.busIdx in dark), netq.measurements)
     # Above the dense threshold (n = 2707) the AC rank and the weak
     # directions come from the gain-matrix iteration; the former warning
     # "dark-state identification skipped" is gone, and no other warning may
-    # take its place. The AC deficit is five: the SVD of the same normalized
+    # take its place (checked at the call in the loop above, together with
+    # the AC deficit five and the deficits ten, zero, ten). The AC deficit
+    # is five: the SVD of the same normalized
     # Jacobian (computed outside the suite, it is a dense 2707-column
     # decomposition) has the singular values 2.4e-15, 9.2e-7, 2.3e-6,
     # 3.4e-6 and 4.7e-6 below the tolerance 1.7e-5 and 4.4e-5 as the next
@@ -627,18 +388,16 @@ function run_observability_rank_tests()
     # 2705); the iteration on the gain matrix counts all five. The decoupled
     # models (1353 and 1354 columns) stay below the threshold: P-theta
     # deficit ten, Q-V deficit zero, no dark magnitude.
-    def_a = @test_logs min_level = Logging.Warn with_state_estimation_config(() -> evaluate_global_observability(netq); rank_method = :decomposition)
+    def_a = last(outcomes)
     def_b = with_state_estimation_config(() -> evaluate_global_observability(netq); rank_method = :pivots)
     @test !def_a.numerical_observable
-    @test def_a.n_states - def_a.numerical_rank == 5
-    @test (def_a.angle_rank_deficit, def_a.magnitude_rank_deficit, def_a.rank_deficit) == (10, 0, 10)
     @test def_b.numerical_rank == def_a.numerical_rank
     @test def_b.rank_method === :decomposition
     @test !isempty(def_a.unobservable_state_columns)
     @test def_b.unobservable_state_columns == def_a.unobservable_state_columns
     isl = def_a.observable_islands
     @test (isl.angle_rank_deficit, isl.magnitude_rank_deficit, isl.rank_deficit) == (10, 0, 10)
-    @test isempty(isl.dark_magnitude_buses) && length(isl.region_buses) == 1353
+    @test isempty(isl.dark_magnitude_buses)
     @test _obs_islands_consistent(netq, isl)
     @test def_a.unobservable_state_columns == _obs_report_columns(netq, isl)
     @test (def_b.observable_islands.island_of_bus, def_b.observable_islands.region_buses, def_b.observable_islands.rank_deficit) == (isl.island_of_bus, isl.region_buses, isl.rank_deficit)

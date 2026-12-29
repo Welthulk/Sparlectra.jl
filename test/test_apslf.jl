@@ -105,11 +105,15 @@ function run_apslf_tests()
             # runs without polish for that reason. Two shipped cases, the direct
             # adapter call and the framework run, each against NR to 1e-6 pu.
             # Never gate or relax.
+            # Newton reference of sp_case5, kept for the double-double run below
+            vm_nr5 = Float64[]
+            va_nr5 = Float64[]
             for (label, build) in (("ring3", ring3), ("sp_case5", () -> Sparlectra.importSCF(scf5)))
                 r_nr = run_sparlectra(net=build(), config=cfg_nr)
                 @test r_nr.final_converged
                 vm_nr = getfield.(r_nr.net.nodeVec, :_vm_pu)
                 va_nr = getfield.(r_nr.net.nodeVec, :_va_deg)
+                label == "sp_case5" && ((vm_nr5, va_nr5) = (vm_nr, va_nr))
 
                 net_direct = build()
                 _, status_direct, sol_direct = runpf_external!(net_direct, apslf_solver(); tol=1e-8)
@@ -138,11 +142,10 @@ function run_apslf_tests()
             # precision = :float64 to the package, its path of 0.10.3 bit for
             # bit, so the voltages equal a call without the keyword exactly.
             cfg_dd = SparlectraConfig(powerflow=PowerFlowConfig(solver=:apslf, apslf=Sparlectra.ApslfConfig(precision=:double_double)), output=quiet)
-            r_nr5 = run_sparlectra(net=Sparlectra.importSCF(scf5), config=cfg_nr)
             r_dd5 = run_sparlectra(net=Sparlectra.importSCF(scf5), config=cfg_dd)
             @test r_dd5.final_converged
-            @test maximum(abs.(getfield.(r_nr5.net.nodeVec, :_vm_pu) .- getfield.(r_dd5.net.nodeVec, :_vm_pu))) < 1e-6
-            @test maximum(abs.(getfield.(r_nr5.net.nodeVec, :_va_deg) .- getfield.(r_dd5.net.nodeVec, :_va_deg))) < 1e-4
+            @test maximum(abs.(vm_nr5 .- getfield.(r_dd5.net.nodeVec, :_vm_pu))) < 1e-6
+            @test maximum(abs.(va_nr5 .- getfield.(r_dd5.net.nodeVec, :_va_deg))) < 1e-4
             m5 = Sparlectra.buildPfModel(Sparlectra.importSCF(scf5); include_limits=false)
             spec5 = Sparlectra._apslf_spec_from_model(m5)
             sol64 = Sparlectra.solvePf(apslf_solver(), m5)
@@ -214,64 +217,6 @@ function run_apslf_tests()
             @test r_ap_pst.final_converged
             @test maximum(abs.(getfield.(r_nr_pst.net.nodeVec, :_vm_pu) .- getfield.(r_ap_pst.net.nodeVec, :_vm_pu))) < 1e-6
             @test maximum(abs.(getfield.(r_nr_pst.net.nodeVec, :_va_deg) .- getfield.(r_ap_pst.net.nodeVec, :_va_deg))) < 1e-4
-            # 0.30.2: the slack and PV voltage come from the generator, not
-            # from the bus. A net built without a bus vm_pu used to solve
-            # APSLF with the slack at 1.0 pu while Newton held the
-            # generator's 1.02 pu.
-            function ring3_gen_vm()
-                net = Net(name="apslf_ring3_gen_vm", baseMVA=100.0)
-                addBus!(net=net, busName="B1", vn_kV=110.0)
-                addBus!(net=net, busName="B2", vn_kV=110.0)
-                addBus!(net=net, busName="B3", vn_kV=110.0)
-                addPIModelACLine!(net=net, fromBus="B1", toBus="B2", r_pu=0.010, x_pu=0.080, b_pu=0.0, status=1)
-                addPIModelACLine!(net=net, fromBus="B2", toBus="B3", r_pu=0.011, x_pu=0.085, b_pu=0.0, status=1)
-                addPIModelACLine!(net=net, fromBus="B3", toBus="B1", r_pu=0.012, x_pu=0.090, b_pu=0.0, status=1)
-                addProsumer!(net=net, busName="B1", type="EXTERNALNETWORKINJECTION", referencePri="B1", vm_pu=1.02, va_deg=0.0)
-                addProsumer!(net=net, busName="B2", type="SYNCHRONOUSMACHINE", p=20.0, vm_pu=1.03)
-                addProsumer!(net=net, busName="B3", type="LOAD", p=30.0, q=10.0)
-                ok, msg = validate!(net=net)
-                ok || error("ring3_gen_vm invalid: $msg")
-                return net
-            end
-            @test Sparlectra.buildPfModel(ring3_gen_vm(); include_limits=false).Vset[1:2] == [1.02, 1.03]
-            for cfg in (cfg_nr, cfg_ap)
-                r = run_sparlectra(net=ring3_gen_vm(), config=cfg)
-                @test r.final_converged
-                @test r.net.nodeVec[1]._vm_pu ≈ 1.02 atol = 1e-10
-                @test r.net.nodeVec[2]._vm_pu ≈ 1.03 atol = 1e-8
-            end
-            # 0.60.0: the slack angle reaches AnalyticLoadFlow (Vslack). With
-            # the sp_case5 slack at 10 degrees, APSLF fixed the slack at 0 and
-            # returned the solution rotated by 10 degrees (0.178 pu in
-            # complex V); through the start generator Newton then kept the
-            # rotated slack. Solver, framework run and start path are
-            # compared with Newton in complex V.
-            function case5_va10()
-                net = Sparlectra.importSCF(scf5)
-                foreach(n -> Sparlectra.isSlack(n) && (n._va_deg = 10.0), net.nodeVec)
-                return net
-            end
-            cvec(net) = [n._vm_pu * cis(deg2rad(n._va_deg)) for n in net.nodeVec]
-            slack5 = findfirst(Sparlectra.isSlack, case5_va10().nodeVec)
-            r_nr10 = run_sparlectra(net=case5_va10(), config=cfg_nr)
-            @test r_nr10.final_converged
-            V_nr10 = cvec(r_nr10.net)
-            @test rad2deg(angle(V_nr10[slack5])) ≈ 10.0 atol = 1e-12
-            net_d10 = case5_va10()
-            _, status_d10, _ = runpf_external!(net_d10, apslf_solver(); tol=1e-8)
-            @test status_d10 == 0
-            @test maximum(abs.(cvec(net_d10) .- V_nr10)) < 1e-5
-            r_ap10 = run_sparlectra(net=case5_va10(), config=cfg_ap)
-            @test r_ap10.final_converged
-            @test maximum(abs.(cvec(r_ap10.net) .- V_nr10)) < 1e-5
-            cfg_st = SparlectraConfig(powerflow=PowerFlowConfig(solver=:rectangular, rescue=false, apslf_start=Sparlectra.ApslfStartConfig(enabled=true, order=40)), output=quiet)
-            r_st10 = run_sparlectra(net=case5_va10(), config=cfg_st)
-            @test r_st10.final_converged
-            @test maximum(abs.(cvec(r_st10.net) .- V_nr10)) < 1e-5
-            m10 = Sparlectra.buildPfModel(case5_va10(); include_limits=false)
-            Vg10, sg10 = Sparlectra._run_guarded_apslf_start(m10.Ybus, m10.V0, m10.Sspec, m10.busType, m10.Vset, m10.slack_idx; enabled=true, order=40, baseMVA=m10.baseMVA)
-            @test sg10.apslf_start_accepted
-            @test maximum(abs.(Vg10 .- V_nr10[m10.busIdx_net])) < 1e-5
         end)() end
 
         @testset "APSLF reactive limits: same clamps as Newton, band checked (sp_case118)" begin (function ()

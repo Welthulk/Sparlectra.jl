@@ -219,25 +219,25 @@ function test_state_estimation_pmu_va_measurements()::Bool
     end
     # the same on a CGMES case with an SV angle reference: MicroGrid BE,
     # power flow, noise-free set with Va, warm start with update_net
-    zipBE = joinpath(SparlectraAdapters.CGMESImporter.cgmesTestSetCacheDir(), "cases", "cgmes_microgrid_be.zip")
-    if isfile(zipBE)
+    be = _microgrid_be_case()
+    if be !== nothing
       println("      SE angle reference MicroGrid BE: RAN")
-      cfgBE = Sparlectra.resolve_config(Sparlectra.DEFAULT_SPARLECTRA_CONFIG_PATH, zipBE).config
-      be = redirect_stdout(() -> Sparlectra.import_case(zipBE, cfgBE; run_kind = :state_estimation), devnull)
-      empty!(be.net.measurements)
-      _, ergBE = redirect_stdout(() -> runpf!(be.net; config = Sparlectra._copy_powerflow_with(be.config.powerflow; tol = 1e-10, max_iter = 40)), devnull)
-      sBE = findfirst(nd -> Sparlectra.getNodeType(nd) == Sparlectra.Slack, be.net.nodeVec)
-      vaBE = Float64[something(nd._va_deg, 0.0) for nd in be.net.nodeVec]
+      # the import is shared with the other testsets of the file, the power
+      # flow runs on a copy
+      pfBE = deepcopy(be.net)
+      _, ergBE = redirect_stdout(() -> runpf!(pfBE; config = Sparlectra._copy_powerflow_with(be.config.powerflow; tol = 1e-10, max_iter = 40)), devnull)
+      sBE = findfirst(nd -> Sparlectra.getNodeType(nd) == Sparlectra.Slack, pfBE.nodeVec)
+      vaBE = Float64[something(nd._va_deg, 0.0) for nd in pfBE.nodeVec]
       @test ergBE == 0 && abs(vaBE[sBE]) > 0.1
-      measBE = generateMeasurementsFromPF(be.net; includeVa = true, noise = false)
-      nBE = deepcopy(be.net)
+      measBE = generateMeasurementsFromPF(pfBE; includeVa = true, noise = false)
+      nBE = deepcopy(pfBE)
       rBE = Sparlectra.with_sparlectra_config(be.config) do
         with_state_estimation_config(() -> runse!(nBE, measBE); max_iter = 20, tol = 1e-6, flatstart = false, update_net = true)
       end
       vaSE = Float64[something(nd._va_deg, 0.0) for nd in nBE.nodeVec]
       @test (rBE.converged, rBE.iterations, nBE.nodeVec[sBE]._va_deg == vaBE[sBE], maximum(abs.(vaSE .- vaBE)) < 1e-6, isapprox(rBE.vaRefOffsetDeg, 0.0; atol = 1e-6)) == (true, 1, true, true, true)
     else
-      println("      SE angle reference MicroGrid BE: SKIPPED (", zipBE, " not in the CGMES cache)")
+      println("      SE angle reference MicroGrid BE: SKIPPED (", _microgrid_be_zip(), " not in the CGMES cache)")
     end
 
     # Bad-data diagnostics with the offset state present: the estimator
@@ -803,23 +803,6 @@ function test_tap_changer_data()::Bool
       @test [k for k in trafos if S._tap_release_mode(net.branchVec[k]) !== nothing] == [trafos[1]]
       @test setTapEstimation!(net; trafo = trafos[1], mode = :ratio).s0 == [0.0]
     end
-    # --- case6495rte (not shipped; read from the large-case directory, the
-    # Web UI case cache under the user's home, so a gate worktree finds it
-    # too): TAP 1 on all 9019 branches, which made every branch a
-    # transformer before the MATPOWER line rule; 1603 transformers after it.
-    # The file has no mpc.sparlectra.tap_changers block, so the import of
-    # the SE service releases none of them.
-    let path = large_case_path("case6495rte.m")
-      if path === nothing
-        println("      tap changer data: case6495rte SKIPPED (case6495rte not in the MATPOWER cache)")
-      else
-        net = Sparlectra.import_case(path, SparlectraConfig(); run_kind = :state_estimation).net
-        @test length(net.branchVec) == 9019
-        @test length(net.trafos) == 1603
-        @test count(br -> S._tap_release_mode(br) !== nothing, net.branchVec) == 0
-        println("      tap changer data: case6495rte RAN (", path, ")")
-      end
-    end
 
     # --- typed windings against resolve_winding_taps at every step
     ratio_taps() = PowerTransformerTaps(Vn_kV = 110.0, step = 12, lowStep = 1, highStep = 19, neutralStep = 10, voltageIncrement_kV = 1.65)
@@ -1147,13 +1130,25 @@ function test_tap_estimation_changer_types()::Bool
         meas = _tap_truth_meas(truth)
         model = c.net()
         c.build(model, 0, true)
+        r0, x0 = model.branchVec[3].r_pu, model.branchVec[3].x_pu
         rel = setTapEstimation!(model; trafo = 3, mode = c.mode)
         @test rel.s0 == [0.0]
-        res = _tap_se_run(model, meas; imp = imp)
+        # the typed case writes the fixed step back (checked below); the rows
+        # do not depend on the write-back
+        res = _tap_se_run(model, meas; imp = imp, update_taps = analytic)
         row = only(res.tapEstimates)
         ok = res.converged && abs(row.s_est - c.n) <= 1e-6 && row.step_fixed == row.neutral_step + c.n && row.deviation_steps == c.n && res.tapFixation.j_before < 1e-9 && res.tapFixation.j_after < 1e-9 && row.reason === :none && row.reactance_source === source(imp) && !occursin("step not transferred", row.notice)
         @test ok
         ok || println("      tap changer case failed: ", c.name, " (", imp, "): s ", row.s_est, ", J ", res.tapFixation.j_before, " / ", res.tapFixation.j_after, ", source ", row.reactance_source)
+        analytic || continue
+        # update_taps on a typed model: with auto the branch gets r and x
+        # of the fixed step, with off it keeps r and x of the run (the resolver
+        # of the typed winding rewrites them, the write-back puts them back)
+        br = model.branchVec[3]
+        rx = imp === :auto ? (truth.branchVec[3].r_pu, truth.branchVec[3].x_pu) : (r0, x0)
+        ok = res.tapFixation.fixed && br.tap_winding.phase_taps.step == c.n && abs(br.r_pu - rx[1]) <= 1e-12 && abs(br.x_pu - rx[2]) <= 1e-12 && (imp === :off || abs(rx[1] - r0) > 1e-6)
+        @test ok
+        ok || println("      typed write-back (", imp, "): step ", br.tap_winding.phase_taps.step, ", r ", br.r_pu, " x ", br.x_pu, " expected ", rx)
       end
       analytic || continue
       truth = c.net()
@@ -1199,29 +1194,11 @@ function test_tap_estimation_changer_types()::Bool
     # the step-assumed text in front
     fb_a = Sparlectra._se_tap_fallback_result(Sparlectra._se_result_with(res_a; tapEstimates = NamedTuple[merge(row_a, (reason = :disabled,))]), :not_converged, 7)
     @test only(fb_a.tapEstimates).notice == "step not transferred, middle position assumed; " * Sparlectra._tap_notice_text(:fallback_not_converged)
-    # update_taps on a typed model: with auto the branch gets r and x
-    # of the fixed step, with off it keeps r and x of the run (the resolver
-    # of the typed winding rewrites them, the write-back puts them back)
-    ct = only(cc for cc in _tap_changer_cases() if cc.name == "b typed asymmetrical, impedance correction")
-    for imp in (:auto, :off)
-      truth = ct.net()
-      ct.build(truth, ct.n, imp === :auto)
-      meas = _tap_truth_meas(truth)
-      model = ct.net()
-      ct.build(model, 0, true)
-      r0, x0 = model.branchVec[3].r_pu, model.branchVec[3].x_pu
-      setTapEstimation!(model; trafo = 3, mode = ct.mode)
-      res = _tap_se_run(model, meas; imp = imp, update_taps = true)
-      br = model.branchVec[3]
-      rx = imp === :auto ? (truth.branchVec[3].r_pu, truth.branchVec[3].x_pu) : (r0, x0)
-      ok = res.converged && res.tapFixation.fixed && br.tap_winding.phase_taps.step == ct.n && abs(br.r_pu - rx[1]) <= 1e-12 && abs(br.x_pu - rx[2]) <= 1e-12 && (imp === :off || abs(rx[1] - r0) > 1e-6)
-      @test ok
-      ok || println("      typed write-back (", imp, "): step ", br.tap_winding.phase_taps.step, ", r ", br.r_pu, " x ", br.x_pu, " expected ", rx)
-    end
     # the same transformer from an SCF file (the typed model under
     # tap_changer_model impedance_correction, no per-step data): the
     # write-back to step n differs between auto and off, the source is
     # analytic under auto and nominal under off
+    ct = only(cc for cc in _tap_changer_cases() if cc.name == "b typed asymmetrical, impedance correction")
     mktempdir() do d
       scf = importSCF(exportSCF(ct.net(); file = joinpath(d, "typed_asym.scf.json")))
       br0 = scf.branchVec[3]
@@ -1604,9 +1581,7 @@ function test_tap_estimation_microgrid_be()::Bool
     # again) and the smaller J is kept: every step at the truth, J equal to
     # a plain run with the true taps (before the sequential fixation the
     # rounded result stayed, with an info line only)
-    cfg = S.resolve_config(S.DEFAULT_SPARLECTRA_CONFIG_PATH, zip).config
-    mg = redirect_stdout(() -> S.import_case(zip, cfg; run_kind = :state_estimation), devnull)
-    empty!(mg.net.measurements)
+    mg = _microgrid_be_case()
     regs = [8, 9, 10, 12]
     tn = deepcopy(mg.net)
     for k in regs
@@ -1799,43 +1774,8 @@ end
 # by the given steps (clamped to the band), solved by a power flow; the
 # model starts at its own steps.
 
-# the 3-bus net S-F-T of the ladder: feeder line S-F, transformer F-T
-# (branch 2) with the stored changer set `chs` at its start steps
-function _lad_net3(chs)::Net
-  S = Sparlectra
-  net = Net(name = "lad3", baseMVA = 100.0)
-  addBus!(net = net, busName = "S", vn_kV = 110.0)
-  addBus!(net = net, busName = "F", vn_kV = 110.0)
-  addBus!(net = net, busName = "T", vn_kV = 20.0)
-  addProsumer!(net = net, busName = "S", type = "EXTERNALNETWORKINJECTION", referencePri = "S", vm_pu = 1.02, va_deg = 0.0)
-  addProsumer!(net = net, busName = "T", type = "ENERGYCONSUMER", p = 30.0, q = 10.0)
-  addPIModelACLine!(net = net, fromBus = "S", toBus = "F", r_pu = 0.01, x_pu = 0.08, b_pu = 0.0, status = 1)
-  addPIModelTrafo!(net = net, fromBus = "F", toBus = "T", r_pu = 0.002, x_pu = 0.06, b_pu = 0.0, ratio = 1.0, shift_deg = 0.0, status = 1)
-  set = S.SETapChangerSet(ratio_n = 1.0, changers = S.SETapChanger[chs...], origin = :cgmes)
-  br = net.branchVec[2]
-  br.se_tap_changers = set
-  br.tap_ratio, br.phase_shift_deg = S.tap_set_ratio_shift(set, Float64[c.step - c.neutral for c in set.changers])
-  return net
-end
-
-# the changers of the 3-bus net, one per kind (a to f; b at alpha 30 and
-# 60, c is the asymmetrical changer at alpha 90), neutral 0, start step 0
-function _lad_changer(k::Symbol)
-  S = Sparlectra
-  k === :a && return S.SETapChanger(name = "a", kind = :ratio, role = :ratio, side = :from, du = 0.0125, neutral = 0, low = -10, high = 10, step = 0)
-  k === :b30 && return S.SETapChanger(name = "b30", kind = :asymmetrical, role = :phase, side = :from, du = 0.01, alpha_deg = 30.0, neutral = 0, low = -10, high = 10, step = 0)
-  k === :b60 && return S.SETapChanger(name = "b60", kind = :asymmetrical, role = :phase, side = :from, du = 0.01, alpha_deg = 60.0, neutral = 0, low = -10, high = 10, step = 0)
-  k === :c && return S.SETapChanger(name = "c", kind = :asymmetrical, role = :phase, side = :from, du = 0.01, alpha_deg = 90.0, neutral = 0, low = -10, high = 10, step = 0)
-  k === :d && return S.SETapChanger(name = "d", kind = :symmetrical, role = :phase, side = :from, du = 0.02, neutral = 0, low = -8, high = 8, step = 0)
-  k === :e && return S.SETapChanger(name = "e", kind = :tabular, role = :phase, side = :from, neutral = 0, low = -4, high = 5, step = 0, table = [S.SETapPoint(step = n, ratio = 1.0 + 0.002 * n^2, angle_deg = 3.0 * n - 0.1 * n^2) for n in -4:5])
-  k === :f && return S.SETapChanger(name = "f", kind = :linear, role = :phase, side = :from, dphi_deg = 1.2, neutral = 0, low = -10, high = 10, step = 0)
-  throw(ArgumentError("unknown ladder changer $(k)"))
-end
-
-# a shipped case through the import path of the SE service (case
-# configuration), without its measurements; `nothing` when the file is
-# missing (only the CGMES cache may be missing, _lad_nets fails a missing
-# shipped file)
+# a case through the import path of the SE service (case configuration),
+# without its measurements; `nothing` when the file is missing
 function _lad_import(path::AbstractString)
   S = Sparlectra
   isfile(path) || return nothing
@@ -1845,49 +1785,34 @@ function _lad_import(path::AbstractString)
   return (net = m.net, config = m.config)
 end
 
-# The ladder cases: name, net key, moves per branch, Va flag. The moves
-# are +2 and -3 steps on the imported cases; on the 3-bus net 3 to 6 steps,
-# the steps of the changer-type test. Va makes every released changer observable on the
-# radial 3-bus net and on the radial 20 kV side of sp_case14; sp_casePST
-# (warmup_casePST is the same net from MATPOWER) and MicroGrid BE need none.
-# sp_case14 carries its step data in the case file (tap_changer block of the
-# SCF, the nameplate fields of applyTapNameplate!): br16 and br17 each a
-# ratio changer and a 1.25 deg phase changer.
+# MicroGrid BE from the CGMES cache through _lad_import, imported once for
+# the file; `nothing` without the cache. Every user works on a deepcopy of
+# the net.
+_microgrid_be_zip() = joinpath(SparlectraAdapters.CGMESImporter.cgmesTestSetCacheDir(), "cases", "cgmes_microgrid_be.zip")
+const _MICROGRID_BE_CASE = Ref{Any}(missing)
+function _microgrid_be_case()
+  _MICROGRID_BE_CASE[] === missing && (_MICROGRID_BE_CASE[] = _lad_import(_microgrid_be_zip()))
+  return _MICROGRID_BE_CASE[]
+end
+
+# The ladder cases of this suite: name, net key, moves per branch, Va
+# flag. The moves are +2 steps; MicroGrid BE needs no Va. The 3-bus nets and
+# the SCF cases of the ladder are in the core suite.
 function _lad_cases()
   return [
-    (name = "3-bus a", net = :n3a, moves = Dict(2 => [4.0]), va = true),
-    (name = "3-bus b30", net = :n3b30, moves = Dict(2 => [4.0]), va = true),
-    (name = "3-bus b60", net = :n3b60, moves = Dict(2 => [4.0]), va = true),
-    (name = "3-bus c", net = :n3c, moves = Dict(2 => [-3.0]), va = true),
-    (name = "3-bus d", net = :n3d, moves = Dict(2 => [5.0]), va = true),
-    (name = "3-bus e", net = :n3e, moves = Dict(2 => [3.0]), va = true),
-    (name = "3-bus f", net = :n3f, moves = Dict(2 => [6.0]), va = true),
-    (name = "3-bus pair a + d", net = :n3ad, moves = Dict(2 => [4.0, 5.0]), va = true),
-    (name = "3-bus pair a + b60", net = :n3ab60, moves = Dict(2 => [4.0, -4.0]), va = true),
-    (name = "sp_case14 ratio", net = :case14, moves = Dict(16 => [2.0, NaN], 17 => [-3.0, NaN]), va = false),
-    (name = "sp_case14 phase", net = :case14, moves = Dict(16 => [NaN, 2.0], 17 => [NaN, -3.0]), va = true),
-    (name = "sp_case14 pairs", net = :case14, moves = Dict(16 => [2.0, 2.0], 17 => [-3.0, -3.0]), va = true),
-    (name = "sp_casePST ratio br7", net = :pst, moves = Dict(7 => [2.0]), va = false),
-    (name = "sp_casePST phase br8", net = :pst, moves = Dict(8 => [-3.0]), va = false),
-    (name = "sp_casePST pair", net = :pst, moves = Dict(7 => [2.0], 8 => [-3.0]), va = false),
-    (name = "warmup_casePST ratio br7", net = :wpst, moves = Dict(7 => [2.0]), va = false),
-    (name = "warmup_casePST phase br8", net = :wpst, moves = Dict(8 => [-3.0]), va = false),
-    (name = "warmup_casePST pair", net = :wpst, moves = Dict(7 => [2.0], 8 => [-3.0]), va = false),
     (name = "MicroGrid BE phase br8", net = :mg, moves = Dict(8 => [2.0]), va = false),
     (name = "MicroGrid BE ratio br9", net = :mg, moves = Dict(9 => [2.0]), va = false),
     (name = "MicroGrid BE all four", net = :mg, moves = Dict(8 => [2.0], 9 => [2.0], 10 => [2.0], 12 => [2.0]), va = false),
   ]
 end
 
-# The nets of the ladder by key, imported once. This suite runs only the
-# CGMES net MicroGrid BE (it needs the CGMES cache: RAN or SKIPPED is
-# printed once); the 3-bus nets and the SCF cases run in the core suite, here
-# their keys are `nothing` and their cases drop out.
+# The nets of the ladder by key. This suite runs only the CGMES net
+# MicroGrid BE (it needs the CGMES cache: RAN or SKIPPED is printed once
+# per testset; without the cache the key is `nothing` and its cases drop
+# out).
 function _lad_nets()
-  nets = Dict{Symbol,Any}(k => nothing for k in (:n3a, :n3b30, :n3b60, :n3c, :n3d, :n3e, :n3f, :n3ad, :n3ab60, :case14, :pst, :wpst))
-  zip = joinpath(SparlectraAdapters.CGMESImporter.cgmesTestSetCacheDir(), "cases", "cgmes_microgrid_be.zip")
-  nets[:mg] = _lad_import(zip)
-  println("      tap estimation ladder MicroGrid BE: ", nets[:mg] === nothing ? "SKIPPED ($(zip) not in the CGMES cache)" : "RAN")
+  nets = Dict{Symbol,Any}(:mg => _microgrid_be_case())
+  println("      tap estimation ladder MicroGrid BE: ", nets[:mg] === nothing ? "SKIPPED ($(_microgrid_be_zip()) not in the CGMES cache)" : "RAN")
   return nets
 end
 
@@ -2014,24 +1939,20 @@ end
 function test_tap_estimation_ladder()::Bool
   # Verification ladder of the tap estimation, stages 1, 2 and 4 (stage 3,
   # the noisy draws, is test_tap_estimation_ladder_noise). Cases:
-  # _lad_cases (3-bus net per changer kind and two pairs, sp_case14 with the
-  # step data of its case file, sp_casePST, warmup_casePST, MicroGrid BE from
-  # the CGMES cache), ratio and phase changers alone and as a pair.
+  # _lad_cases, MicroGrid BE from the CGMES cache with a phase changer, a
+  # ratio changer and all four regulators; the 3-bus nets and the SCF cases
+  # of the ladder run in the core suite.
   # Stage 1: the derivative check of the tap columns on every case
   # (_lad_deriv), below 1e-6. Stage 2: exact measurements of the truth,
   # model at its own steps: every released changer is estimated and its
   # fixed step is the true step (s_est within 1e-6 of it), J after the
-  # fixation below 1e-8. Stage 4: measurement sets in which one changer
+  # fixation below 1e-8. Stage 4: a measurement set in which one changer
   # drops out by the rank test (no measurement at the transformer and its
-  # terminals; no angle anchor): that changer not_estimated with a rank
-  # reason and its transferred step, the other changers estimated, the run
-  # converged. A mesh without P flow rows does not make a changer drop out
-  # (sp_casePST, warmup_casePST, MicroGrid BE): every changer is estimated
-  # at the true step. Stage 4 asks for a case with a wrong start
-  # step that triggers the fallback: no start step alone gave a run that
-  # fails to converge on these nets or on sp_case5; the fallback is tested
-  # in "State estimation tap fallback" (sp_case5, triggered by a gross Vm
-  # error).
+  # terminals): that changer not_estimated with a rank reason and its
+  # transferred step, the other changers estimated, the run converged. A
+  # mesh without P flow rows does not make a changer drop out: every
+  # changer is estimated at the true step. Set C: the precheck names a mesh
+  # without any active power row.
   @testset "Tap estimation ladder" begin (function ()
     S = Sparlectra
     nets = _lad_nets()
@@ -2064,40 +1985,13 @@ function test_tap_estimation_ladder()::Bool
     # a mesh without P flow: no P flow row on the branches of the mesh (Q
     # flows, |I|, Vm and the injections stay)
     nopf(ks) = t -> (m -> !(m.typ == S.PflowMeas && m.branchIdx in ks))
-    keep = t -> (m -> true)
     variants = [
-      # no angle anchor: a phase changer on a bridge has none, the radial
-      # counterpart of the mesh without P flow. The 3-bus net has one
-      # transformer and no mesh: without Va the phase changer of a pair has
-      # no angle anchor; a transformer without measurements at its
-      # terminals would leave bus T unobservable
-      ("3-bus pair a + d, no angle anchor", :n3ad, Dict(2 => [4.0, 5.0]), false, keep, (2, 2)),
-      ("3-bus pair a + b60, no angle anchor", :n3ab60, Dict(2 => [4.0, -4.0]), false, keep, (2, 2)),
-      ("sp_case14, no measurement at br16", :case14, Dict(16 => [2.0, NaN], 17 => [-3.0, NaN]), false, nomeas(16), (16, 1)),
-      # no mesh runs through a transformer of sp_case14 (the 20 kV sides hang
-      # radially on br16 and br17), so no mesh variant exists there; without
-      # Va the phase changer has no angle anchor (it sits on a bridge)
-      ("sp_case14, no angle anchor", :case14, Dict(16 => [2.0, 2.0], 17 => [-3.0, NaN]), false, keep, (16, 2)),
-      ("sp_casePST, no measurement at br8", :pst, Dict(7 => [2.0], 8 => [-3.0]), false, nomeas(8), (8, 1)),
-      # br8 lies in the mesh 2-3-4-5-7 (br8, br6, br3, br5, br1). Without the
-      # P flow rows of the mesh nothing drops out and br8 is estimated at the
-      # true step. The P injections at the mesh buses carry it: it stays at
-      # the truth without the |I| rows of the mesh as well, and as a
-      # symmetrical changer without magnitude share. With the P injections
-      # of the mesh gone too, no active power row is left at the mesh (bus 2
-      # has none, and the P row of bus 9, linked to bus 2, is dropped as a
-      # partial cluster sum); the WLS from the flat start then converges to
-      # a second solution with the angle differences on br1 and br3 turned
-      # over, and br8 ends at a wrong step: set C, tested below.
-      ("sp_casePST, mesh of br8 without P flow", :pst, Dict(7 => [2.0], 8 => [-3.0]), false, nopf([1, 3, 5, 6, 8]), nothing),
-      ("warmup_casePST, no measurement at br8", :wpst, Dict(7 => [2.0], 8 => [-3.0]), false, nomeas(8), (8, 1)),
-      ("warmup_casePST, mesh of br8 without P flow", :wpst, Dict(7 => [2.0], 8 => [-3.0]), false, nopf([1, 3, 5, 6, 8]), nothing),
       ("MicroGrid BE, no measurement at br9", :mg, Dict(8 => [2.0], 9 => [2.0], 10 => [2.0], 12 => [2.0]), false, nomeas(9), (9, 1)),
-      # br8 lies in the mesh 4-9-3-11 (br8, br9, br12, br11), asymmetrical
-      # as on sp_casePST
+      # br8 lies in the mesh 4-9-3-11 (br8, br9, br12, br11). Without the P
+      # flow rows of the mesh nothing drops out and br8 is estimated at the
+      # true step: the P injections at the mesh buses carry it
       ("MicroGrid BE, mesh of br8 without P flow", :mg, Dict(8 => [2.0], 9 => [2.0], 10 => [2.0], 12 => [2.0]), false, nopf([8, 9, 11, 12]), nothing),
     ]
-    npartner = 0
     for (name, key, moves, va, filt, drop) in variants
       base = nets[key]
       base === nothing && continue
@@ -2113,147 +2007,24 @@ function test_tap_estimation_ladder()::Bool
       # with the frozen phase position of its transformer carries the note
       # :conditional and is not compared with the truth
       ok &= all(t -> t.status === :estimated && (t.note === :conditional || t.step_fixed == tr.steps[(t.branch, t.regulator)]), rest)
-      # an estimated partner on the transformer of the dropped changer
-      # (the pairs on the 3-bus net and the ratio changer of sp_case14 br16
-      # without Va) names it: the estimate holds for its transferred step
-      for o in out, t in rest
-        t.branch == o.branch || continue
-        npartner += 1
-        ok &= occursin(string(" of this transformer is not determinable (", o.reason, "), this estimate depends on its transferred step ", S._tap_notice_step(o.step_model)), t.notice)
-      end
       @test ok
       ok || println("      ladder stage 4 ", name, ": converged ", res.converged, ", ", [(t.branch, t.regulator, t.status, t.reason, t.note, t.s_est, t.step_fixed, t.step_model, get(tr.steps, (t.branch, t.regulator), NaN)) for t in res.tapEstimates])
     end
-    # the partner notice ran on the three pairs (3-bus a + d, a + b60,
-    # sp_case14 br16); those nets are built in the core suite, here only
-    # MicroGrid BE runs
-    nets[:n3a] === nothing || @test npartner == 3
 
-    # Set C: the mesh of br8 without any active power row (no P flow and no
-    # |I| on its branches, no P injection at its buses). On sp_casePST and
-    # warmup_casePST bus 2 is linked to bus 9; the P row of bus 9 is dropped
-    # as a partial cluster sum, so no P row the estimator uses is left in the
-    # mesh 2-3-4-5-7. The precheck names that mesh (kind
-    # :mesh_without_p_measurement), on the result of runse! as well. With
-    # the P injection at bus 2 kept, the cluster 2-9 is fully measured, the
-    # warning stays off and both changers end at the true step. A P row at
-    # bus 3 or 4 alone also clears the warning, but the WLS from the flat
-    # start still finds a second solution there (J 16.2 and 2.4 at dof 34):
-    # the check is a necessary condition, not a proof of uniqueness.
-    setc_mesh = Dict(:pst => [1, 3, 5, 6, 8], :wpst => [1, 3, 5, 6, 8], :mg => [8, 9, 11, 12])
-    setc_moves = Dict(:pst => Dict(7 => [2.0], 8 => [-3.0]), :wpst => Dict(7 => [2.0], 8 => [-3.0]), :mg => Dict(8 => [2.0], 9 => [2.0], 10 => [2.0], 12 => [2.0]))
+    # Set C on MicroGrid BE: the mesh of br8 without any active power row
+    # (no P flow and no |I| on its branches, no P injection at its buses).
+    # The precheck names that mesh (kind :mesh_without_p_measurement); the
+    # full set has a P row in every mesh. The estimator runs on set C
+    # (sp_casePST) are in the core suite.
     meshbranches(fs) = [[parse(Int, x.captures[1]) for x in eachmatch(r"(\d+) \(", f.location)] for f in something(fs, NamedTuple[]) if f.kind === :mesh_without_p_measurement]
-    for key in (:pst, :wpst, :mg)
-      base = nets[key]
-      base === nothing && continue
-      tr = _lad_truth(base, setc_moves[key], false)
-      mesh = setc_mesh[key]
+    if nets[:mg] !== nothing
+      base = nets[:mg]
+      tr = _lad_truth(base, Dict(8 => [2.0], 9 => [2.0], 10 => [2.0], 12 => [2.0]), false)
+      mesh = [8, 9, 11, 12]
       mbus = Set(b for k in mesh for b in (Int(tr.net.branchVec[k].fromBus), Int(tr.net.branchVec[k].toBus)))
-      setc(kept) = filter(m -> !(m.typ in (S.PflowMeas, S.ImagMeas) && m.branchIdx in mesh) && !(m.typ == S.PinjMeas && m.busIdx in setdiff(mbus, kept)), tr.meas)
-      # the warning fires on set C (MicroGrid BE as well) and names the mesh
-      @test meshbranches(_lad_with(() -> validate_topology(tr.net, setc(Int[])).findings, base.config)) == [mesh]
-      # the full set has a P row in every mesh
+      setc = filter(m -> !(m.typ in (S.PflowMeas, S.ImagMeas) && m.branchIdx in mesh) && !(m.typ == S.PinjMeas && m.busIdx in mbus), tr.meas)
+      @test meshbranches(_lad_with(() -> validate_topology(tr.net, setc).findings, base.config)) == [mesh]
       @test isempty(meshbranches(_lad_with(() -> validate_topology(tr.net, tr.meas).findings, base.config)))
-      key === :mg && continue
-      C = setc(Int[])
-      res = _lad_se(_lad_release!(deepcopy(base.net), setc_moves[key]), C, base.config)
-      @test res.converged && meshbranches(res.topologyFindings) == [mesh]
-      # the changer row of br8 (in the mesh) carries the mesh notice with
-      # status and reason unchanged, br7 (outside) does not
-      meshnote(t) = occursin("mesh without P measurement: the step may not be unique", t.notice)
-      rows = [t for t in res.tapEstimates if haskey(tr.steps, (t.branch, t.regulator))]
-      @test length(rows) == 2 && all(t -> meshnote(t) == (t.branch in mesh), rows)
-      @test all(t -> t.status === :estimated && t.reason === :none, rows)
-      # regression case: P at bus 2 kept, no warning, both changers at the
-      # true step (exact data, J after the fixation at round-off level)
-      res = _lad_se(_lad_release!(deepcopy(base.net), setc_moves[key]), setc([2]), base.config)
-      rows = [t for t in res.tapEstimates if haskey(tr.steps, (t.branch, t.regulator))]
-      @test isempty(meshbranches(res.topologyFindings))
-      @test !any(meshnote, res.tapEstimates)
-      @test res.converged && length(rows) == 2 && res.tapFixation.j_after < 1e-8
-      @test all(t -> t.status === :estimated && t.step_fixed == tr.steps[(t.branch, t.regulator)], rows)
-      # documented case, set C on the truth net, nothing released. Started
-      # at the truth (the power-flow state the truth net holds) the WLS stays
-      # there: exact data, J 9.3e-26. From the flat start it converges to a
-      # second solution with the angle differences on br1 (truth +0.86 deg)
-      # and br3 (+1.50 deg) turned over (-1.08 and -0.96 deg), J 15.42 at
-      # dof 33 (flat start, tol 1e-10).
-      for fs in (false, true)
-        net = deepcopy(tr.net)
-        r = _lad_with(base.config) do
-          Logging.with_logger(Logging.NullLogger()) do
-            with_state_estimation_config(() -> runse!(net, C); max_iter = 50, tol = 1e-10, update_net = false, flatstart = fs)
-          end
-        end
-        dva(k) = (b = tr.net.branchVec[k]; (angle(r.voltages[Int(b.fromBus)]) - angle(r.voltages[Int(b.toBus)]), deg2rad(tr.net.nodeVec[Int(b.fromBus)]._va_deg - tr.net.nodeVec[Int(b.toBus)]._va_deg)))
-        @test r.converged && r.dof == 33
-        if fs
-          @test isapprox(r.objectiveJ, 15.42; atol = 0.05)
-          @test all(k -> (d = dva(k); sign(d[1]) == -sign(d[2])), (1, 3))
-        else
-          @test r.objectiveJ < 1e-20
-        end
-      end
-    end
-    # the conditional ratio changer of the pair a + b60 without Va: the
-    # magnitude of the frozen b60 (truth -4) goes into the ratio step
-    if nets[:n3ab60] !== nothing
-      let base = nets[:n3ab60], tr = _lad_truth(base, Dict(2 => [4.0, -4.0]), false)
-        row = first(t for t in _lad_se(_lad_release!(deepcopy(base.net), Dict(2 => [4.0, -4.0])), tr.meas, nothing).tapEstimates if t.regulator == 1)
-        @test row.note === :conditional && occursin("frozen phase position", row.notice)
-      end
-    end
-    # The partner of a changer the recheck withdraws is estimated again with
-    # it at its transferred step. 3-bus net, ratio changer a and a
-    # quadrature changer q (2 % per step) whose reactance follows its angle
-    # (x_curve, factor 1 to 2), so the pair is separable without an angle
-    # row; truth (2, 4), start (0, 4), no Va, noisy rows (seed 4). The joint
-    # estimate gives a -1.56 and q 14.86 (fixed at the band end 10); the
-    # mirror step -10 fits as well, so q is withdrawn to its transferred 4.
-    # Until 0.60.0 a kept the -2 of the joint estimate (sigma_s 3.43), J
-    # 98.39 against 15.21 at the truth. Estimated again with q at 4 it is
-    # 2.41 with sigma_s 0.5, fixed at the truth 2, and the state is the
-    # state of the net at (2, 4) without a release
-    let
-      S = Sparlectra
-      pq(r, q) = _lad_net3([S.SETapChanger(name = "a", kind = :ratio, role = :ratio, side = :from, du = 0.0125, neutral = 0, low = -10, high = 10, step = r), S.SETapChanger(name = "q", kind = :asymmetrical, role = :phase, side = :from, du = 0.02, alpha_deg = 90.0, neutral = 0, low = -10, high = 10, step = q, x_curve = (1.0, 2.0, atand(0.2)), x_curve_form = :tan2, impedance = :x_curve)])
-      tn = pq(2, 4)
-      @test _lad_pf!(tn, nothing) == 0
-      meas = generateMeasurementsFromPF(tn; includeImag = true, noise = true, rng = Random.MersenneTwister(4))
-      res = _lad_se(_lad_release!(pq(0, 4), Dict(2 => [2.0, 0.0])), meas, nothing)
-      ra = only(t for t in res.tapEstimates if t.changer == "a")
-      rq = only(t for t in res.tapEstimates if t.changer == "q")
-      @test res.converged && rq.status === :not_estimated && rq.reason === :mirror_step_fits && rq.step_fixed == 4.0
-      @test ra.status === :estimated && ra.step_fixed == 2.0 && occursin("changer q of this transformer is not determinable (mirror_step_fits), this estimate depends on its transferred step 4", ra.notice)
-      # the row of a is the estimate with q held at 4: the run that releases
-      # a alone gives the same value and sigma_s
-      alone = only(_lad_se(_lad_release!(pq(0, 4), Dict(2 => [2.0, NaN])), meas, nothing).tapEstimates)
-      @test isapprox(ra.s_est, alone.s_est; atol = 1e-6) && isapprox(ra.sigma_s, alone.sigma_s; rtol = 1e-4)
-      ref = _lad_se(pq(2, 4), meas, nothing)
-      @test isapprox(res.voltages, ref.voltages; atol = 1e-6) && isapprox(res.objectiveJ, ref.objectiveJ; rtol = 1e-9)
-      # A partner with status out_of_range: ratio changer a (band -10 to
-      # 10, the truth net -15 to 15) at the truth 13 and a symmetrical
-      # changer d at 3, start (0, 0), exact rows with Va. The estimate of a
-      # is 13 with sigma_s 0.6, 5 sigma_s beyond the band end, so a keeps
-      # its transferred 0. Until 0.60.0 d kept the joint estimate 3.000 and
-      # its row had no notice; now d is estimated again with a at 0 (3.126,
-      # fixed at 3) and its notice names a
-      ad(r, d; lo = -10, hi = 10) = _lad_net3([S.SETapChanger(name = "a", kind = :ratio, role = :ratio, side = :from, du = 0.0125, neutral = 0, low = lo, high = hi, step = r), _lad_changer(:d)])
-      tn = ad(13, 0; lo = -15, hi = 15)
-      _lad_move!(tn, Dict(2 => [NaN, 3.0]), :auto)
-      @test _lad_pf!(tn, nothing) == 0
-      meas = generateMeasurementsFromPF(tn; includeImag = true, includeVa = true)
-      res = _lad_se(_lad_release!(ad(0, 0), Dict(2 => [13.0, 3.0])), meas, nothing)
-      ra = only(t for t in res.tapEstimates if t.changer == "a")
-      rd = only(t for t in res.tapEstimates if t.changer == "d")
-      @test res.converged && ra.status === :out_of_range && ra.step_fixed == 0.0 && isapprox(ra.s_est, 13.0; atol = 1e-6)
-      @test rd.status === :estimated && rd.step_fixed == 3.0 && occursin("changer a of this transformer is not determinable (out_of_range), this estimate depends on its transferred step 0", rd.notice)
-      alone = only(_lad_se(_lad_release!(ad(0, 0), Dict(2 => [NaN, 3.0])), meas, nothing).tapEstimates)
-      @test isapprox(rd.s_est, alone.s_est; atol = 1e-6) && isapprox(rd.sigma_s, alone.sigma_s; rtol = 1e-4)
-      dn = ad(0, 0)
-      _lad_move!(dn, Dict(2 => [NaN, 3.0]), :auto)
-      ref = _lad_se(dn, meas, nothing)
-      @test isapprox(res.voltages, ref.voltages; atol = 1e-6) && isapprox(res.objectiveJ, ref.objectiveJ; rtol = 1e-9)
     end
   end)() end
   return true

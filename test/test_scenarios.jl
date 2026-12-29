@@ -566,10 +566,9 @@ function run_scenario_patch_tests()
       tmpl_ref = deepcopy(tmpl)
       undo = apply!(tmpl, [set1(:prosumer, 2, :in_service, 1.0), set1(:prosumer, 6, :in_service, 1.0), set1(:bus, 20, :isolated, 0.0),
                            set1(:bus, 20, :vm_start, base.nodeVec[20]._vm_pu), set1(:bus, 20, :va_start, base.nodeVec[20]._va_deg)], pidx)
-      for i in (2, 6), f in (:proSumptionType, :pVal, :qVal, :isRegulated, :referencePri, :referencePriority, :participationFactor, :minQ, :maxQ,
-                             :vset_adjust, :vstep_pu, :tap_steps_down, :tap_steps_up, :quController, :puController)
-        @test (i, f, isequal(getfield(tmpl.prosumpsVec[i], f), getfield(base.prosumpsVec[i], f))) == (i, f, true)
-      end
+      fields = (:proSumptionType, :pVal, :qVal, :isRegulated, :referencePri, :referencePriority, :participationFactor, :minQ, :maxQ,
+                :vset_adjust, :vstep_pu, :tap_steps_down, :tap_steps_up, :quController, :puController)
+      @test [(i, f) for i in (2, 6) for f in fields if !isequal(getfield(tmpl.prosumpsVec[i], f), getfield(base.prosumpsVec[i], f))] == Tuple{Int,Symbol}[]
       @test all(isapprox.(ld(tmpl, 13), ld(base, 13); atol = 1e-12))
       @test [tmpl.nodeVec[b]._nodeType for b in (4, 13, 20)] == [base.nodeVec[b]._nodeType for b in (4, 13, 20)]
       @test isempty(tmpl.isoNodes) && tmpl.nodeVec[4]._pƩGen == base.nodeVec[4]._pƩGen
@@ -639,16 +638,9 @@ function run_scenario_engine_extended_tests()
     # carries the estimate, any other row the full run row
     @test flagged isa Vector{ScenarioResult}
     @test [r.name for r in flagged] == [r.name for r in full]
-    for r in flagged
-      if r.screened
-        @test r.start_used === :screen
-        @test r.screening_estimate !== nothing
-        @test r.error === nothing
-      else
-        @test r.result isa Sparlectra.Batch.ContingencyResult
-        @test r.start_used !== :screen
-      end
-    end
+    estimated(r) = r.start_used === :screen && r.screening_estimate !== nothing && r.error === nothing
+    solved(r) = r.start_used !== :screen && r.result isa Sparlectra.Batch.ContingencyResult
+    @test [(r.name, r.screened, r.start_used, r.screening_estimate, r.error) for r in flagged if !(r.screened ? estimated(r) : solved(r))] == []
     # the screening CSV appends exactly the two screening columns
     header = run_csv(Sparlectra.Batch.writeContingencyResultsCSV(joinpath(mktempdir(), "flag.csv"), flagged)).header
     @test header[(end-1):end] == ["screened", "screening_estimate"]
@@ -664,12 +656,11 @@ function run_scenario_engine_extended_tests()
     @test count(r -> r.screened, ds_flagged) > 0
     # warm active set (0.30.2, default since 0.30.3): outages start from the
     # base case's PV/PQ state; on the shipped grid the violation list is the
-    # same as from the file's PV/PQ state (the cold run, named explicitly
-    # since the default changed)
-    warm = Sparlectra.Batch.runContingencies!(net, cases; warm_active_set = true, warm_note = Ref(""))
+    # same as from the file's PV/PQ state (the cold run). The full run above
+    # took the default, the warm start.
     cold = Sparlectra.Batch.runContingencies!(net, cases; warm_active_set = false)
     viol_list(rs) = [(r.name, r.converged, sort([o.name for o in r.overloads]), sort(r.voltage_violations)) for r in rs]
-    @test viol_list(warm) == viol_list(cold)
+    @test viol_list(full) == viol_list(cold)
     # cold check (0.30.3): with a margin that covers every outage, each warm
     # result is solved cold as well and the less favourable one counts, so
     # no outage ends more favourable than in the cold run

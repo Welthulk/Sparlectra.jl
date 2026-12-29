@@ -30,6 +30,26 @@ import ZipArchives
 isdefined(@__MODULE__, :_cgmes_synth3w_dir) || include(joinpath(@__DIR__, "cgmes_synth3w_fixture.jl"))
 isdefined(@__MODULE__, :_cgmes_synth_eb_dir) || include(joinpath(@__DIR__, "cgmes_synth_eb_fixture.jl"))
 
+# the zip files of the SmallGrid fixture
+_series_smallgrid_files() = sort!(filter(f -> endswith(f, ".zip"), readdir(joinpath(@__DIR__, "fixtures", "cgmes_smallgrid"); join = true)))
+
+const _SERIES_SMALLGRID_STORE = Ref{SparlectraAdapters.CGMESImporter.CGMESStore}()
+const _SERIES_SMALLGRID_IMPORT = Ref{SparlectraAdapters.CGMESImporter.CGMESImportResult}()
+
+# the SmallGrid store, loaded once per process and shared by the testsets:
+# read only, a testset that changes it takes a copy
+function _series_smallgrid_store()
+  isassigned(_SERIES_SMALLGRID_STORE) || (_SERIES_SMALLGRID_STORE[] = redirect_stdout(() -> SparlectraAdapters.CGMESImporter.loadCGMES(_series_smallgrid_files()), devnull))
+  return _SERIES_SMALLGRID_STORE[]
+end
+
+# the import of that store with the default configuration, once per process
+# and read only as well: a testset that solves the net takes a copy of it
+function _series_smallgrid_import()
+  isassigned(_SERIES_SMALLGRID_IMPORT) || (_SERIES_SMALLGRID_IMPORT[] = redirect_stdout(() -> importCGMES(Sparlectra.SparlectraConfig(Dict()); path = _series_smallgrid_store(), name = "s1"), devnull))
+  return _SERIES_SMALLGRID_IMPORT[]
+end
+
 # give one object a new mRID and point every reference at it, as an
 # exporter that numbers its objects anew would write it
 function _series_rename!(store, old::String, new::String)
@@ -91,9 +111,7 @@ _series_count(store, classes) = sum(count(m -> !(m in store.boundary), get(store
 
 function run_cgmes_series_tests()
   C = SparlectraAdapters.CGMESImporter
-  dir = joinpath(@__DIR__, "fixtures", "cgmes_smallgrid")
-  files = sort!(filter(f -> endswith(f, ".zip"), readdir(dir; join = true)))
-  s1 = redirect_stdout(() -> C.loadCGMES(files), devnull)
+  s1 = _series_smallgrid_store()
   # s2: every topological node of the model and the first ten lines get new
   # mRIDs, one machine is gone; boundary objects keep their mRIDs (they come
   # from the boundary set, and the check does not count them)
@@ -120,7 +138,7 @@ function run_cgmes_series_tests()
             CGMESSeriesInput(s2; label = "s2", scenario_time = t0 + Minute(60), model_key = "m"),
             CGMESSeriesInput(s3; label = "s3", scenario_time = t0 + Minute(120), model_key = "m")]
 
-  @testset "CGMES series check: matching and splits" begin (function ()
+  @testset "CGMES series check: matching, splits and CSV" begin (function ()
     r = checkCGMESSeries(inputs; config = QstsSeriesConfig())
     p12, p23 = r.pairs
     d12 = Dict(d.class => d for d in p12.classes)
@@ -163,14 +181,7 @@ function run_cgmes_series_tests()
     rc = checkCGMESSeries(inputs; config = QstsSeriesConfig(max_injection_churn = 0.0))
     @test [s.snapshots for s in rc.series] == [[1, 2, 3]]
     @test rc.pairs[1].churn_flag && !rc.pairs[2].churn_flag
-  end)() end
-
-  @testset "CGMES series check: report and CSV" begin (function ()
-    r = checkCGMESSeries(inputs; config = QstsSeriesConfig())
-    io = IOBuffer()
-    printCGMESSeriesReport(io, r)
-    text = String(take!(io))
-    @test occursin("pair s1 -> s2", text) && occursin("pair s2 -> s3", text)
+    # the CSV of the first check has one row per pair and class
     mktempdir() do d
       csv = writeCGMESSeriesReport(joinpath(d, "series.csv"), r)
       rows = split(chomp(read(csv, String)), '\n')
@@ -269,7 +280,7 @@ function run_cgmes_series_tests()
   @testset "CGMES series check: header defaults of a store and a path" begin (function ()
     # without keywords both take the authority set of the EQ header and the
     # scenario time of the SSH header
-    r = checkCGMESSeries([CGMESSeriesInput(s1), CGMESSeriesInput(files; label = "path")]; config = QstsSeriesConfig())
+    r = checkCGMESSeries([CGMESSeriesInput(s1), CGMESSeriesInput(_series_smallgrid_files(); label = "path")]; config = QstsSeriesConfig())
     eq = only(f for f in s1.files if :EQ in f.profiles)
     a, b = r.snapshots
     @test !isempty(eq.modeling_authority) && a.model_key == eq.modeling_authority && b.model_key == eq.modeling_authority
@@ -277,22 +288,6 @@ function run_cgmes_series_tests()
     @test a.label == "snapshot" && b.label == "path"
     @test a.counts == b.counts && a.has_tp && b.has_tp
     @test length(r.series) == 1 && only(r.pairs).structural_overlap == 1.0 && only(r.pairs).injection_churn == 0.0
-  end)() end
-
-  # a switch closed in the SSH while the TP keeps its two sides on two TNs
-  # (case 3): counted per snapshot and named in the report
-  @testset "CGMES series check: SSH against TP" begin (function ()
-    local t2 = deepcopy(s1)
-    local opened = _union_open_line!(t2)[2]
-    local t3 = deepcopy(t2)
-    t3.objects[opened[1]].attrs[:open] = "false"
-    local tz = DateTime(2026, 1, 1, 12)
-    local ins = [CGMESSeriesInput(st; label = l, scenario_time = tz + Minute(60 * (k - 1)), model_key = "m") for (k, (st, l)) in enumerate(zip((s1, t2, t3), ("s1", "split", "closed")))]
-    local rc = checkCGMESSeries(ins; config = QstsSeriesConfig())
-    @test [sn.ssh_tp_conflicts for sn in rc.snapshots] == [0, 0, 1]
-    local buf = IOBuffer()
-    printCGMESSeriesReport(buf, rc)
-    @test occursin("snapshot closed: 1 switch(es) closed in the SSH, not retained, between two topological nodes (SSH against TP, case 3)", String(take!(buf)))
   end)() end
 end
 
@@ -430,10 +425,7 @@ end
 function run_cgmes_union_tests()
   @testset "CGMES series union" begin (function ()
     C = SparlectraAdapters.CGMESImporter
-    dir = joinpath(@__DIR__, "fixtures", "cgmes_smallgrid")
-    files = sort!(filter(f -> endswith(f, ".zip"), readdir(dir; join = true)))
-    s1 = redirect_stdout(() -> C.loadCGMES(files), devnull)
-    _series_add_pec!(s1, -12.0, -2.0)
+    s1 = _series_add_pec!(deepcopy(_series_smallgrid_store()), -12.0, -2.0)
     cfg = Sparlectra.SparlectraConfig(Dict{String,Any}("cgmes_import" => Dict{String,Any}("map_power_electronics" => true)))
     r1 = redirect_stdout(() -> importCGMES(cfg; path = s1, name = "s1"), devnull)
     s2 = deepcopy(s1)
@@ -552,24 +544,25 @@ function run_cgmes_union_tests()
   # flows, which checks terminal, branch position and side of the reference
   @testset "CGMES series union: SV flows" begin (function ()
     C = SparlectraAdapters.CGMESImporter
-    dir = joinpath(@__DIR__, "fixtures", "cgmes_smallgrid")
-    s1 = redirect_stdout(() -> C.loadCGMES(sort!(filter(f -> endswith(f, ".zip"), readdir(dir; join = true)))), devnull)
+    # both snapshots get SvPowerFlow objects below
+    s1 = deepcopy(_series_smallgrid_store())
     s2 = deepcopy(s1)
     line, _ = _union_open_line!(s2)
     _union_scale_loads!(s2, 1.1)
     cfg = Sparlectra.SparlectraConfig(Dict())
     terminals = 0
-    for (k, s) in enumerate((s1, s2))
-      rk = redirect_stdout(() -> importCGMES(cfg; path = s, name = string("s", k)), devnull)
-      @test last(redirect_stdout(() -> runpf!(rk.net, 30, 1e-10, 0), devnull)) == 0
-      V = ComplexF64[nd._vm_pu * cis(deg2rad(nd._va_deg)) for nd in rk.net.nodeVec]
-      branch_of = Dict(br.branchIdx => br for br in rk.net.branchVec)
+    for (s, rk) in ((s1, _series_smallgrid_import()), (s2, redirect_stdout(() -> importCGMES(cfg; path = s2, name = "s2"), devnull)))
+      # the solve writes into the net, the shared import stays as it is
+      net = deepcopy(rk.net)
+      @test last(redirect_stdout(() -> runpf!(net, 30, 1e-10, 0), devnull)) == 0
+      V = ComplexF64[nd._vm_pu * cis(deg2rad(nd._va_deg)) for nd in net.nodeVec]
+      branch_of = Dict(br.branchIdx => br for br in net.branchVec)
       source = s.objects[first(s.byclass[:SvVoltage])].source
       for t in C.objectsOf(s, :Terminal)
         get(t.refs, :ConductingEquipment, "") in s.byclass[:ACLineSegment] || continue
         haskey(rk.branch_side_of_terminal, t.mrid) || continue
         idx, side = rk.branch_side_of_terminal[t.mrid]
-        flow = Sparlectra._sv_branch_terminal_flow(branch_of[idx], V, side, rk.net.baseMVA)
+        flow = Sparlectra._sv_branch_terminal_flow(branch_of[idx], V, side, net.baseMVA)
         m = string("_svpf_", lstrip(t.mrid, '_'))
         s.objects[m] = C.CIMObject(m, :SvPowerFlow, Dict{Symbol,String}(:p => string(real(flow)), :q => string(imag(flow))), Dict{Symbol,String}(:Terminal => t.mrid), source)
         push!(get!(Vector{String}, s.byclass, :SvPowerFlow), m)
@@ -627,10 +620,9 @@ function run_cgmes_union_tests()
   # union keeps both, the second under `<mRID>#<class>`
   @testset "CGMES series union: a mRID reused for another class" begin (function ()
     C = SparlectraAdapters.CGMESImporter
-    dir = joinpath(@__DIR__, "fixtures", "cgmes_smallgrid")
-    s1 = redirect_stdout(() -> C.loadCGMES(sort!(filter(f -> endswith(f, ".zip"), readdir(dir; join = true)))), devnull)
+    s1 = _series_smallgrid_store()
     cfg = Sparlectra.SparlectraConfig(Dict())
-    r1 = redirect_stdout(() -> importCGMES(cfg; path = s1, name = "s1"), devnull)
+    r1 = _series_smallgrid_import()
     # a machine that is not the reference, with its generating unit
     sm = first(m for m in sort!(copy(s1.byclass[:SynchronousMachine])) if r1.element_by_mrid[m][1] === :generator &&
                r1.net.prosumpsVec[r1.element_by_mrid[m][2]].referencePri === nothing && haskey(s1.objects[m].refs, :GeneratingUnit))
@@ -662,7 +654,7 @@ function run_cgmes_union_tests()
     @test any(op -> op.id == u.index.id_by_mrid[sm] && op.field === :in_service && op.value == 0.0, d2.ops)
     @test any(op -> op.id == u.index.id_by_mrid[ei] && op.field === :in_service && op.value == 1.0, d2.ops)
     @test isempty(d2.residual)
-    rks = [redirect_stdout(() -> importCGMES(cfg; path = s, name = string("s", k)), devnull) for (k, s) in enumerate((s1, s2))]
+    rks = [r1, redirect_stdout(() -> importCGMES(cfg; path = s2, name = "s2"), devnull)]
     for k in 1:2
       @test isempty(compareSnapshotReproduction(u, k, rks[k]))
     end
@@ -694,10 +686,9 @@ function run_cgmes_union_tests()
   # slack holds the start angle of that slack bus, which the delta carries too
   @testset "CGMES series union: start values of an island without slack" begin (function ()
     C = SparlectraAdapters.CGMESImporter
-    dir = joinpath(@__DIR__, "fixtures", "cgmes_smallgrid")
-    s1 = redirect_stdout(() -> C.loadCGMES(sort!(filter(f -> endswith(f, ".zip"), readdir(dir; join = true)))), devnull)
+    s1 = _series_smallgrid_store()
     cfg = Sparlectra.SparlectraConfig(Dict())
-    r1 = redirect_stdout(() -> importCGMES(cfg; path = s1, name = "s1"), devnull)
+    r1 = _series_smallgrid_import()
     # the first line (by mRID) whose outage leaves a generator in an island
     # without a slack; a regulating one fixes the magnitude, the start the angle
     local line = ""
@@ -804,8 +795,7 @@ function run_cgmes_union_tests()
   # cost the switching iterations from any start
   @testset "CGMES series union: mode A starts each step from its own SV" begin (function ()
     C = SparlectraAdapters.CGMESImporter
-    dir = joinpath(@__DIR__, "fixtures", "cgmes_smallgrid")
-    s1 = redirect_stdout(() -> C.loadCGMES(sort!(filter(f -> endswith(f, ".zip"), readdir(dir; join = true)))), devnull)
+    s1 = _series_smallgrid_store()
     cfg = Sparlectra.SparlectraConfig(Dict())
     qcfg = Sparlectra.SparlectraConfig(Dict{String,Any}("qsts" => Dict{String,Any}("mode" => "snapshots"), "power_flow" => Dict{String,Any}("qlimits" => Dict{String,Any}("enabled" => false))))
     s2 = deepcopy(s1)
@@ -855,8 +845,7 @@ function run_cgmes_union_tests()
   # of its SSH scaled
   @testset "CGMES series union: path sources" begin (function ()
     C = SparlectraAdapters.CGMESImporter
-    dir = joinpath(@__DIR__, "fixtures", "cgmes_smallgrid")
-    files = sort!(filter(f -> endswith(f, ".zip"), readdir(dir; join = true)))
+    files = _series_smallgrid_files()
     cfg = Sparlectra.SparlectraConfig(Dict())
     t0 = DateTime(2026, 1, 1, 12)
     mktempdir() do d
@@ -892,8 +881,7 @@ function run_cgmes_union_tests()
   # not residual
   @testset "CGMES series union: changed branch parameters" begin (function ()
     C = SparlectraAdapters.CGMESImporter
-    dir = joinpath(@__DIR__, "fixtures", "cgmes_smallgrid")
-    s1 = redirect_stdout(() -> C.loadCGMES(sort!(filter(f -> endswith(f, ".zip"), readdir(dir; join = true)))), devnull)
+    s1 = _series_smallgrid_store()
     s2 = deepcopy(s1)
     lines = sort!(copy(s2.byclass[:ACLineSegment]))[1:3]
     for m in lines, a in (:r, :x, :bch)
@@ -911,8 +899,7 @@ function run_cgmes_union_tests()
     @test Set(op.id for op in d2.ops) == ids
     @test all(op -> op.field in (:r_pu, :x_pu, :b_from_pu, :b_to_pu, :g_from_pu, :g_to_pu), d2.ops)
     @test all(any(op -> op.id == i && op.field === :x_pu, d2.ops) for i in ids)
-    for (k, s) in enumerate((s1, s2))
-      rk = redirect_stdout(() -> importCGMES(cfg; path = s, name = string("s", k)), devnull)
+    for (k, rk) in enumerate((_series_smallgrid_import(), redirect_stdout(() -> importCGMES(cfg; path = s2, name = "s2"), devnull)))
       @test isempty(compareSnapshotReproduction(u, k, rk))
     end
     # a phase-stamped EquivalentBranch (a :branch with ratio 1) whose r21, x21
@@ -1154,8 +1141,7 @@ function run_cgmes_union_tests()
   # the solved direct import of the snapshot with that switch open
   @testset "CGMES series union: extra link switches" begin (function ()
     C = SparlectraAdapters.CGMESImporter
-    dir = joinpath(@__DIR__, "fixtures", "cgmes_smallgrid")
-    s1 = redirect_stdout(() -> C.loadCGMES(sort!(filter(f -> endswith(f, ".zip"), readdir(dir; join = true)))), devnull)
+    s1 = _series_smallgrid_store()
     s2 = deepcopy(s1)
     _union_scale_loads!(s2, 1.1)
     _, both = _union_open_line!(deepcopy(s1))
@@ -1174,8 +1160,7 @@ function run_cgmes_union_tests()
     @test sort(u.link_switches) == sort(both) && u.n_tp_links == 0
     @test all(u.link_status[k][m] == 1 for m in both, k in 1:2)
     @test isempty(u.messages) && isempty(u.deltas[1].ops)
-    for (k, s) in enumerate((s1, s2))
-      rk = redirect_stdout(() -> importCGMES(cfg; path = s, name = string("s", k)), devnull)
+    for (k, rk) in enumerate((_series_smallgrid_import(), redirect_stdout(() -> importCGMES(cfg; path = s2, name = "s2"), devnull)))
       @test isempty(compareSnapshotReproduction(u, k, rk))
     end
     # the event: one line end opened by a link op on the template
