@@ -518,6 +518,25 @@
   },
   "sparlectra": {
     "components": {
+      "sc_source": [
+        {
+          "bus": "1",
+          "earthing": null,
+          "kind": "synchronous_machine",
+          "mrid": "native-sm-1",
+          "name": "Gen_15",
+          "node": 1,
+          "pmax_MW": 2000.0,
+          "r0_pu": null,
+          "r2_pu": null,
+          "ratedS_MVA": 2355.0,
+          "ratedU_kV": 15.5,
+          "satDirectSubtransX_pu": 0.2,
+          "satDirectTransX_pu": null,
+          "x0_pu": null,
+          "x2_pu": null
+        }
+      ],
       "tap_changer": [
         {
           "angle_base_deg": 0.0,
@@ -1556,7 +1575,7 @@
       "case_name": "warmup_casePST",
       "created_by": "Sparlectra 0.10.0",
       "f_nom": 50.0,
-      "intended_calculations": ["power_flow", "state_estimation"],
+      "intended_calculations": ["power_flow", "state_estimation", "short_circuit"],
       "notes": "Small Sparlectra demo network with a phase-shifting transformer and a busbar coupler.",
       "s_base": 1.0e8,
       "source_format": "matpower",

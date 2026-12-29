@@ -331,6 +331,23 @@
           "mrid": "native-eni-Sandau_110",
           "name": "ExtGrid_Sandau",
           "node": 4
+        },
+        {
+          "bus": "Steinau_110",
+          "earthing": null,
+          "kind": "synchronous_machine",
+          "mrid": "native-sm-Steinau_110",
+          "name": "Gen_110",
+          "node": 5,
+          "pmax_MW": 20.0,
+          "r0_pu": null,
+          "r2_pu": null,
+          "ratedS_MVA": 25.0,
+          "ratedU_kV": 110.0,
+          "satDirectSubtransX_pu": 0.3,
+          "satDirectTransX_pu": null,
+          "x0_pu": null,
+          "x2_pu": null
         }
       ],
       "tap_changer": [
@@ -892,7 +909,7 @@
     },
     "meta": {
       "case_name": "sp_case5",
-      "created_by": "Sparlectra 2.4.1",
+      "created_by": "Sparlectra 2.4.2",
       "f_nom": 50.0,
       "intended_calculations": ["power_flow", "state_estimation", "short_circuit", "contingency", "scenarios"],
       "notes": "Self-built Sparlectra demo network; the bus count in the name does not make it the IEEE case of that size, and no data was taken from MATPOWER, DTF or any other source.",

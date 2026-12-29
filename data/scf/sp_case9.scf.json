@@ -233,6 +233,59 @@
   },
   "sparlectra": {
     "components": {
+      "sc_source": [
+        {
+          "bus": "1",
+          "earthing": null,
+          "kind": "synchronous_machine",
+          "mrid": "native-sm-1",
+          "name": "Gen_16",
+          "node": 1,
+          "pmax_MW": 250.0,
+          "r0_pu": null,
+          "r2_pu": null,
+          "ratedS_MVA": 300.0,
+          "ratedU_kV": 16.5,
+          "satDirectSubtransX_pu": 0.2,
+          "satDirectTransX_pu": null,
+          "x0_pu": null,
+          "x2_pu": null
+        },
+        {
+          "bus": "2",
+          "earthing": null,
+          "kind": "synchronous_machine",
+          "mrid": "native-sm-2",
+          "name": "Gen_18",
+          "node": 2,
+          "pmax_MW": 300.0,
+          "r0_pu": null,
+          "r2_pu": null,
+          "ratedS_MVA": 355.0,
+          "ratedU_kV": 18.0,
+          "satDirectSubtransX_pu": 0.2,
+          "satDirectTransX_pu": null,
+          "x0_pu": null,
+          "x2_pu": null
+        },
+        {
+          "bus": "3",
+          "earthing": null,
+          "kind": "synchronous_machine",
+          "mrid": "native-sm-3",
+          "name": "Gen_13",
+          "node": 3,
+          "pmax_MW": 270.0,
+          "r0_pu": null,
+          "r2_pu": null,
+          "ratedS_MVA": 320.0,
+          "ratedU_kV": 13.8,
+          "satDirectSubtransX_pu": 0.2,
+          "satDirectTransX_pu": null,
+          "x0_pu": null,
+          "x2_pu": null
+        }
+      ],
       "tap_changer": [
         {
           "angle_base_deg": 0.0,
@@ -860,7 +913,7 @@
       "case_name": "sp_case9",
       "created_by": "Sparlectra 1.5.0",
       "f_nom": 50.0,
-      "intended_calculations": ["power_flow"],
+      "intended_calculations": ["power_flow", "short_circuit"],
       "s_base": 1.0e8,
       "source_format": "matpower",
       "source_reference": "sp_case9.m",

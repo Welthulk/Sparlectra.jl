@@ -83,6 +83,15 @@ function run_demo_case_tests()
       end
     end)() end
 
+    # every shipped sp_ case has data for all its sources: a short circuit
+    # needs no assumption, in the maximum and in the minimum case
+    @testset "short circuit of the shipped cases" begin (function ()
+      for file in filter(f -> startswith(f, "sp_") && endswith(f, ".scf.json"), readdir(_DEMO_CASE_DIR)), case in (:max, :min)
+        r = runShortCircuit!(Sparlectra.importSCF(joinpath(_DEMO_CASE_DIR, file)); case)
+        @test (file, case, r.status, r.status_reason, count(row -> row.contains_defaulted_data || row.status !== :ok, r.rows)) == (file, case, :succeeded, nothing, 0)
+      end
+    end)() end
+
     # sp_case6tap, the tap control case (diagram
     # data/scf/sp_case6tap_single_line.svg): its names, the ratio changer of
     # T2 that no controller drives, and the three targets of the case file

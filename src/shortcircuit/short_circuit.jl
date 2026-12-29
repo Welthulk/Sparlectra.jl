@@ -58,6 +58,15 @@ into `ACPFlowReport` (precedent: `rundcpf!` with its own report type).
   `short_circuit_defaults_only`, `short_circuit_flagged_lower_bound`,
   `short_circuit_flagged_defaults`, `short_circuit_data_missing`), or
   `nothing` for a run without any flag.
+- `contributions::Vector{NamedTuple}`: what feeds the fault, filled with
+  `contributions = true` only. One row per branch end, source and converter
+  at the node of a fault bus, the largest first: `bus` (the fault bus),
+  `busbar` (the member of its closed-link group the element is on), `kind`
+  (`:line`, `:transformer`, `:equivalent_branch`, `:machine`, `:feeder`,
+  `:equivalent_injection`, `:motor`, `:converter`), `name`, `branch_idx`
+  (0 for a source), `remote_bus`, `ik_kA` (magnitude, on the voltage level of the fault bus) and `share_kA`,
+  the part in phase with the fault current. The `share_kA` of a bus add up to
+  its `Ik''`; the magnitudes add up to somewhat more.
 """
 struct ShortCircuitResult
   case::Symbol
@@ -67,6 +76,7 @@ struct ShortCircuitResult
   messages::Vector{String}
   status::Symbol
   status_reason::Union{Nothing,String}
+  contributions::Vector{NamedTuple}
 end
 
 # prefixes of the messages that count the equivalent branches and the
@@ -246,13 +256,25 @@ const _takahashi_diag = takahashi_diag
 # skipped contribution affects every fault location fed from that island
 # (motor/feeder/converter skips). `lower_islands` holds the islands in which
 # a skipped source makes Ik''max a lower bound; the rows read their typed
-# `lower_bound` from it, not from the reason text.
+# `lower_bound` from it, not from the reason text. `parts` lists the same
+# sources one by one with their names.
 function _sc_source_admittances(net::Net, sc, case::Symbol, c_override::Float64, converter_factor::Float64, bus_island::Dict{Int,Int}, messages::Vector{String})
   y_add = Dict{Int,ComplexF64}()
   i_src = Dict{Int,Float64}()
   bus_reasons = Dict{Int,Vector{String}}()
   island_reasons = Dict{Int,Vector{String}}()
   lower_islands = Set{Int}()
+  # every source by name, for the contributions at a fault bus: a voltage
+  # source with its admittance, a converter with its current
+  parts = NamedTuple{(:bus, :kind, :name, :y, :i),Tuple{Int,Symbol,String,ComplexF64,Float64}}[]
+  feed_y = (idx, kind, name, y) -> begin
+    y_add[idx] = get(y_add, idx, 0.0 + 0.0im) + y
+    push!(parts, (bus = idx, kind = kind, name = String(name), y = ComplexF64(y), i = 0.0))
+  end
+  feed_i = (idx, name, i) -> begin
+    i_src[idx] = get(i_src, idx, 0.0) + i
+    push!(parts, (bus = idx, kind = :converter, name = String(name), y = 0.0 + 0.0im, i = Float64(i)))
+  end
   flag_bus = (idx, why) -> push!(get!(Vector{String}, bus_reasons, idx), why)
   flag_island = (idx, why) -> begin
     island = get(bus_island, idx, 0)
@@ -330,7 +352,7 @@ function _sc_source_admittances(net::Net, sc, case::Symbol, c_override::Float64,
     end
     x_pu = Float64(xdpp) * (sbase / Float64(srated)) * (Float64(urated) / vn)^2
     r_pu = _sc_generator_resistance(x_pu, Float64(srated), Float64(urated))
-    y_add[busidx] = get(y_add, busidx, 0.0 + 0.0im) + 1.0 / (r_pu + im * x_pu)
+    feed_y(busidx, :machine, name, 1.0 / (r_pu + im * x_pu))
   end
 
   # Network-feeder equivalents (ExternalNetworkInjection): Z_Q from the
@@ -368,7 +390,7 @@ function _sc_source_admittances(net::Net, sc, case::Symbol, c_override::Float64,
     x_ohm = z_ohm / sqrt(1.0 + Float64(rx)^2)
     r_ohm = Float64(rx) * x_ohm
     z_base = vn^2 / sbase
-    y_add[busidx] = get(y_add, busidx, 0.0 + 0.0im) + 1.0 / ((r_ohm + im * x_ohm) / z_base)
+    feed_y(busidx, :feeder, name, 1.0 / ((r_ohm + im * x_ohm) / z_base))
   end
 
   # Boundary equivalents (EquivalentInjection) with declared positive-sequence
@@ -391,7 +413,7 @@ function _sc_source_admittances(net::Net, sc, case::Symbol, c_override::Float64,
     end
     vn = getNodeVn(net.nodeVec[busidx])
     z_base = vn^2 / sbase
-    y_add[busidx] = get(y_add, busidx, 0.0 + 0.0im) + 1.0 / ((Float64(r_ohm) + im * Float64(x_ohm)) / z_base)
+    feed_y(busidx, :equivalent_injection, name, 1.0 / ((Float64(r_ohm) + im * Float64(x_ohm)) / z_base))
   end
 
   # Asynchronous machines: included in Ik''max iff the
@@ -444,7 +466,7 @@ function _sc_source_admittances(net::Net, sc, case::Symbol, c_override::Float64,
       r_ohm = Float64(rx) * x_ohm
       vn = getNodeVn(net.nodeVec[busidx])
       z_base = vn^2 / sbase
-      y_add[busidx] = get(y_add, busidx, 0.0 + 0.0im) + 1.0 / ((r_ohm + im * x_ohm) / z_base)
+      feed_y(busidx, :motor, name, 1.0 / ((r_ohm + im * x_ohm) / z_base))
     end
     # Motors present in the net but absent from the harvest (delivery without
     # the EquipmentShortCircuit motor attributes):
@@ -525,15 +547,16 @@ function _sc_source_admittances(net::Net, sc, case::Symbol, c_override::Float64,
         flag_island(busidx, why)
       end
       i_pu = ifault_pu * (Float64(rec.ratedS_MVA) / sbase) * (vn / Float64(urated))
-      i_src[busidx] = get(i_src, busidx, 0.0) + i_pu
+      feed_i(busidx, name, i_pu)
     end
     # Synchronous machines on a wind or solar unit (_sc_converter_unit): the
-    # same current source with another origin. They state no maxIFault, so
-    # the current is converter_factor times the rated current, the rated
-    # power from ratedS, else from the maximum active power of the unit
-    # (_sc_converter_unit_size). With the factor off or without a size the
-    # unit feeds nothing and its island is a lower bound, as a
-    # PowerElectronicsConnection without maxIFault or ratedS.
+    # same current source with another origin. A record that states
+    # maxIFault_pu (a case file can, no delivery does) and ratedS feeds that
+    # current without a flag. Any other takes converter_factor times the
+    # rated current, the rated power from ratedS, else from the maximum
+    # active power of the unit (_sc_converter_unit_size). With the factor off
+    # or without a size the unit feeds nothing and its island is a lower
+    # bound, as a PowerElectronicsConnection without maxIFault or ratedS.
     for m in sc.synchronous_machines
       origin = _sc_converter_unit(m)
       origin === nothing && continue
@@ -541,6 +564,11 @@ function _sc_source_admittances(net::Net, sc, case::Symbol, c_override::Float64,
       busidx = get(net.busDict, String(m.bus), nothing)
       busidx === nothing && continue
       label = "SynchronousMachine $(something(m.name, m.mrid)) on a $(origin)"
+      stated = _sc_field(m, :maxIFault_pu)
+      if _sc_usable(stated) && _sc_usable_rated(_sc_field(m, :ratedS_MVA)) && _sc_usable(_sc_field(m, :ratedU_kV))
+        feed_i(busidx, something(m.name, m.mrid), Float64(stated) * (Float64(m.ratedS_MVA) / sbase) * (getNodeVn(net.nodeVec[busidx]) / Float64(m.ratedU_kV)))
+        continue
+      end
       if converter_factor <= 0.0
         why = "short-circuit: $(label) is a converter unit without a converter short-circuit model (short_circuit.converter_current_factor off): contribution skipped; Ik''max in its island is a lower bound"
         note(why)
@@ -571,7 +599,7 @@ function _sc_source_admittances(net::Net, sc, case::Symbol, c_override::Float64,
         flag_bus(busidx, why)
         flag_island(busidx, why)
       end
-      i_src[busidx] = get(i_src, busidx, 0.0) + converter_factor * (size.value / sbase) * (vn / Float64(urated))
+      feed_i(busidx, something(m.name, m.mrid), converter_factor * (size.value / sbase) * (vn / Float64(urated)))
     end
     for ps in net.prosumpsVec
       ps.comp.cTyp == PowerElectronicsConnection || continue
@@ -584,7 +612,7 @@ function _sc_source_admittances(net::Net, sc, case::Symbol, c_override::Float64,
     end
   end
 
-  return y_add, i_src, bus_reasons, island_reasons, lower_islands
+  return y_add, i_src, bus_reasons, island_reasons, lower_islands, parts
 end
 
 # Assemble the positive-sequence short-circuit admittance matrix of one
@@ -649,6 +677,59 @@ function _sc_island_matrix(net::Net, island_buses::Vector{Int}, y_add::Dict{Int,
   return SparseArrays.sparse(I, J, V, n, n), local_index, has_source
 end
 
+# What feeds the fault of one result row: the currents through the branch ends
+# and sources at the faulted node, from the voltages the fault leaves in the
+# network. With `z` the column of the fault node, node k is at c·(1 - z_k/z_ii)
+# and the fault node at 0; the equivalent voltage source at the fault gives the
+# same currents. The stamps are those of _sc_island_matrix, so the currents add
+# up to c/z_ii exactly. A converter feeds its whole current, as in the row;
+# those elsewhere in the network arrive through the branches and stay one row,
+# because their arithmetic sum has no direction. `ends` holds the closed
+# branches at each node, `s_conv` the converter vector of the island.
+function _sc_fault_contributions(net::Net, row::NamedTuple, sol, s_conv, i_conv_only::Float64, reps::Vector{Int}, ends::Dict{Int,Vector{Int}}, parts, bus_names::Dict{Int,String})::Vector{NamedTuple}
+  found = NamedTuple[]
+  (row.status === :ok && sol !== nothing) || return found
+  node = reps[row.bus_idx]
+  to_kA = net.baseMVA / (sqrt(3.0) * row.vn_kV)
+  feed! = (busbar, kind, name, remote, i, share; branch = 0) -> push!(found, (bus = row.bus, busbar = busbar, kind = kind, name = name, branch_idx = branch, remote_bus = remote, ik_kA = abs(i) * to_kA, share_kA = share * to_kA))
+  at_node = [p for p in parts if reps[p.bus] == node]
+  i_conv = i_conv_only
+  if sol.factor !== nothing
+    li = sol.local_index[node]
+    rhs = zeros(ComplexF64, length(sol.local_index))
+    rhs[li] = 1.0
+    z = sol.factor \ rhs
+    s_conv === nothing || (i_conv = s_conv[li] / abs(z[li]))
+    # the direction of the fault current
+    unit = conj(row.c / z[li]) / abs(row.c / z[li])
+    for k in get(ends, node, Int[])
+      br = net.branchVec[k]
+      at_from = reps[Int(br.fromBus)] == node
+      here, there = at_from ? (Int(br.fromBus), Int(br.toBus)) : (Int(br.toBus), Int(br.fromBus))
+      lk = get(sol.local_index, reps[there], 0)
+      lk == 0 && continue
+      ys = calcBranchYserBase(br)
+      ratio = calcBranchRatio(br)
+      own, mutual = at_from ? (ys / abs2(ratio), ys / conj(ratio)) : (ys, ys / ratio)
+      i = row.c * (own - mutual * z[lk] / z[li])
+      label = _branch_kind_label(net, br)
+      kind = label == "EqBr" ? :equivalent_branch : label in ("Line", "PI") ? :line : :transformer
+      feed!(bus_names[here], kind, _original_branch_name(net, br), bus_names[there], i, real(i * unit); branch = Int(br.branchIdx))
+    end
+    for p in at_node
+      p.kind === :converter && continue
+      i = row.c * p.y
+      feed!(bus_names[p.bus], p.kind, p.name, "", i, real(i * unit))
+    end
+  end
+  for p in at_node
+    p.kind === :converter && feed!(bus_names[p.bus], :converter, p.name, "", p.i, p.i)
+  end
+  elsewhere = i_conv - sum(p.i for p in at_node; init = 0.0)
+  elsewhere > 1e-9 * i_conv && feed!("", :converter, "other converters", "", elsewhere, elsewhere)
+  return sort!(found; by = f -> f.ik_kA, rev = true)
+end
+
 """
     runShortCircuit!(net, sc_data; buses = :all, case = :max, c_factor = 0.0) -> ShortCircuitResult
     runShortCircuit!(result::CGMESImporter.CGMESImportResult; kwargs...) -> ShortCircuitResult
@@ -668,6 +749,10 @@ sequence only, series impedances only.
   positive scalar overrides the table for every bus.
 - `converter_current_factor`: `0.0` (off) or the fault current of a
   converter without `maxIFault` as a multiple of its rated current (below).
+- `contributions`: `true` also lists what feeds each fault, the lines,
+  transformers and sources at the bus with their currents
+  (`contributions` of [`ShortCircuitResult`](@ref)). One more solve per
+  fault bus.
 
 Per fault bus the short-circuit impedance is obtained by a Z-bus column
 solve: one sparse LU factorization per island and case, one triangular solve
@@ -715,7 +800,9 @@ rated current, the rated power from `ratedS_MVA`, else from `pmax_MW` (the
 maximum active power of the unit, at power factor 1), each unless a
 placeholder (`SC_RATEDS_PLACEHOLDER_MVA`, `SC_PMAX_PLACEHOLDER_MW`). With
 the factor off or without a size it feeds nothing and flags its island as
-a lower bound. Such a machine never enters `:min`.
+a lower bound. A record that states `maxIFault_pu`, `ratedS_MVA` and
+`ratedU_kV` (a case file can) feeds that current instead, without a flag.
+Such a machine never enters `:min`.
 
 Substituted defaults and skipped contributions are flagged on the affected
 result rows (`contains_defaulted_data` + reasons), not only logged: for
@@ -770,6 +857,7 @@ function runShortCircuit!(
   sweep_method::Symbol = :auto,
   takahashi_min_buses::Int = 50,
   converter_current_factor::Real = 0.0,
+  contributions::Bool = false,
 )::ShortCircuitResult
   case in (:max, :min) || throw(ArgumentError("runShortCircuit!: case must be :max or :min; got $(case)."))
   sweep_method in (:auto, :solves, :takahashi) || throw(ArgumentError("runShortCircuit!: sweep_method must be :auto, :solves, or :takahashi; got $(sweep_method)."))
@@ -816,7 +904,7 @@ function runShortCircuit!(
   end
 
   messages = String[]
-  y_add, i_src, bus_reasons, island_reasons, lower_islands = _sc_source_admittances(net, sc_data, case, c_override, conv_factor, bus_island, messages)
+  y_add, i_src, bus_reasons, island_reasons, lower_islands, parts = _sc_source_admittances(net, sc_data, case, c_override, conv_factor, bus_island, messages)
 
   # Result rows carry the user-facing bus names (busDict keys), not the
   # generated component names ("Bus_<idx>_<vn>").
@@ -1040,8 +1128,23 @@ function runShortCircuit!(
     rows = NamedTuple[(sparlectra_check_abort(); compute_row(bus, shared_solution_for, workspace_for)) for bus in fault_buses]
   end
 
+  fed_by = NamedTuple[]
+  if contributions
+    ends = Dict{Int,Vector{Int}}()
+    for (k, br) in enumerate(net.branchVec)
+      f, t = reps[Int(br.fromBus)], reps[Int(br.toBus)]
+      (branch_terminal_state(br) == :closed && f != t) || continue
+      push!(get!(Vector{Int}, ends, f), k)
+      push!(get!(Vector{Int}, ends, t), k)
+    end
+    for row in rows
+      sparlectra_check_abort()
+      append!(fed_by, _sc_fault_contributions(net, row, get(island_solutions, row.island, nothing), get(island_conv, row.island, nothing), get(conv_only_sum, row.island, 0.0), reps, ends, parts, bus_names))
+    end
+  end
+
   run_status = _sc_run_status(_sc_source_data_state(sc_data), rows)
-  return ShortCircuitResult(case, net.baseMVA, c_override, rows, messages, run_status.status, run_status.reason)
+  return ShortCircuitResult(case, net.baseMVA, c_override, rows, messages, run_status.status, run_status.reason, fed_by)
 end
 
 # the CGMES-result convenience overload lives in the adapters block
@@ -1088,6 +1191,14 @@ function printShortCircuitResult(io::IO, result::ShortCircuitResult; max_rows::I
     fmt = x -> isfinite(x) ? string(round(x; sigdigits = 5)) : "-"
     println(io, rpad(String(row.bus), 24), rpad(fmt(row.vn_kV), 9), rpad(fmt(row.ik_kA), 11), rpad(fmt(row.sk_MVA), 12), rpad(fmt(row.kappa), 8), rpad(fmt(row.ip_kA), 11), rpad(String(row.status), 11), row.contains_defaulted_data ? "yes" : "no")
     shown += 1
+  end
+  if !isempty(result.contributions)
+    println(io, "Contributions to the fault current (in phase: the part that adds up to Ik''):")
+    println(io, rpad("fault bus", 24), rpad("from", 24), rpad("element", 32), rpad("kind", 22), rpad("Ik''[kA]", 11), "in phase[kA]")
+    for f in first(result.contributions, max_rows)
+      println(io, rpad(f.bus, 24), rpad(f.remote_bus, 24), rpad(f.name, 32), rpad(String(f.kind), 22), rpad(string(round(f.ik_kA; sigdigits = 5)), 11), round(f.share_kA; sigdigits = 5))
+    end
+    length(result.contributions) > max_rows && println(io, "… ", length(result.contributions) - max_rows, " more row(s)")
   end
   flagged = [row for row in result.rows if row.contains_defaulted_data]
   if !isempty(flagged)

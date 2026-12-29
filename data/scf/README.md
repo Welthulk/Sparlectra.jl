@@ -39,6 +39,23 @@ without a bad-data variant, no start state, no fixture (see its section).
 `sp_case16_islands` and `sp_case10_areas` ship their case file, the case
 configuration and one measurement table.
 
+## Short-circuit data
+
+Every source of the `sp_case*` files has data for the short circuit, so no
+result rests on a default. The network feeder has its short-circuit power.
+The machines have made-up but usual values that follow from the size of the
+unit:
+
+- rated power: maximum active power at a power factor of 0.85, or the
+  reactive power limit if that is larger
+- x''d: 0.16 pu below 20 MVA, 0.18 pu below 100 MVA, 0.20 pu above
+- a machine on a busbar of 20 kV and more has a unit transformer, its
+  impedance is part of the value: 6, 12 or 14 percent
+
+A STATCOM and the terminals of an HVDC link feed 1.1 times their rated
+current. The units of `sp_case9` and `sp_casePST` are connected at generator
+voltage, so the currents at their terminals are high.
+
 ## sp_case5 (5 buses, the hand-checkable entry)
 
 Two voltage levels: a 110 kV four-bus double path plus one 20 kV bus

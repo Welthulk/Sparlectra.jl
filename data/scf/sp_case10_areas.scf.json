@@ -288,6 +288,23 @@
           "mrid": "native-eni-Holmfeld_110",
           "name": "ExtGrid_Holmfeld",
           "node": 1
+        },
+        {
+          "bus": "Nesselau_110",
+          "earthing": null,
+          "kind": "synchronous_machine",
+          "mrid": "native-sm-Nesselau_110",
+          "name": "Gen_Nesselau",
+          "node": 6,
+          "pmax_MW": 65.0,
+          "r0_pu": null,
+          "r2_pu": null,
+          "ratedS_MVA": 80.0,
+          "ratedU_kV": 110.0,
+          "satDirectSubtransX_pu": 0.3,
+          "satDirectTransX_pu": null,
+          "x0_pu": null,
+          "x2_pu": null
         }
       ],
       "tap_changer": [
@@ -816,9 +833,9 @@
     },
     "meta": {
       "case_name": "sp_case10_areas",
-      "created_by": "Sparlectra 2.4.1",
+      "created_by": "Sparlectra 2.4.2",
       "f_nom": 50.0,
-      "intended_calculations": ["power_flow", "state_estimation"],
+      "intended_calculations": ["power_flow", "state_estimation", "short_circuit"],
       "notes": "Self-built Sparlectra demo network for the multi-area state estimation: three areas (bus areas 1 to 3) on three tie lines, a closed coupler Marbach_110 - Marbach_110b in area 2 and the transformer Oberried_110_20 with a ratio changer released for estimation in area 3. The case file holds the changer at step 0; the measurement table next to it comes from the power flow at step 2. The bus count in the name does not make it the IEEE case of that size; no data was taken from MATPOWER, DTF or any other source.",
       "s_base": 1.0e8
     },

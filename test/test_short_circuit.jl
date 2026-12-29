@@ -87,6 +87,40 @@ function run_short_circuit_tests()
       @test_throws ArgumentError Sparlectra.validate_gui_config_overrides(Dict{String,Any}("short_circuit.converter_current_factor" => -1.0))
     end)() end
 
+    # Two feeding paths in series each, so every contribution follows by hand:
+    # Q (feeder) - line - F1 = F2 (closed coupler) - transformer - G (machine),
+    # a converter with a stated fault current at F1.
+    @testset "contributions at a fault bus, hand calculation" begin (function ()
+      net = Net(name = "sc_contrib", baseMVA = 100.0)
+      foreach(b -> addBus!(net = net, busName = b, vn_kV = b == "G" ? 10.0 : 110.0), ("Q", "F1", "F2", "G"))
+      addExternalGrid!(net = net, busName = "Q", sk_max_MVA = 3000.0, sk_min_MVA = 2000.0, rx_max = 0.1, name = "Feeder")
+      addPIModelACLine!(net = net, fromBus = "Q", toBus = "F1", r_pu = 0.01, x_pu = 0.1, b_pu = 0.0, status = 1)
+      addPIModelTrafo!(net = net, fromBus = "F2", toBus = "G", r_pu = 0.01, x_pu = 0.2, b_pu = 0.0, status = 1, ratio = 1.05)
+      addLink!(net = net, fromBus = "F1", toBus = "F2")
+      converter = merge(_sc_machine(bus = "F1", ratedS = 20.0, ratedU = 110.0, name = "Conv"), (converter_unit = "VsConverter", maxIFault_pu = 1.1))
+      sc = _sc_data(enis = net.sc_sources.external_network_injections, machines = [_sc_machine(bus = "G", xdpp = 0.2, ratedS = 50.0, ratedU = 10.0, name = "Gen"), converter])
+      to_kA = 100.0 / (sqrt(3.0) * 110.0)
+      z_feeder = 1.1 * 100.0 / 3000.0 * (0.1 + im) / abs(0.1 + im)
+      z_line = 0.01 + 0.1im
+      # transformer and machine (x 0.4 pu, R_Gf 0.07 x) seen from the tap side
+      z_unit = 1.05^2 * (0.01 + 0.2im + 0.028 + 0.4im)
+      r = runShortCircuit!(net, sc; buses = ["F2", "Q"], contributions = true)
+      at(bus) = Dict(f.kind => f for f in r.contributions if f.bus == bus)
+      f2, q = at("F2"), at("Q")
+      @test f2[:line].ik_kA ≈ 1.1 / abs(z_feeder + z_line) * to_kA rtol = 1e-9
+      @test f2[:transformer].ik_kA ≈ 1.1 / abs(z_unit) * to_kA rtol = 1e-9
+      @test f2[:converter].ik_kA ≈ 1.1 * 0.2 * to_kA rtol = 1e-9
+      @test q[:feeder].ik_kA ≈ 1.1 / abs(z_feeder) * to_kA rtol = 1e-9
+      @test q[:line].ik_kA ≈ 1.1 / abs(z_line + z_unit) * to_kA rtol = 1e-9
+      @test (f2[:line].busbar, f2[:line].remote_bus, f2[:transformer].busbar, f2[:transformer].remote_bus) == ("F1", "Q", "F2", "G")
+      for row in r.rows
+        @test sum(f.share_kA for f in r.contributions if f.bus == row.bus) ≈ row.ik_kA rtol = 1e-9
+        # the converter states its current, so nothing is assumed
+        @test !row.contains_defaulted_data
+      end
+      @test isempty(runShortCircuit!(net, sc).contributions)
+    end)() end
+
     run_short_circuit_parallel_tests()
   end)() end
 end

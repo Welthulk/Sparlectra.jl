@@ -185,7 +185,7 @@ sweeps (`runtime.parallel.*`) compose with the pass.
 |---|---|
 | Call | [`runShortCircuit!`](@ref) (`case = :max` or `:min`, `buses = :all` or a list), `printShortCircuitResult`; coverage: `shortCircuitCoverage`, `printShortCircuitCoverage` |
 | Config key | `short_circuit.c_factor` (or the `c_factor` keyword): scalar expert override of the voltage factor for verification runs; `short_circuit.sweep_method` (`:auto`, `:takahashi`, `:solves`), `short_circuit.takahashi_min_buses` (default 50); `short_circuit.converter_current_factor` (default 0, off): converter current without `maxIFault` as a multiple of the rated current |
-| Result field | per fault bus $I_k''$ (kA), $S_k''$ (MVA), $\kappa$, $i_p$, `status` (`:no_source` with `NaN` currents), `contains_defaulted_data` plus a reason list, `lower_bound`; per run `status` and `status_reason` |
+| Result field | per fault bus $I_k''$ (kA), $S_k''$ (MVA), $\kappa$, $i_p$, `status` (`:no_source` with `NaN` currents), `contains_defaulted_data` plus a reason list, `lower_bound`; per run `status` and `status_reason`; on request `contributions` ([What feeds the fault](@ref sc_contributions)) |
 | Artifact | `short_circuit_max.csv`, `short_circuit_min.csv` (one row per bus; `flagged`, `reasons` and `lower_bound` carry the flags); coverage view in `run.log` |
 | Web UI | PowerFlow form, **Short circuit** button: both cases, no power-flow solve; which cases offer it: [Web UI](webui.md) |
 
@@ -253,6 +253,42 @@ equipment. A leg of a three-winding transformer in its star equivalent does
 the same, since only the sum of two legs is physical. The report names the
 number of such branches with negative `r` in the islands of the fault buses,
 one line for the equivalent branches and one for the three-winding legs.
+
+### [What feeds the fault](@id sc_contributions)
+
+`contributions = true` also lists the lines, transformers and sources at the
+fault bus with their currents:
+
+```julia
+net = importSCF(joinpath(pkgdir(Sparlectra), "data", "scf", "sp_case6tap.scf.json"))
+sc = runShortCircuit!(net; buses = ["Kreuzau_110"], contributions = true)
+printShortCircuitResult(sc)
+```
+
+| from | element | kind | $I_k''$ (kA) | in phase (kA) |
+|---|---|---|---|---|
+| Nordwerk_220 | T1_Nordwerk_Kreuzau | transformer | 7.848 | 7.842 |
+| Ostheim_110 | Kreuzau_Ostheim | line | 1.571 | 1.562 |
+| Mittelbach_110 | Kreuzau_Mittelbach | line | 1.143 | 1.136 |
+| | | sum | | 10.541 |
+
+With the column $Z_{ki}$ of the fault bus $i$, the fault leaves the voltage
+$c\,(1 - Z_{ki}/Z_{ii})$ at bus $k$ (per unit). The current of a line with the
+series impedance $Z_{ik}$ follows from the voltages at its two ends:
+
+```math
+I_{k \to i} = c\,\frac{1 - Z_{ki}/Z_{ii}}{Z_{ik}}
+```
+
+A transformer enters with its ratio. The currents have different angles, so
+their magnitudes add up to a little more than $I_k''$. The part in phase with
+the fault current (`share_kA`) adds up exactly.
+
+All currents are on the voltage level of the fault bus. Busbars joined by
+closed couplers are one node: the list has the elements of all of them and
+names the busbar (`busbar`); the current through a coupler itself is not
+computed. A converter at the bus is listed with its own current, those
+elsewhere in the network are one row, `other converters`.
 
 ### [Share of the converters](@id sc_converters)
 
@@ -329,7 +365,11 @@ without `maxIFault` or `ratedS`. Its record carries the unit class in the
 field `converter_unit`; an SCF file keeps the field in its `sc_source` row,
 so the rule holds after an SCF round trip. The CGMES export writes the
 unit with its wind or solar class, so the rule also holds after a CGMES
-round trip ([CGMES Export](cgmes_export.md)).
+round trip ([CGMES Export](cgmes_export.md)). A row of a case file can state
+the current itself: with `maxIFault_pu`, `ratedS_MVA` and `ratedU_kV` next to
+`converter_unit` (any name, for example `VsConverter` for a STATCOM or the
+terminal of an HVDC link) the unit feeds $k_c$ = `maxIFault_pu` and no row is
+flagged.
 
 ### Voltage factors, switches and flags
 

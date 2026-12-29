@@ -227,7 +227,24 @@
           "minR1ToX1Ratio": 0.1,
           "mrid": "native-eni-Nordwerk_220",
           "name": "ExtGrid_Nordwerk",
-          "node": 1
+          "node": 4
+        },
+        {
+          "bus": "Suedfeld_220",
+          "earthing": null,
+          "kind": "synchronous_machine",
+          "mrid": "native-sm-Suedfeld_220",
+          "name": "Gen_Suedfeld",
+          "node": 6,
+          "pmax_MW": 120.0,
+          "r0_pu": null,
+          "r2_pu": null,
+          "ratedS_MVA": 145.0,
+          "ratedU_kV": 220.0,
+          "satDirectSubtransX_pu": 0.34,
+          "satDirectTransX_pu": null,
+          "x0_pu": null,
+          "x2_pu": null
         }
       ],
       "tap_changer": [
@@ -308,60 +325,6 @@
         "name": "Nordwerk_220",
         "node_type": "Slack"
       },
-      "2": {
-        "bus_index": 2,
-        "external_id": "EHV2",
-        "name": "Suedfeld_220",
-        "node_type": "PV"
-      },
-      "3": {
-        "bus_index": 3,
-        "external_id": "HV1",
-        "name": "Kreuzau_110",
-        "node_type": "PQ"
-      },
-      "4": {
-        "bus_index": 4,
-        "external_id": "HV2",
-        "name": "Mittelbach_110",
-        "node_type": "PQ"
-      },
-      "5": {
-        "bus_index": 5,
-        "external_id": "HV3",
-        "name": "Ostheim_110",
-        "node_type": "PQ"
-      },
-      "6": {
-        "bus_index": 6,
-        "external_id": "MV1",
-        "name": "Lindenau_20",
-        "node_type": "PQ"
-      },
-      "7": {
-        "branch_index": 1,
-        "external_id": "#B_ACL_220_1_2#1",
-        "meta": {
-          "sn_mva": 381.05
-        },
-        "name": "Nordwerk_Suedfeld"
-      },
-      "8": {
-        "branch_index": 2,
-        "external_id": "#B_ACL_110_3_4#2",
-        "meta": {
-          "sn_mva": 114.3
-        },
-        "name": "Kreuzau_Mittelbach"
-      },
-      "9": {
-        "branch_index": 3,
-        "external_id": "#B_ACL_110_4_5#3",
-        "meta": {
-          "sn_mva": 114.3
-        },
-        "name": "Mittelbach_Ostheim"
-      },
       "10": {
         "branch_index": 4,
         "external_id": "#B_ACL_110_3_5#4",
@@ -438,6 +401,60 @@
         "name": "Ld_Lindenau",
         "prosumption_class": "Consumption",
         "prosumption_type": "Load"
+      },
+      "2": {
+        "bus_index": 2,
+        "external_id": "EHV2",
+        "name": "Suedfeld_220",
+        "node_type": "PV"
+      },
+      "3": {
+        "bus_index": 3,
+        "external_id": "HV1",
+        "name": "Kreuzau_110",
+        "node_type": "PQ"
+      },
+      "4": {
+        "bus_index": 4,
+        "external_id": "HV2",
+        "name": "Mittelbach_110",
+        "node_type": "PQ"
+      },
+      "5": {
+        "bus_index": 5,
+        "external_id": "HV3",
+        "name": "Ostheim_110",
+        "node_type": "PQ"
+      },
+      "6": {
+        "bus_index": 6,
+        "external_id": "MV1",
+        "name": "Lindenau_20",
+        "node_type": "PQ"
+      },
+      "7": {
+        "branch_index": 1,
+        "external_id": "#B_ACL_220_1_2#1",
+        "meta": {
+          "sn_mva": 381.05
+        },
+        "name": "Nordwerk_Suedfeld"
+      },
+      "8": {
+        "branch_index": 2,
+        "external_id": "#B_ACL_110_3_4#2",
+        "meta": {
+          "sn_mva": 114.3
+        },
+        "name": "Kreuzau_Mittelbach"
+      },
+      "9": {
+        "branch_index": 3,
+        "external_id": "#B_ACL_110_4_5#3",
+        "meta": {
+          "sn_mva": 114.3
+        },
+        "name": "Mittelbach_Ostheim"
       }
     },
     "format_version": "1.4",

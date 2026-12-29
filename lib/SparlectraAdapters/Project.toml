@@ -1,6 +1,6 @@
 name = "SparlectraAdapters"
 uuid = "b6fe3830-ca0f-4842-8acd-5020f4557b26"
-version = "2.4.0"
+version = "2.4.1"
 authors = ["Udo Schmitz"]
 description = "Format adapters of Sparlectra: MATPOWER, DTF, PowSyBl, CGMES and PGM import, conversion to SCF and export"
 
