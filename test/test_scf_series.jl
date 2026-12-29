@@ -164,7 +164,9 @@ function run_scf_series_tests()
       # the binding is newer than this function's world, so it is looked up
       # and called in the latest world
       local check = Base.invokelatest(getfield, tool, :check_shipped)
-      @test Base.invokelatest(check) == String[]
+      for spec in Base.invokelatest(getfield, tool, :SERIES)
+        @test (spec.name, Base.invokelatest(check, spec)) == (spec.name, String[])
+      end
     end)() end
 
     @testset "write and read keep the entries byte for byte" begin (function ()
@@ -410,7 +412,7 @@ function run_scf_series_tests()
       local low_ops = [PatchOp(op = :scale, target = :load, id = r.id, factor = 2.2) for r in base.data.sym_load]
       local low = SCFSeries(name = "low", base = base, steps = [SCFSeriesStep(k, "", string(k)) for k in 1:3], ops = [PatchOp[], low_ops, PatchOp[]])
       local low_text = r"^QSTS step 2 \(2\): power flow plausibility: lowest voltage 0\.5712 pu at bus Torfloh_20 \(20\.0 kV\), 3 energized bus\(es\) below power_flow\.plausibility\.vmin_warn = 0\.7 pu"
-      local lv = @test_logs (:warn, low_text) redirect_stdout(() -> runQsts(low; config = Sparlectra.SparlectraConfig(Dict{String,Any}("qsts" => Dict{String,Any}("mode" => "snapshots")))), devnull)
+      local lv = @test_logs (:warn, low_text) redirect_stdout(() -> runQsts(low; config = Sparlectra.SparlectraConfig(Dict{String,Any}("qsts" => Dict{String,Any}("mode" => "snapshots"), "power_flow" => Dict{String,Any}("tol" => 1.0e-8)))), devnull)
       @test all(s -> s.status === :solved, lv.steps)
       @test qstsValues(lv, "", "n_low_vm") == [0.0, 3.0, 0.0]
       @test count(t -> occursin(low_text, t), lv.notes) == 1 && !any(t -> startswith(t, "QSTS "), filter(t -> !occursin(low_text, t), lv.notes))
@@ -561,6 +563,49 @@ function run_scf_series_tests()
       @test maximum(filter(!isnan, abs.(snap.bus_values[:, 1, :] .- r.bus_values[:, 1, :]))) < 1e-4
       local auto = Sparlectra._sparlectra_config_with(cfg; powerflow = Sparlectra._copy_powerflow_with(cfg.powerflow; mode = :auto))
       @test_throws "a sequential run needs power_flow.mode = manual" runQsts(series; config = auto)
+    end)() end
+
+    # the day on sp_case188: a ring of four couplers with a current limit, one
+    # of them open in steps 6 to 18
+    @testset "couplers with a current limit" begin (function ()
+      local day = read_scf_series(joinpath(_SCF_SERIES_DATA, "sp_case188_day.qsts.zip"))
+      @test (length(day.steps), day.step_minutes) == (24, 60.0)
+      local base = deepcopy(day.base)
+      foreach(e -> delete!(e, "i_max_ka"), values(base.sparlectra.extra))
+      local unlimited = SCFSeries(name = day.name, base = base, steps = day.steps, ops = day.ops, step_minutes = 60)
+      local ld = findfirst(==("loading_pct"), QSTS_BRANCH_QUANTITIES)
+      for mode in ("snapshots", "sequential")
+        local cfg = Sparlectra.SparlectraConfig(Dict{String,Any}("qsts" => Dict{String,Any}("mode" => mode)))
+        local r, plain = map(s -> redirect_stdout(() -> runQsts(s; config = cfg), devnull), (day, unlimited))
+        @test all(s -> s.status === :solved, r.steps)
+        local e = r.elements
+        local couplers = findall(==(:coupler), e.branch_kind)
+        local nbr = length(plain.elements.branch_ids)
+        @test couplers == nbr .+ (1:4) && !(:coupler in plain.elements.branch_kind)
+        @test e.branch_names[couplers] == ["Falkwik_bus_coupler_1", "Falkwik_bus_coupler_2", "Falkwik_section_coupler_1", "Falkwik_section_coupler_2"]
+        # the limits change nothing else
+        @test isequal(r.bus_values, plain.bus_values) && isequal(r.branch_values[1:nbr, :, :], plain.branch_values)
+        # loading from the flow and the voltage, both ends of the coupler
+        for j in couplers
+          local id = e.branch_ids[j]
+          local p, q, pt, qt, vm = qstsValues(r, id, "p_from_mw"), qstsValues(r, id, "q_from_mvar"), qstsValues(r, id, "p_to_mw"), qstsValues(r, id, "q_to_mvar"), qstsValues(r, e.bus_ids[e.branch_from[j]], "vm_pu")
+          @test e.branch_rating_mva[j] ≈ sqrt(3.0) * 380.0 * 0.14
+          @test isequal(pt, -p) && isequal(qt, -q) && all(isnan, qstsValues(r, id, "p_loss_mw"))
+          @test isapprox(qstsValues(r, id, "loading_pct"), 100.0 .* hypot.(p, q) ./ (vm .* e.branch_rating_mva[j]); rtol = 1.0e-9, nans = true)
+        end
+        @test findall(isnan, r.branch_values[couplers[1], ld, :]) == collect(6:18)
+        local over = findall(>(100.0), r.branch_values[couplers[3], ld, :])
+        @test !isempty(over) && issubset(over, 6:18)
+        @test all(j -> !any(>(100.0), filter(!isnan, r.branch_values[j, ld, :])), setdiff(eachindex(e.branch_ids), couplers[3]))
+        mode == "sequential" || continue
+        @test over == collect(8:18) && findall(==(1.0), qstsValues(r, "", "n_overload")) == over
+        local id = e.branch_ids[couplers[3]]
+        @test (_qsts_metric(r, id, "overload_episodes"), _qsts_metric(r, id, "overload_steps"), _qsts_metric(r, id, "overload_minutes")) == (1.0, 11.0, 660.0)
+        # the step to step change of a flow counts the branches only
+        @test isequal(qstsValues(r, "", "max_dp_step_mw"), qstsValues(plain, "", "max_dp_step_mw"))
+        local rows = readlines(writeQstsResults(mktempdir(), r; format = "technical")[3])
+        @test count(contains(",coupler,Falkwik_"), rows) == 4
+      end
     end)() end
 
     @testset "mode B carry" begin (function ()
@@ -735,6 +780,7 @@ function run_scf_series_tests()
       local c = qstsChart(r, "8", "vm_pu")
       @test count("<circle", c.svg) == solved == 96 && count("<polyline", c.svg) == 1
       @test c.band == (r.qsts.vm_min_pu, r.qsts.vm_max_pu)
+      @test occursin("<title>Moorau_20 (8) vm_pu</title>", c.svg) && occursin("<title>step total_p_loss_mw</title>", qstsChart(r, "", "total_p_loss_mw").svg)
       @test sprint(show, MIME"image/svg+xml"(), c) == c.svg && startswith(c.svg, "<svg ")
       # a branch flow has no band; the loading has its upper limit; a
       # controller and a step quantity chart as well

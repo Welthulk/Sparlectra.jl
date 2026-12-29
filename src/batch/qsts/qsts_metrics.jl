@@ -188,7 +188,7 @@ The metrics of a sequential run as a named tuple of three column vectors:
   `qsts.hunting_window` steps; a resync step breaks a pattern),
   `steps_at_limit`, `steps_locked`, `max_abs_dpos_ref`, `rms_dpos_ref`;
 - each bus outside `qsts.vm_min_pu` or `qsts.vm_max_pu` (tolerance 1e-8 pu, as
-  in the N-1 analysis) and each branch above
+  in the N-1 analysis) and each branch or coupler above
   `qsts.loading_max_pct` in at least one step: `<kind>_episodes`
   (consecutive steps in violation; a step without a value ends one),
   `<kind>_steps`, `<kind>_minutes` and `<kind>_max_pu` or `_max_pct` (the

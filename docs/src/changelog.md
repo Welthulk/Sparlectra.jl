@@ -1,3 +1,17 @@
+# Version 2.4.0 - 2026-12-29
+
+Current limit for couplers, one default tolerance for the power flow.
+
+- **Added:** A coupler can have a current limit. The power flow report, N-1, screening, time series and the line diagram check it. It is read from CGMES, MATPOWER, UCTE and SCF files. See [Current limit](@ref link_current_limit).
+- **Added:** The demo series `sp_case188_day`: a bus coupler is open during the day and its neighbour goes above its limit. See [the example](@ref qsts_couplers).
+- **Added:** `runRemedialActions` also tries to supply load again that an outage cuts off, for example by closing a tie.
+- **Changed:** The default tolerance of the power flow is 1e-4 pu everywhere (10 kW at 100 MVA). Before, it was between 1e-8 and 1e-5, depending on the call. See [Accuracy](@ref pf_tolerance_default).
+- **Changed:** The line diagram draws a coupler like a line: pale without flow, dotted when open, coloured by its loading when it has a limit.
+- **Changed:** Screening is more accurate at busbars with closed couplers.
+- **Changed:** `sp_case188` has a ring of four busbar sections, open tie cables and a load at every cable end, `sp_case60` a load at Eichmoor_110. Element ids changed in both cases.
+- **Fixed:** A phase shifter that cannot change its flow stays where it is.
+- **Fixed:** N-1 was slower than needed for some outages that split the network. The results were right.
+
 # Version 2.3.1 - 2026-12-28
 
 Screening in N-1 corrected, short N-1 page.

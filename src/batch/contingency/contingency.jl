@@ -85,7 +85,8 @@ One overloaded branch under a contingency, collected per case in
 numbers directly instead of parsing a string.
 
 # Fields
-- `name::String`: the branch component name.
+- `name::String`: the branch component name, or the name of a coupler with a
+  current limit.
 - `loading_pct::Float64`: post-contingency loading, `100 · s_MVA / sn_MVA`.
 - `loading_base_pct::Float64`: the same branch's loading in the SOLVED base
   case (before the outage); `NaN` when the base did not converge or the branch
@@ -94,7 +95,8 @@ numbers directly instead of parsing a string.
   105 % is a very different event than 98 % to 105 %); `NaN` if the base is
   unknown.
 - `s_MVA::Float64`: post-contingency apparent power, `max(|S_from|, |S_to|)`.
-- `sn_MVA::Float64`: the branch rating the loading is measured against.
+- `sn_MVA::Float64`: the branch rating the loading is measured against; for a
+  coupler its current limit times the voltage of the solve.
 """
 struct OverloadRecord
     name::String
@@ -130,13 +132,13 @@ Outcome of one [`ContingencyCase`](@ref) or [`Scenario`](@ref) evaluated by
 - `max_vm_pu::Float64` / `min_vm_pu::Float64`: voltage envelope over the
   non-isolated buses of the solved case (NaN when not solved).
 - `max_branch_loading_pct::Float64`: maximum loading over all rated
-  branches (|S| at either end against `sn_MVA`); NaN when the case did not
-  solve or no branch carries a finite rating.
+  branches (|S| at either end against `sn_MVA`) and couplers with a current
+  limit; NaN when the case did not solve or nothing carries a rating.
 - `severity::Float64`: a rankable severity, `weight · max(0, max loading - 100)`
   for a converged case (`0` when nothing is overloaded), and `NaN` for a failed
   case so the failures sort to the TOP. This is what
   [`printContingencyResults`](@ref) ranks by, giving `weight` its consumer.
-- `overloads::Vector{OverloadRecord}`: the branches loaded above 100 percent,
+- `overloads::Vector{OverloadRecord}`: the branches and couplers loaded above 100 percent,
   each with its loading and the delta to base, worst first.
 - `voltage_violations::Vector{String}`: bus names outside the
   `[vm_min_pu, vm_max_pu]` band.
@@ -526,6 +528,14 @@ function _contingency_metrics(cnet::Net, vm_min_pu::Float64, vm_max_pu::Float64,
             push!(overloads, OverloadRecord(names.branch[k], loading, base, loading - base, s_mva, rating))
         end
     end
+    # couplers with a current limit
+    if any(l -> l.status == 1 && l.iMax_kA !== nothing, cnet.linkVec)
+        calcLinkFlowsKCL!(cnet)
+        for (k, l) in enumerate(cnet.linkVec)
+            (l.fromBus in iso || isnan(linkLoading(l))) && continue
+            max_loading = _coupler_overload!(overloads, max_loading, names.link[k], linkLoading(l), hypot(l.pFlow_MW, l.qFlow_MVar), get(base_loadings, length(cnet.branchVec) + k, NaN))
+        end
+    end
     # worst-loaded branch first, so the result list and the report read top-down
     sort!(overloads; by=o -> -o.loading_pct)
     return (; vmin=isfinite(vmin) ? vmin : NaN, vmax=isfinite(vmax) ? vmax : NaN, violations, max_loading, overloads)
@@ -541,13 +551,26 @@ _below_voltage_band(vm::Float64, vm_min_pu::Float64)::Bool = vm < vm_min_pu - _V
 _above_voltage_band(vm::Float64, vm_max_pu::Float64)::Bool = vm > vm_max_pu + _VOLTAGE_BAND_TOLERANCE_PU
 _outside_voltage_band(vm::Float64, vm_min_pu::Float64, vm_max_pu::Float64)::Bool = _below_voltage_band(vm, vm_min_pu) || _above_voltage_band(vm, vm_max_pu)
 
-# base-case loading per branch index in percent (NaN for a branch out of
-# service or without a rating), computed ONCE on the solved template so every
-# contingency can report the delta to the pre-outage state. By index, not by
-# name: parallel circuits share a generated name, and a name lookup gave
-# both circuits the base value of the last one.
+# the loading of a coupler (percent of its current limit) into the maximum
+# and, above 100 percent, into the overload list. The rating of the record is
+# the power of the limit at the voltage of the solve, so its loading is s/sn
+# as for a branch
+function _coupler_overload!(overloads::Vector{OverloadRecord}, max_loading::Float64, name::String, loading::Float64, s_mva::Float64, base::Float64)::Float64
+    loading > 100.0 && push!(overloads, OverloadRecord(name, loading, base, loading - base, s_mva, 100.0 * s_mva / loading))
+    return isnan(max_loading) ? loading : max(max_loading, loading)
+end
+
+# base-case loading per branch index in percent, then per coupler (index
+# after the branches); NaN out of service or without a rating. Computed ONCE
+# on the solved template so every contingency can report the delta to the
+# pre-outage state. By index, not by name: parallel circuits share a generated
+# name, and a name lookup gave both circuits the base value of the last one.
 function _base_branch_loadings(net::Net)::Vector{Float64}
-    loadings = fill(NaN, length(net.branchVec))
+    loadings = fill(NaN, length(net.branchVec) + length(net.linkVec))
+    if any(l -> l.iMax_kA !== nothing, net.linkVec)
+        calcLinkFlowsKCL!(net)
+        loadings[(length(net.branchVec) + 1):end] = linkLoading.(net.linkVec)
+    end
     for (k, br) in enumerate(net.branchVec)
         br.status == 1 || continue
         rating = br.sn_MVA
@@ -609,7 +632,7 @@ end
 """
     runContingencies!(net::Net, cases::Vector{ContingencyCase};
                       vm_min_pu = 0.9, vm_max_pu = 1.1,
-                      maxIte = 30, base_maxIte = 0, tol = 1e-8,
+                      maxIte = 30, base_maxIte = 0, tol = 1e-4,
                       rescue_ladder = [:warm],
                       parallel_enabled = nothing, parallel_max_tasks = nothing,
                       parallel_min_work_items = nothing,
@@ -708,7 +731,7 @@ function runContingencies!(
     vm_min_pu::Float64=0.9,
     vm_max_pu::Float64=1.1,
     maxIte::Int=30,
-    tol::Float64=1e-8,
+    tol::Float64=DEFAULT_POWERFLOW_TOL,
     rescue_ladder::Vector{Symbol}=[:warm],
     screening_mode::Symbol=:off,
     screening_margin_pct::Float64=10.0,

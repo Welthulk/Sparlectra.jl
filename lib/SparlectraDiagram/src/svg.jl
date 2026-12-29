@@ -72,6 +72,14 @@ function _sld_foot(bus::Int, p::_SldPoint, bars)::Union{Nothing,_SldPoint}
   return best
 end
 
+# the coupler (index of its bus link) whose symbol lies on the wire `pts`, 0 for
+# a plain terminal connection; `couplers` holds the symbol points
+function _sld_wire_link(pts::Vector{_SldPoint}, couplers::Vector{Tuple{_SldPoint,Int}})::Int
+  bars = Dict(1 => [pts])
+  k = findfirst(((p, _),) -> (q = _sld_foot(1, p, bars); hypot(p[1] - q[1], p[2] - q[2]) < 1.0), couplers)
+  return k === nothing ? 0 : couplers[k][2]
+end
+
 # the line from the busbar to a unit or shunt, unless the layout itself draws
 # a terminal connection that ends at the symbol
 function _sld_connection(foot::Union{Nothing,_SldPoint}, p::_SldPoint, wires::Vector{_SldPoint}, color::AbstractString)::String
@@ -96,11 +104,13 @@ lines as drawn in the layout, transformers as two circles (a three-winding
 transformer as three), loads as arrows, generators and network injections as
 circles with an arrow to the busbar, shunts as a capacitor sign (each joined
 to its busbar, also when the layout draws no connection), switches as squares (hollow when open),
-terminal connections as thin grey lines; colours by voltage level, the
+terminal connections as thin grey lines, the one through a coupler like a
+line (dotted when the coupler is open); colours by voltage level, the
 layout scaled to `width` pixels. Every object that refers to an element of
 the net (`LayoutItem.index != 0`) carries `data-kind` and `data-index` (its
 index in the net) and its name as tooltip, so a page can attach values to
-it; terminal connections carry neither. A switch with an mRID
+it; terminal connections carry neither, the line of a coupler carries
+`data-link`, the index of its bus link. A switch with an mRID
 (`LayoutItem.mrid`) carries `data-mrid` and `data-open` as well, also one
 the import did not keep (`data-index="0"`, the mRID as tooltip), so a page
 can operate it. In a browser a script inside the
@@ -117,9 +127,9 @@ no points.
 Heatmap: when the net carries bus voltages (`vm` in pu per bus, default the
 voltages of the net) or branch loadings (`loading` in percent of `sn_MVA`
 per branch, default from the branch flows of the net as `calcNetLosses!`
-leaves them; a net with voltages but without flows, as after `runpf!` alone
+leaves them, with the couplers that have a current limit; a net with voltages but without flows, as after `runpf!` alone
 or an import with a state, gets them computed on a copy), busbars carry
-`data-vm` and lines and transformers
+`data-vm` and lines, couplers and transformers
 `data-load`, and buttons at the upper left switch between the plain
 diagram (the default), **Voltage** (busbars on a scale from 0.90 pu blue
 over 1.00 pu green to 1.10 pu red, over a soft colour field) and
@@ -133,8 +143,9 @@ Voltages that are all exactly 1.0 pu (the flat start of a net never solved)
 count as no values; a net without values draws no buttons. A legend at the
 upper left lists the voltage levels of the drawn elements; it shows in the
 plain diagram and hides in the heatmap modes. A line out of service is drawn
-dotted; in an HTML page with run values a line in service whose printed P and
-Q are all zero is drawn solid and pale. A legend row each names these lines.
+dotted; in an HTML page with run values a line in service or closed coupler
+whose printed P and Q are all zero is drawn solid and pale. A legend row each
+names these lines.
 
 This is the renderer SparlectraDiagram registers with
 `Sparlectra.register_layout_renderer!` when it is loaded.
@@ -187,7 +198,11 @@ function netDiagramSVG(net::Sparlectra.Net; diagram::Integer = 1, width::Real = 
   if loading === nothing && vm === nothing && hasv && all(isnan, brld)
     brld = _heat_branch_loading_from_state(net)
   end
-  hl = [_heat_item_load(it, brld) for it in items]
+  # the coupler a wire is drawn for, 0 for any other item
+  couplers = Tuple{_SldPoint,Int}[((X(it.points[1][1]), Y(it.points[1][2])), it.index) for it in items if it.kind === :switch && it.index != 0 && !isempty(it.points)]
+  links = [it.kind === :wire ? _sld_wire_link(_SldPoint[(X(x), Y(y)) for (x, y) in it.points], couplers) : 0 for it in items]
+  lkld = loading === nothing ? _heat_link_loading(net) : fill(NaN, length(net.linkVec))
+  hl = [l == 0 ? _heat_item_load(it, brld) : lkld[l] for (it, l) in zip(items, links)]
   hasl = any(!isnan, hl)
   heat = hasv || hasl
   if heat
@@ -219,18 +234,24 @@ function netDiagramSVG(net::Sparlectra.Net; diagram::Integer = 1, width::Real = 
   bars, wires = _sld_bars_and_wires(items, X, Y)
   for (j, it) in enumerate(items)
     info = infos[j]
-    if heat && kcat(it.kind) != group
+    link = links[j]
+    cat = link == 0 ? kcat(it.kind) : "sld-kb"
+    if heat && cat != group
       isempty(group) || print(io, "</g>\n")
-      group = kcat(it.kind)
+      group = cat
       print(io, "<g class=\"", group, "\">\n")
     end
-    c = _sld_color(info.vn_kV)
+    c = _sld_color(link == 0 ? info.vn_kV : net.nodeVec[net.linkVec[link].fromBus].comp.cVN)
     attrs = it.index == 0 ? "" : string(" data-kind=\"", it.kind, "\" data-index=\"", it.index, "\" style=\"cursor:pointer\"", _heat_attrs(hv[j], hl[j]))
     title = string("<title>", _sld_esc(info.name), "</title>")
     pts = [(X(x), Y(y)) for (x, y) in it.points]
     x0, y0 = first(pts)
     poly(w) = string("<polyline points=\"", join((string(_sld_num(x), ",", _sld_num(y)) for (x, y) in pts), " "), "\" fill=\"none\" stroke=\"", c, "\" stroke-width=\"", w, "\"")
-    if it.kind === :wire
+    if link != 0
+      ln = net.linkVec[link]
+      open = ln.status != 1
+      print(io, poly(2), " data-link=\"", link, "\" style=\"cursor:pointer\"", open ? " class=\"sld-off\"" : _heat_attrs(NaN, hl[j]), "><title>", _sld_esc(ln.cName), open ? " (open)" : "", "</title></polyline>\n")
+    elseif it.kind === :wire
       print(io, poly(1), " opacity=\"0.7\"/>\n")
     elseif it.kind === :node
       if length(pts) >= 2
@@ -302,8 +323,8 @@ function netDiagramSVG(net::Sparlectra.Net; diagram::Integer = 1, width::Real = 
     if hasl
       ihi = argmax(map(v -> isnan(v) ? -Inf : v, hl))
       # count elements, not items: a branch can be drawn as several items
-      nover = length(unique((items[j].kind, items[j].index) for j in eachindex(hl) if !isnan(hl[j]) && hl[j] >= 100))
-      lext = (hi = string(round(hl[ihi]; digits = 1), " % at ", infos[ihi].name), n = nover)
+      nover = length(unique((items[j].kind, items[j].index, links[j]) for j in eachindex(hl) if !isnan(hl[j]) && hl[j] >= 100))
+      lext = (hi = string(round(hl[ihi]; digits = 1), " % at ", links[ihi] == 0 ? infos[ihi].name : net.linkVec[links[ihi]].cName), n = nover)
     end
     print(io, _kv_legend_hud(_heat_overlay(hasv, hasl, vext, lext), items, infos), _SLD_HEAT_SCRIPT)
   end

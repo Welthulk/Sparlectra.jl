@@ -143,10 +143,14 @@ function run_legacy_voltage_dependent_control_tests()
       # (link open, the branches of Neubach_110b on Neubach_110, the shunt
       # there too). Both solve to U 1.00723 and 1.01760 pu at the two
       # machines, Q 9.596 and 8.246 MVAr on the characteristic. The line
-      # Oberfeld_Bornried (branch 75) is open, the values belong to that state.
+      # Oberfeld_Bornried (branch 75) is open and the load of Eichmoor_110 is
+      # back at Birkheim_110, the values belong to that state.
       c60 = function (resolved::Bool; solve::Bool = true, regulated::Bool = false)
         n = redirect_stdout(() -> Sparlectra.importSCF(joinpath(pkgdir(Sparlectra), "data", "scf", "sp_case60.scf.json")), devnull)
         setNetBranchStatus!(net = n, branchNr = 75, status = 0)
+        for (bus, sign) in (("Birkheim_110", 1.0), ("Eichmoor_110", -1.0))
+          addProsumer!(net = n, busName = bus, type = "ENERGYCONSUMER", p = 4.0 * sign, q = 1.3 * sign)
+        end
         if resolved
           l = only(n.linkVec)
           l.status = 0

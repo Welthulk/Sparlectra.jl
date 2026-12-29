@@ -440,7 +440,7 @@ function _qsts_seq_step(sctx::_QstsSeqContext, T0::Net, k::Int, carry::_QstsCarr
   # the step quantities of mode B
   stepv = out.step
   q_vm = out.bus[:, _QB_VM]
-  q_p = out.branch[:, _QR_P_FROM]
+  q_p = out.branch[1:nbr, _QR_P_FROM]                  # branches only, as max_dp_step_mw counts them
   stepv[_QS_RESYNC] = resync ? 1.0 : 0.0
   stepv[_QS_N_MOVES] = n_moves
   stepv[_QS_N_ISLANDS] = n_islands
@@ -682,7 +682,8 @@ function _run_qsts_series(input::_QstsInput, config::SparlectraConfig, opts::_Qs
     push!(notes, "start voltages: the snapshot run of each step without controllers (qsts.sequential_start = snapshot)")
   end
   tap_branch = _qsts_tap_branches(T0)
-  sctx = _QstsSeqContext(input, q, _QstsContext(input, cold_cfg, nothing, controls, tap_branch), _QstsContext(input, warm_cfg, nothing, controls, tap_branch),
+  couplers = _qsts_couplers(T0)
+  sctx = _QstsSeqContext(input, q, _QstsContext(input, cold_cfg, nothing, controls, tap_branch, couplers), _QstsContext(input, warm_cfg, nothing, controls, tap_branch, couplers),
                          base_solved, base_warm, starts, ctrl_branches, elements.controller_ids, elements.bus_reported, controls)
   carry = initial === nothing ? _qsts_empty_carry(length(ctrls)) : initial
   outs, carry = Base.ScopedValues.with(() -> _qsts_seq_loop(sctx, T0, carry, stop, opts.progress), _TAP_START_WARNINGS => start_warnings)

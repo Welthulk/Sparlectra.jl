@@ -221,6 +221,7 @@ struct OutageSolver
   rated_ends::Vector{Tuple{Int,Int}}
   rated_y::Vector{NTuple{4,ComplexF64}}
   rating::Vector{Float64}
+  couplers::Vector{CouplerGroup}      # couplers with a current limit
 end
 
 # work arrays of one island on one worker
@@ -972,6 +973,7 @@ function _solve_outage!(s::OutageSolver, work::OutageWork, branches::Vector{Int}
       break
     end
     _outage_guard_start!(w, isl)
+    _block_unit!(w.factor)
     status, it = _outage_newton!(w, isl, s.options, false, filter(!=(r), pocket))
     iterations += it
     dslack && status === :converged && s.options.dslack_p_limits && _outage_warn_p_limits(w, isl, s, gens)
@@ -991,9 +993,10 @@ end
 
 const _NO_SHUNT_PARTS = Tuple{Int,ComplexF64}[]
 
-# The voltage band and the branch loadings of the voltages in `work.V`, the
-# values of _contingency_metrics (which reads them from a solved net).
-function _outage_metrics(s::OutageSolver, work::OutageWork, branches::Vector{Int}, dead_buses::Vector{Int}, vm_min_pu::Float64, vm_max_pu::Float64, base_loadings::Vector{Float64}, names::ContingencyNames)
+# The voltage band and the branch and coupler loadings of the voltages in
+# `work.V`, the values of _contingency_metrics (which reads them from a solved
+# net); `nothing` when the flow of a coupler with a limit needs a solved net.
+function _outage_metrics(s::OutageSolver, work::OutageWork, branches::Vector{Int}, gens::Vector{Int}, dead_buses::Vector{Int}, vm_min_pu::Float64, vm_max_pu::Float64, base_loadings::Vector{Float64}, names::ContingencyNames)
   V = work.V
   vmin = Inf
   vmax = -Inf
@@ -1024,6 +1027,16 @@ function _outage_metrics(s::OutageSolver, work::OutageWork, branches::Vector{Int
     if loading > 100.0
       base = k <= length(base_loadings) ? base_loadings[k] : NaN
       push!(overloads, OverloadRecord(names.branch[k], loading, base, loading - base, s_mva, s.rating[r]))
+    end
+  end
+  for g in s.couplers
+    v = abs(V[first(g.buses)])
+    v == 0.0 && continue
+    island = s.island_of[first(g.buses)]
+    powers = _coupler_powers(g, V, s.baseMVA, branches, gens; dslack = island != 0 && !isempty(s.islands[island].alpha), rest_tol = max(_COUPLER_REST_TOL_MVA, 2.0 * s.options.tol * s.baseMVA))
+    powers === nothing && return nothing
+    for (k, lim, p) in zip(g.links, g.s_limit, powers)
+      max_loading = _coupler_overload!(overloads, max_loading, names.link[k], 100.0 * abs(p) / (lim * v), abs(p), get(base_loadings, length(s.branch_ends) + k, NaN))
     end
   end
   sort!(overloads; by = o -> -o.loading_pct)
@@ -1334,13 +1347,8 @@ function build_outage_solver(template::Net, base_isolated::Set{Int}, maxIte::Int
   for (k, br) in enumerate(template.branchVec)
     state = branch_terminal_state(br)
     state === :open && continue
-    if state === :closed
-      ends[k] = (Int(br.fromBus), Int(br.toBus))
-      ys[k] = calcAdmittance(br, br.comp.cVN, template.baseMVA)
-    else
-      yin = _open_terminal_yin(br)
-      ys[k] = state === :open_to ? (yin, 0.0im, 0.0im, 0.0im) : (0.0im, 0.0im, 0.0im, yin)
-    end
+    state === :closed && (ends[k] = (Int(br.fromBus), Int(br.toBus)))
+    ys[k] = _terminal_admittances(br, template.baseMVA)
     (br.status == 1 && br.sn_MVA !== nothing && isfinite(br.sn_MVA) && br.sn_MVA > 0.0) && push!(rated, k)
   end
   shunts = Dict{Int,Vector{Tuple{Int,ComplexF64}}}()
@@ -1377,5 +1385,6 @@ function build_outage_solver(template::Net, base_isolated::Set{Int}, maxIte::Int
     Tuple{Int,Int}[(Int(template.branchVec[k].fromBus), Int(template.branchVec[k].toBus)) for k in rated],
     ys[rated],
     Float64[Float64(template.branchVec[k].sn_MVA) for k in rated],
+    _coupler_groups(template),
   )
 end

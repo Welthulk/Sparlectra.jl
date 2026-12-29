@@ -276,6 +276,19 @@ function run_tap_controller_tests()
     @test pdir == 0.0
     @test itbr.phase_shift_deg == phi_run && itbr.angle == phi_run && itbr.x_pu == x_run
 
+    # The same transformer steers no flow: behind it hangs one load and no
+    # other connection. The probe sees no change beyond the mismatch bound,
+    # and the shift stays whatever the tolerance (before 2.4.0 it ran to one
+    # end of its range, decided by rounding).
+    for tol in (1e-10, 1e-4)
+      snet, sbr = _build_net()
+      addPowerTransformerControl!(snet; trafo = string(sbr.branchIdx), mode = :branch_active_power, target_branch = ("Slack", "Mid"), p_target_mw = 0.0, control_ratio = false, control_phase = true)
+      phi0 = sbr.phase_shift_deg
+      sres = redirect_stdout(() -> run_control!(snet; pf_config = PowerFlowConfig(max_iter = 30, tol = tol)), devnull)
+      @test (tol, sres.status, sbr.phase_shift_deg) == (tol, :blocked, phi0)
+      @test Sparlectra._phase_probe_direction(snet, sbr, only(Sparlectra.tap_controllers(snet)), PowerFlowConfig(tol = tol)) === nothing
+    end
+
     # an unreachable target: the tap runs to tap_min and the loop ends
     # :blocked in a pass whose probe solved one step above the limit. The
     # closing solve leaves the voltages of the final tap on the net, equal
@@ -283,7 +296,7 @@ function run_tap_controller_tests()
     blocked_run = function (max_outer::Int)
       bnet, bbr = _build_net()
       addPowerTransformerControl!(bnet; trafo = string(bbr.branchIdx), mode = :voltage, target_bus = "Load", target_vm_pu = 1.2, deadband_vm_pu = 5e-3)
-      return bnet, bbr, run_control!(bnet; control_config = ControlConfig(max_outer_iterations = max_outer))
+      return bnet, bbr, run_control!(bnet; pf_config = PowerFlowConfig(tol = 1e-8), control_config = ControlConfig(max_outer_iterations = max_outer))
     end
     bnet, bbr, bres = blocked_run(20)
     @test bres.status === :blocked

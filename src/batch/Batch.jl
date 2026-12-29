@@ -47,7 +47,7 @@ using SparseArrays
 
 # BEGIN core internals used by the Batch area (generated list, keep sorted)
 import ..Sparlectra: CONTINGENCY_KINDS, CONTINGENCY_PAIR_RULE_VALUES, CONTINGENCY_SCREENING_MODE_VALUES,
-  CONTINGENCY_SINGLE_KINDS, DEFAULT_NEWTON_UPDATE, DEFAULT_QLIMIT_CONFIG, DEFAULT_WARM_COLD_CHECK_MARGIN_PU,
+  CONTINGENCY_SINGLE_KINDS, DEFAULT_NEWTON_UPDATE, DEFAULT_POWERFLOW_TOL, DEFAULT_QLIMIT_CONFIG, DEFAULT_WARM_COLD_CHECK_MARGIN_PU,
   DistributedSlackState, InjectionBatchGpuInput, Isolated, PQ, PV, PowerFlowAborted, QLimitEvent, Slack, StaticVarCompensator, TapStepImpedance,
   _DEVICE_NEWTON, _GC_PAUSE_OVERRIDE, _GPU_BACKEND, _QB_SV_DVA, _QB_SV_DVM, _QB_VA, _QB_VM, _QC_AT_LIMIT,
   _QC_BS, _QC_DPOS_REF, _QC_LOCKED, _QC_MOVES, _QC_POSITION, _QC_REF, _QR_LOADING, _QR_P_FROM, _QR_P_LOSS,
@@ -84,7 +84,7 @@ import ..Sparlectra: CONTINGENCY_KINDS, CONTINGENCY_PAIR_RULE_VALUES, CONTINGENC
   sparlectra_check_abort, sparlectra_disarm_abort_token!, write_result_csv
 # the block factorization of the outage solver
 import ..Sparlectra: BlockLuFactor, BlockLuSymbolic, BlockPattern, _Block, _UNIT_BLOCK, _ZERO_BLOCK, _block_copy_rows!, _block_dependent_rows!, _block_elimination_order,
-  _block_factor_rows!, _block_solve!
+  _block_factor_rows!, _block_solve!, _block_unit!
 # END core internals
 
 export
@@ -150,6 +150,7 @@ include("contingency/contingency.jl")
 include("contingency/events.jl")
 include("scenario/patch_batch.jl")
 # the outage solver of the engine: islands as arrays
+include("scenario/coupler_loading.jl")
 include("scenario/outage_solver.jl")
 include("scenario/engine.jl")
 include("scenario/process_pool.jl")

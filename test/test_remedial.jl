@@ -122,7 +122,7 @@ function run_remedial_tests()
     @test only(_remedial_run(net, cases; index = idx, actions = actions)).action == "tap at Waldhof"
 
     text = sprint(io -> printRemedialActions(io, res; trials = true))
-    @test occursin("85 outage(s), 4 with a violation, 3 remedied", text) && occursin("tap at Waldhof", text)
+    @test occursin("85 outage(s), 4 with a violation or load to supply again, 3 remedied", text) && occursin("tap at Waldhof", text)
     mktempdir() do d
       lines = readlines(writeRemedialActionsCSV(joinpath(d, "actions.csv"), res; format = "technical"))
       @test length(lines) == length(res) + 1
@@ -144,6 +144,43 @@ function run_remedial_tests()
     t = only(r.trials)
     @test t.result.converged && isempty(t.result.voltage_violations) && t.result.shed_load_mw == 3.0
     @test (r.status, r.action, t.admissible) == (:not_remedied, nothing, false)
+  end)() end
+
+  @testset "load cut off by an outage is supplied again" begin (function ()
+    # the scenarios of sp_case188 with the actions of the file
+    case, net, idx = _remedial_case("sp_case188")
+    set = scf_case_scenarios(case)
+    res = Dict(r.outage.name => r for r in _remedial_run(net, set; index = idx))
+    @test Dict(k => (r.status, r.action) for (k, r) in res) == Dict(
+      "double_system_Eichried_Falkwik_out" => (:remedied, "20 MW from Falkwik to Rossbach"),
+      "coupler_Birkloh_out" => (:not_needed, nothing),
+      "block_trip_Falkwik" => (:not_needed, nothing),
+      "cable_Alttal_Falkau_out" => (:remedied, "close tie Falkau_Sanddorf"),
+      "line_Eichwik_Bornau_out" => (:remedied, "voltage at Osthof 1.04 pu"),
+      "Falkwik_bus_coupler_1_out" => (:remedied, "split the busbar at Falkwik"),
+      "unit_Osthof_out" => (:not_remedied, "close tie Falkau_Sanddorf"),
+    )
+    # the lost cable takes the load of its spur end off, nothing is violated;
+    # the only action tried is the one that connects the bus again
+    r = res["cable_Alttal_Falkau_out"]
+    @test isempty(r.outage.overloads) && isempty(r.outage.voltage_violations)
+    @test r.outage.shed_load_mw ≈ 0.6 && r.after.shed_load_mw == 0.0
+    @test [t.action for t in r.trials] == ["close tie Falkau_Sanddorf"]
+    # with outage and action built in by hand every bus is in service
+    hand = deepcopy(net)
+    named(n) = only(b for b in hand.branchVec if getCompName(b.comp) == n)
+    spur, tie = named("Alttal_Falkau"), named("Falkau_Sanddorf")
+    @test tie.status == 0
+    spur.status = spur.from_status = spur.to_status = 0
+    tie.status = tie.from_status = tie.to_status = 1
+    @test last(redirect_stdout(() -> runpf!(hand, 40, 1.0e-10, 0), devnull)) == 0
+    @test minimum(n._vm_pu for n in hand.nodeVec) ≈ r.after.min_vm_pu atol = 1.0e-5
+    # another cable is lost: the tie brings none of its load back
+    ids = Dict(getCompName(b.comp) => id for (b, id) in ((net.branchVec[k], id) for (id, k) in idx.internal_by_id if idx.kind_by_id[id] === :branch))
+    other = first(b for b in net.branchVec if b.status == 1 && startswith(getCompName(b.comp), "Rossfeld_") == false && getCompName(b.comp) != "Alttal_Falkau" && net.nodeVec[b.toBus].comp.cVN == 20.0 && count(x -> x.status == 1 && b.toBus in (x.fromBus, x.toBus), net.branchVec) == 1)
+    out = Scenario(name = "other", ops = [_remedial_op(idx, ids[getCompName(other.comp)]; op = :status, value = 0.0)])
+    o = only(_remedial_run(net, ScenarioSet(scenarios = [out]); index = idx, actions = set.actions))
+    @test o.outage.shed_load_mw > 0 && (o.status, o.trials) == (:not_needed, RemedialTrial[])
   end)() end
 
   @testset "what an action may use and what counts" begin (function ()

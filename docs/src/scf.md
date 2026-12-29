@@ -257,6 +257,7 @@ keeps every attribute PGM requires.
 | `extra.<machine>.gencost` | absent | no generator cost data |
 | `extra.<machine>.dynamics` | absent | no dynamic data (`ProSumer.dynamics = nothing`) |
 | `extra.<branch>.meta.sn_mva` | absent | no rating recorded |
+| `extra.<link>.i_max_ka` | absent | the coupler has no current limit |
 | `components.tap_changer[].tap_est_mode` | `"none"` | the tap is not released for estimation |
 | `components.tap_changer[].controllers[].pos` | absent | the step was not transferred: the changer sits at its middle position, the neutral position 0, and the import names it in an info line |
 | `tap_changer_models.<id>.ratio.step`, `.phase.step`, `.estimation.changers[].step` | absent | the changer sits at its middle position, `neutral_step` (`neutral` in `estimation`), named in an info line |

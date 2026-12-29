@@ -89,7 +89,7 @@ power_flow:
   # case) while MATPOWER runs only masked it via the projected start modes.
   flatstart: false
   # Positive solver tolerance and iteration cap.
-  tol: 1.0e-5
+  tol: 1.0e-4
   # The same bound in MEGAWATT. null means unset, and then the per-unit
   # tolerance above applies; a value here WINS and is converted with the
   # network's own base when the tolerance meets the net

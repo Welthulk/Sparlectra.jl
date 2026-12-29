@@ -53,9 +53,9 @@ One outage with the action chosen for it.
 
 # Fields
 - `outage::ContingencyResult`: the outage without an action.
-- `status::Symbol`: `:not_needed` (the outage violates no limit; load it cuts
-  off is no violation), `:remedied` (an action leaves no violation) or
-  `:not_remedied`.
+- `status::Symbol`: `:not_needed` (the outage violates no limit, and no action
+  supplies load it cuts off again), `:remedied` (an action leaves no
+  violation) or `:not_remedied`.
 - `action::Union{Nothing,String}`: the chosen action; for `:not_remedied` the
   one that comes closest, `nothing` when none is better than doing nothing.
 - `after::Union{Nothing,ContingencyResult}`: the case with that action.
@@ -76,7 +76,7 @@ _n_violations(r::ContingencyResult) = length(r.overloads) + length(r.voltage_vio
 
 _within_limits(r::ContingencyResult) = r.converged && _n_violations(r) == 0
 
-# load cut off by an action has to stay below this to count as none
+# load cut off below this counts as none
 const _REMEDIAL_SHED_TOL_MW = 1.0e-6
 
 # the active power one operation changes, `nothing` for an operation without
@@ -152,8 +152,12 @@ function _remedial_block(net::Net, index::ScenarioIndex, names::ContingencyNames
 end
 
 function _remedial_result(engine::ScenarioEngine, before::ContingencyResult, trials::Vector{RemedialTrial})::RemedialResult
-  k = findfirst(t -> t.admissible, trials)
-  k === nothing || return RemedialResult(before, :remedied, trials[k].action, trials[k].result, trials)
+  good = filter(t -> t.admissible, trials)
+  if !isempty(good)
+    # argmin keeps the first of equals, the smallest action
+    t = good[argmin([round(t.result.shed_load_mw; digits = 6) for t in good])]
+    return RemedialResult(before, :remedied, t.action, t.result, trials)
+  end
   best = nothing
   for t in trials
     (t.result === nothing || !isempty(t.note)) && continue
@@ -169,11 +173,12 @@ end
 Look for an action after every outage that needs one. The outages (the
 scenarios of `set` as in [`runScenarios!`](@ref), or a case list) are solved
 first. An outage that does not converge, overloads a branch or leaves the
-voltage band is solved again with each [`RemedialAction`](@ref). Load that
-the outage itself cuts off is no violation. The first action that leaves none
-is chosen, in the order of their size: less changed load first, then less
+voltage band is solved again with each [`RemedialAction`](@ref). An outage
+that only cuts off load is solved again with the actions that connect buses
+again. Of the actions that leave no violation the one with the least load cut
+off is chosen, among equals the smallest: less changed load first, then less
 changed generation, then fewer other operations, then the order of the list.
-An action that cuts off load or a generating unit does not count.
+An action that cuts off more load or a generating unit does not count.
 
 Every trial is a full power flow. The slack unit takes the difference when an
 action changes generation, so an action that shifts power names both units. An
@@ -201,15 +206,18 @@ function runRemedialActions(net::Net, set::ScenarioSet; index::ScenarioIndex, ac
   slots = Tuple{Int,Int}[]                       # (outage, action) of each item
   notes = Dict{Tuple{Int,Int},String}()          # why an action is not tried or does not count
   template = batch.engine.template
-  scratch = all(_within_limits, before) ? template : deepcopy(template)
+  idle(r) = _within_limits(r) && r.shed_load_mw <= _REMEDIAL_SHED_TOL_MW
+  scratch = all(idle, before) ? template : deepcopy(template)
   switches = [any(op -> op.target in _SWITCHED_TARGETS && op.op === :status, a.ops) for a in actions]
   for (k, s) in enumerate(batch.scenarios)
-    _within_limits(before[k]) && continue
+    idle(before[k]) && continue
     out = Set(op.id for op in s.ops if _is_outage_op(op))
     alone = _isolated_after(scratch, index, s.ops)
     for j in order
       a = actions[j]
       with = switches[j] ? _isolated_after(scratch, index, vcat(s.ops, a.ops)) : alone
+      # nothing to do but bring load back, and the action brings no bus back
+      _within_limits(before[k]) && issubset(alone, with) && continue
       blocked, discounted = _remedial_block(template, index, batch.names, a, out, alone, with)
       isempty(blocked) || (notes[(k, j)] = blocked; continue)
       isempty(discounted) || (notes[(k, j)] = discounted)
@@ -222,10 +230,13 @@ function runRemedialActions(net::Net, set::ScenarioSet; index::ScenarioIndex, ac
 
   return map(eachindex(batch.scenarios)) do k
     b = before[k]
-    _within_limits(b) && return RemedialResult(b, :not_needed, nothing, nothing, RemedialTrial[])
-    trials = map(order) do j
+    supply = _within_limits(b)
+    listed = supply ? filter(j -> haskey(tried, (k, j)), order) : order
+    isempty(listed) && return RemedialResult(b, :not_needed, nothing, nothing, RemedialTrial[])
+    trials = map(listed) do j
       r = get(tried, (k, j), nothing)
       note = get(notes, (k, j), "")
+      isempty(note) && supply && r.shed_load_mw >= b.shed_load_mw - _REMEDIAL_SHED_TOL_MW && (note = "supplies no load again")
       isempty(note) && r !== nothing && r.shed_load_mw > b.shed_load_mw + _REMEDIAL_SHED_TOL_MW && (note = @sprintf("cuts off %.1f MW load", r.shed_load_mw - b.shed_load_mw))
       return RemedialTrial(actions[j].name, isempty(note) && _within_limits(r), size[j]..., r, note)
     end
@@ -250,37 +261,37 @@ _remedial_size_text(t::RemedialTrial) = join(filter(!isempty, [
     t.operations > 0 ? string(t.operations, t.operations == 1 ? " operation" : " operations") : "",
   ]), ", ")
 
-_remedial_state_text(r::ContingencyResult) = r.converged ? @sprintf("%5.1f %% %.3f pu %3d", r.max_branch_loading_pct, r.min_vm_pu, _n_violations(r)) : "not converged"
+_remedial_state_text(r::ContingencyResult) = r.converged ? @sprintf("%5.1f %% %.3f pu %3d %6.1f MW", r.max_branch_loading_pct, r.min_vm_pu, _n_violations(r), r.shed_load_mw) : "not converged"
 
 printRemedialActions(results::Vector{RemedialResult}; kwargs...) = printRemedialActions(stdout, results; kwargs...)
 
 """
     printRemedialActions([io], results; trials = false, max_rows = 50)
 
-Print the outages that needed an action: worst loading, lowest voltage and
-number of violations without and with the chosen action. `trials = true` lists
-every action below its outage.
+Print the outages that needed an action: worst loading, lowest voltage,
+number of violations and load cut off without and with the chosen action.
+`trials = true` lists every action below its outage.
 """
 function printRemedialActions(io::IO, results::Vector{RemedialResult}; trials::Bool = false, max_rows::Int = 50)
   rows = filter(r -> r.status !== :not_needed, results)
-  println(io, "Remedial actions: ", length(results), " outage(s), ", length(rows), " with a violation, ", count(r -> r.status === :remedied, rows), " remedied")
+  println(io, "Remedial actions: ", length(results), " outage(s), ", length(rows), " with a violation or load to supply again, ", count(r -> r.status === :remedied, rows), " remedied")
   isempty(rows) && return nothing
-  println(io, "Without and with action: worst loading, lowest voltage, number of violations")
-  println(io, "-"^132)
-  @printf(io, "%-32s %-22s %-13s %-28s %-22s %s\n", "outage", "without action", "status", "action", "with action", "size")
-  println(io, "-"^132)
+  println(io, "Without and with action: worst loading, lowest voltage, number of violations, load cut off")
+  println(io, "-"^152)
+  @printf(io, "%-32s %-32s %-13s %-28s %-32s %s\n", "outage", "without action", "status", "action", "with action", "size")
+  println(io, "-"^152)
   for r in first(rows, max_rows)
     chosen = findfirst(t -> t.action == r.action, r.trials)
-    @printf(io, "%-32s %-22s %-13s %-28s %-22s %s\n", _fitColumn(r.outage.name, 32), _remedial_state_text(r.outage), replace(String(r.status), "_" => " "),
+    @printf(io, "%-32s %-32s %-13s %-28s %-32s %s\n", _fitColumn(r.outage.name, 32), _remedial_state_text(r.outage), replace(String(r.status), "_" => " "),
       _fitColumn(something(r.action, "-"), 28), r.after === nothing ? "" : _remedial_state_text(r.after), chosen === nothing ? "" : _remedial_size_text(r.trials[chosen]))
     trials || continue
     for t in r.trials
-      @printf(io, "%-32s %-22s %-13s %-28s %-22s %s\n", "", "", t.admissible ? "  helps" : t.result === nothing ? "  not tried" : "  no",
+      @printf(io, "%-32s %-32s %-13s %-28s %-32s %s\n", "", "", t.admissible ? "  helps" : t.result === nothing ? "  not tried" : "  no",
         _fitColumn(t.action, 28), t.result === nothing ? "" : _remedial_state_text(t.result), isempty(t.note) ? _remedial_size_text(t) : t.note)
     end
   end
   length(rows) > max_rows && println(io, "... ", length(rows) - max_rows, " more row(s) not shown (max_rows = ", max_rows, ")")
-  println(io, "-"^132)
+  println(io, "-"^152)
   return nothing
 end
 
@@ -288,12 +299,12 @@ end
     writeRemedialActionsCSV(path, results; format) -> path
 
 Write one row per outage: the chosen action with its size, and loading,
-lowest voltage and number of violations before and after it. `format` as in
-[`writeContingencyResultsCSV`](@ref).
+lowest voltage, number of violations and load cut off before and after it.
+`format` as in [`writeContingencyResultsCSV`](@ref).
 """
 function writeRemedialActionsCSV(path::AbstractString, results::Vector{RemedialResult}; format = result_csv_format())
   header = ("name", "kind", "status", "action", "load_mw", "redispatch_mw", "operations", "tried", "loading_before_pct", "loading_after_pct",
-    "min_vm_before_pu", "min_vm_after_pu", "violations_before", "violations_after", "converged_before", "converged_after")
+    "min_vm_before_pu", "min_vm_after_pu", "violations_before", "violations_after", "converged_before", "converged_after", "load_off_before_mw", "load_off_after_mw")
   rows = (
     begin
       k = findfirst(t -> t.action == r.action, r.trials)
@@ -302,7 +313,8 @@ function writeRemedialActionsCSV(path::AbstractString, results::Vector{RemedialR
       (r.outage.name, String(r.outage.kind), String(r.status), something(r.action, ""),
         t === nothing ? "" : t.load_mw, t === nothing ? "" : t.redispatch_mw, t === nothing ? "" : t.operations, count(x -> x.result !== nothing, r.trials),
         r.outage.max_branch_loading_pct, a === nothing ? "" : a.max_branch_loading_pct, r.outage.min_vm_pu, a === nothing ? "" : a.min_vm_pu,
-        _n_violations(r.outage), a === nothing ? "" : _n_violations(a), r.outage.converged, a === nothing ? "" : a.converged)
+        _n_violations(r.outage), a === nothing ? "" : _n_violations(a), r.outage.converged, a === nothing ? "" : a.converged,
+        r.outage.shed_load_mw, a === nothing ? "" : a.shed_load_mw)
     end for r in results
   )
   write_result_csv(path, header, rows; format = format)

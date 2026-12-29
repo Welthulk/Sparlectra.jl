@@ -80,6 +80,15 @@ end
 BlockLuFactor(sym::BlockLuSymbolic) = BlockLuFactor(Vector{_Block}(undef, length(sym.lcol)), Vector{_Block}(undef, length(sym.ucol)), Vector{_Block}(undef, sym.n))
 Base.copy(f::BlockLuFactor) = BlockLuFactor(copy(f.l), copy(f.u), copy(f.dinv))
 
+# the factorization of the unit matrix: the start when only some rows are
+# computed and the others are held, so that these do not enter
+function _block_unit!(f::BlockLuFactor)
+  fill!(f.l, _ZERO_BLOCK)
+  fill!(f.u, _ZERO_BLOCK)
+  fill!(f.dinv, _UNIT_BLOCK)
+  return f
+end
+
 # The fill-reducing order of a symmetric pattern given as adjacency lists
 # without the diagonal: the order CHOLMOD picks for the matrix with that
 # pattern (a diagonally dominant one, so its factorization always exists).

@@ -27,7 +27,7 @@ function run_complex_nr_rectangular(
   S;
   slack_idx::Int = 1,
   maxiter::Int = 20,
-  tol::Float64 = 1e-8,
+  tol::Float64 = DEFAULT_POWERFLOW_TOL,
   verbose::Bool = false,
   damp::Float64 = 1.0,
   autodamp::Bool = false,

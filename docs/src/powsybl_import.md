@@ -178,7 +178,7 @@ Settled against the OpenLoadFlow voltages of the example files:
   remote` (the default) attaches an outer-loop machine voltage control on
   the regulated bus (the machinery of `cgmes_import.machine_control`),
   which reproduces OpenLoadFlow's remote control. Its deadband is ten
-  times the power-flow tolerance, at most 1e-3 pu, so the regulated
+  times the power-flow tolerance, at most 1e-4 pu, so the regulated
   voltage is held as exactly as the solve resolves it. Where the control
   cannot be attached (the regulated bus is voltage-held or already
   regulated by another unit, the unit has an empty reactive range) the

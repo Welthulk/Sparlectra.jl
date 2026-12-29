@@ -113,7 +113,8 @@ and a capacitive shunt. Five N-1 outages cut off a part with load only,
 four of them on the feeder. The fixture carries the controller PARAMETERS next
 to the result numbers. Reference: 1.68 MW losses, SE J 78.4 at dof 83.
 
-The QSTS example series `sp_case14_day.qsts.zip` and its control file live in `data/qsts`.
+The QSTS example series `sp_case14_day.qsts.zip` with its control file and
+`sp_case188_day.qsts.zip` live in `data/qsts`.
 
 ## sp_case60 (60 buses, the feature-dense operated grid)
 
@@ -131,7 +132,7 @@ bridge-outage island solves via PV promotion). Base state keeps reserve
 the intended screening fixture. All 75 N-1 cases converge: in 20 of
 them an island that lost its reference solves on its strongest unit, and
 the row names the bus; 10 cut off buses without a source and solve the rest.
-Reference: 11.1 MW losses, SE J 159.8
+Reference: 11.2 MW losses, SE J 159.8
 at dof 211 with the taps at their file steps (`runse!`, the fixture). The
 SE service estimates the five released taps by default
 (`state_estimation.tap_estimation.enabled`) and ends at J 155.0, dof 209,
@@ -142,17 +143,18 @@ closed element without flow, so the precheck stays quiet on them.
 
 ## sp_case188 (188 buses, the benchmark)
 
-The full family at benchmark size: a 380 kV double ring (double busbar
-`Falkwik_380`/`Falkwik_380b`, handles V4/V4B, on an impedance-less
-coupler), a steerable HVDC pair bridging Birkloh-Holtau (handles
+The full family at benchmark size: a 380 kV double ring (station Falkwik with
+the four busbar sections `Falkwik_380`, `_380b`, `_380c`, `_380d`, handles V4,
+V4B to V4D, in a ring of four impedance-less couplers with a current limit of
+0.14 kA), a steerable HVDC pair bridging Birkloh-Holtau (handles
 V2-V6) at a 60 MW setpoint, four parametric 110/20 kV zones, a STATCOM
 (remote target), an SSSC, a PST, and a series-compensated corridor.
-All 217 N-1 cases converge, 36 of
-them on a reference that an island took over; 8 cut off a part with load
-only and solve the rest. Ships an injection-based measurement
-set (no flow rows, dof 189) to hold the size budget; all four bundles
-together stay around 0.72 MB, inside the 0.9 MB budget. Reference:
-23.8 MW losses, SE J 201.8.
+Every 20 kV spur ends at a load, and eight open tie cables per zone join the
+spur ends. All 215 N-1 cases converge, 36 of them on a reference that an
+island took over; 65 cut off load, most of it at a spur end that a tie can
+supply again. The scenarios block has seven outages and four remedial actions.
+Ships an injection-based measurement set (no flow rows, dof 189) to hold the
+size budget. Reference: 14.0 MW losses, SE J 203.1.
 
 ## sp_casePST.scf.json (format fixture, not a demo case)
 

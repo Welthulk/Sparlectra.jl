@@ -334,6 +334,8 @@ function run_cgmes_export_tests()
     for br in exported.branchVec
       is_line(br) && (br.sn_MVA = 123.0)
     end
+    # and so does the current limit of the bus link
+    setLinkLimit!(only(exported.linkVec), 0.8)
     dir = mktempdir()
     notes = String[]
     files = writeCGMESFiles(exported; path = dir, created = _EXPORT_STAMP, notices = notes)
@@ -356,7 +358,16 @@ function run_cgmes_export_tests()
     @test length(net2.shuntVec) == length(original.shuntVec)
     @test length(net2.linkVec) == length(original.linkVec)
     n_lines = count(is_line, exported.branchVec)
-    @test length(collect(eachmatch(r"<cim:CurrentLimit ", eq))) == 2 * n_lines
+    @test length(collect(eachmatch(r"<cim:CurrentLimit ", eq))) == 2 * n_lines + 2
+    @test only(net2.linkVec).iMax_kA == 0.8
+    # without a limit set the rated current of the switch counts
+    rated = mktempdir()
+    for f in files
+      text = read(f, String)
+      text = replace(text, r"  <cim:CurrentLimit .*?</cim:CurrentLimit>\n"s => "", "    <cim:Switch.normalOpen>" => "    <cim:Switch.ratedCurrent>1250</cim:Switch.ratedCurrent>\n    <cim:Switch.normalOpen>")
+      write(joinpath(rated, basename(f)), text)
+    end
+    @test only(importCGMES(path = rated, name = "rated").net.linkVec).iMax_kA == 1.25
     @test count(br -> is_line(br) && isapprox(something(br.sn_MVA, 0.0), 123.0; rtol = 1e-8), net2.branchVec) == n_lines
     # the reconstructed transformer carries ratio AND shift exactly
     tbr = [br for br in net2.branchVec if occursin("_2WT_", br.comp.cName)]

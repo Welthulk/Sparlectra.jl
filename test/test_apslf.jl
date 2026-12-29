@@ -35,8 +35,8 @@ function run_apslf_tests()
     # the helpers of the no-polish set and the platform probe live at
     # function scope
     quiet = OutputConfig(logfile_results=:off, console_summary=false, startup_latency_hint=false)
-    cfg_nr = SparlectraConfig(powerflow=PowerFlowConfig(solver=:rectangular, rescue=false), output=quiet)
-    cfg_ap = SparlectraConfig(powerflow=PowerFlowConfig(solver=:apslf), output=quiet)
+    cfg_nr = SparlectraConfig(powerflow=PowerFlowConfig(solver=:rectangular, rescue=false, tol=1e-8), output=quiet)
+    cfg_ap = SparlectraConfig(powerflow=PowerFlowConfig(solver=:apslf, tol=1e-8), output=quiet)
     function ring3()
         net = Net(name="apslf_ring3", baseMVA=100.0)
         addBus!(net=net, busName="B1", vn_kV=110.0, vm_pu=1.02, va_deg=0.0)

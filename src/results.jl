@@ -531,7 +531,7 @@ end
 Builds a structured report object from solved network data.
 This provides a machine-readable alternative to `printACPFlowResults`.
 """
-function buildACPFlowReport(net::Net; ct::Float64 = 0.0, ite::Int = 0, tol::Float64 = 1e-6, converged::Bool = true, solver::Symbol = :NR)::ACPFlowReport
+function buildACPFlowReport(net::Net; ct::Float64 = 0.0, ite::Int = 0, tol::Float64 = DEFAULT_POWERFLOW_TOL, converged::Bool = true, solver::Symbol = :NR)::ACPFlowReport
   rect_status = rectangular_pf_status(net)
   wrong_branch_status = _rect_status_get(rect_status, :wrong_branch_status, :not_checked)
   wrong_branch_reason = _rect_status_get(rect_status, :wrong_branch_reason, :not_checked)
@@ -620,7 +620,8 @@ function buildACPFlowReport(net::Net; ct::Float64 = 0.0, ite::Int = 0, tol::Floa
 
   link_rows = NamedTuple[]
   for l in net.linkVec
-    push!(link_rows, (link = l.cName, link_index = l.linkIdx, from_bus = l.fromBus, to_bus = l.toBus, status = l.status, p_MW = _default0(l.pFlow_MW), q_MVar = _default0(l.qFlow_MVar), ifrom_kA = _default0(l.iFrom_kA), ito_kA = _default0(l.iTo_kA)))
+    push!(link_rows, (link = l.cName, link_index = l.linkIdx, from_bus = l.fromBus, to_bus = l.toBus, status = l.status, p_MW = _default0(l.pFlow_MW), q_MVar = _default0(l.qFlow_MVar), ifrom_kA = _default0(l.iFrom_kA), ito_kA = _default0(l.iTo_kA),
+      imax_kA = l.iMax_kA === nothing ? missing : l.iMax_kA, loading_pct = isnan(linkLoading(l)) ? missing : linkLoading(l), overloaded = linkLoading(l) > 100.0))
   end
 
   q_events = NamedTuple[]
@@ -1376,6 +1377,11 @@ function printACPFlowResults(
       fromName = get(busNameByIdx, Int(l.fromBus), string(l.fromBus))
       toName = get(busNameByIdx, Int(l.toBus), string(l.toBus))
       @printf(io, "| %-5d | %-8s | %-8s | %-6d | %-12.3f | %-12.3f | %-12.4f | %-12.4f |\n", l.linkIdx, _fitColumn(fromName, 8), _fitColumn(toName, 8), l.status, p, q, ifrom, ito)
+    end
+    # one line per coupler with a current limit, the table keeps its columns
+    for l in net.linkVec
+      loading = linkLoading(l)
+      isnan(loading) || @printf(io, "%s: %.1f %% of %.3f kA%s\n", l.cName, loading, l.iMax_kA, loading > 100.0 ? "  OVERLOADED" : "")
     end
   end
   if !isempty(net.hvdcLinks)

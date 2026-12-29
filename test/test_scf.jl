@@ -437,13 +437,14 @@ function run_scf_tests()
     runpf!(svc, 60, 1e-8, 0)
     runpf!(svc_again, 60, 1e-8, 0)
     @test [n._vm_pu for n in svc_again.nodeVec] == [n._vm_pu for n in svc.nodeVec]
-    @test Sparlectra.run_control!(svc; verbose = 0).converged
+    exact = PowerFlowConfig(tol = 1e-8)
+    @test Sparlectra.run_control!(svc; pf_config = exact, verbose = 0).converged
     svc_ctrl = only(c for c in collect_outer_controllers(svc) if c isa Sparlectra.ShuntVoltageControl)
     @test svc_ctrl.bs_mvar != 0.0
     solved = importSCF(exportSCF(svc; file = joinpath(d, "svc_solved.scf.json")))
     @test length(solved.shuntVec) == n_shunts
     @test only(c for c in collect_outer_controllers(solved) if c isa Sparlectra.ShuntVoltageControl).bs_mvar == svc_ctrl.bs_mvar
-    Sparlectra.run_control!(solved; verbose = 0)
+    Sparlectra.run_control!(solved; pf_config = exact, verbose = 0)
     @test maximum(abs(solved.nodeVec[i]._vm_pu - svc.nodeVec[i]._vm_pu) for i in eachindex(svc.nodeVec)) < 1e-8
     # the strict PGM file drops the controller, so there the shunt stays as
     # a plain shunt with its present susceptance

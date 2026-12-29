@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="260" viewBox="0 0 720 260" font-family="sans-serif" font-size="11">
+<title>Falkwik_section_coupler_1 (438) loading_pct</title>
+<rect x="0" y="0" width="720" height="260" fill="white"/>
+<text x="64" y="16" font-size="13">Falkwik_section_coupler_1 (438) loading_pct</text>
+<line x1="64" y1="28" x2="64" y2="224" stroke="#444"/>
+<line x1="64" y1="224" x2="704" y2="224" stroke="#444"/>
+<text x="60" y="32" text-anchor="end">108.368</text>
+<text x="60" y="224" text-anchor="end">31.7596</text>
+<text x="64" y="240" text-anchor="start">00:00</text>
+<text x="704" y="240" text-anchor="end">23:00</text>
+<line class="band" x1="64" y1="49.4082" x2="704" y2="49.4082" stroke="#c33" stroke-dasharray="6 4"><title>high 100</title></line>
+<polyline fill="none" stroke="#1f5fa8" stroke-width="1.5" points="64,214.852 91.8261,215.091 119.652,215.08 147.478,215.003 175.304,215.066 203.13,51.8632 230.957,51.2786 258.783,46.2342 286.609,42.5872 314.435,37.9029 342.261,38.2863 370.087,37.8192 397.913,37.6374 425.739,37.2417 453.565,38.2329 481.391,38.5353 509.217,38.0645 537.043,36.9091 564.87,202.367 592.696,204.545 620.522,207.822 648.348,211.455 676.174,212.841 704,214.025"/>
+<circle cx="64" cy="214.852" r="2.5" fill="#1f5fa8"><title>step 1 (00:00): 35.335</title></circle>
+<circle cx="91.8261" cy="215.091" r="2.5" fill="#1f5fa8"><title>step 2 (01:00): 35.2417</title></circle>
+<circle cx="119.652" cy="215.08" r="2.5" fill="#1f5fa8"><title>step 3 (02:00): 35.2461</title></circle>
+<circle cx="147.478" cy="215.003" r="2.5" fill="#1f5fa8"><title>step 4 (03:00): 35.2762</title></circle>
+<circle cx="175.304" cy="215.066" r="2.5" fill="#1f5fa8"><title>step 5 (04:00): 35.2515</title></circle>
+<circle cx="203.13" cy="51.8632" r="2.5" fill="#1f5fa8"><title>step 6 (05:00): 99.0404</title></circle>
+<circle cx="230.957" cy="51.2786" r="2.5" fill="#1f5fa8"><title>step 7 (06:00): 99.269</title></circle>
+<circle cx="258.783" cy="46.2342" r="2.5" fill="#1f5fa8"><title>step 8 (07:00): 101.241</title></circle>
+<circle cx="286.609" cy="42.5872" r="2.5" fill="#1f5fa8"><title>step 9 (08:00): 102.666</title></circle>
+<circle cx="314.435" cy="37.9029" r="2.5" fill="#1f5fa8"><title>step 10 (09:00): 104.497</title></circle>
+<circle cx="342.261" cy="38.2863" r="2.5" fill="#1f5fa8"><title>step 11 (10:00): 104.347</title></circle>
+<circle cx="370.087" cy="37.8192" r="2.5" fill="#1f5fa8"><title>step 12 (11:00): 104.53</title></circle>
+<circle cx="397.913" cy="37.6374" r="2.5" fill="#1f5fa8"><title>step 13 (12:00): 104.601</title></circle>
+<circle cx="425.739" cy="37.2417" r="2.5" fill="#1f5fa8"><title>step 14 (13:00): 104.755</title></circle>
+<circle cx="453.565" cy="38.2329" r="2.5" fill="#1f5fa8"><title>step 15 (14:00): 104.368</title></circle>
+<circle cx="481.391" cy="38.5353" r="2.5" fill="#1f5fa8"><title>step 16 (15:00): 104.25</title></circle>
+<circle cx="509.217" cy="38.0645" r="2.5" fill="#1f5fa8"><title>step 17 (16:00): 104.434</title></circle>
+<circle cx="537.043" cy="36.9091" r="2.5" fill="#1f5fa8"><title>step 18 (17:00): 104.885</title></circle>
+<circle cx="564.87" cy="202.367" r="2.5" fill="#1f5fa8"><title>step 19 (18:00): 40.215</title></circle>
+<circle cx="592.696" cy="204.545" r="2.5" fill="#1f5fa8"><title>step 20 (19:00): 39.3636</title></circle>
+<circle cx="620.522" cy="207.822" r="2.5" fill="#1f5fa8"><title>step 21 (20:00): 38.0829</title></circle>
+<circle cx="648.348" cy="211.455" r="2.5" fill="#1f5fa8"><title>step 22 (21:00): 36.6628</title></circle>
+<circle cx="676.174" cy="212.841" r="2.5" fill="#1f5fa8"><title>step 23 (22:00): 36.1211</title></circle>
+<circle cx="704" cy="214.025" r="2.5" fill="#1f5fa8"><title>step 24 (23:00): 35.6582</title></circle>
+</svg>

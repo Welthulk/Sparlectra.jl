@@ -222,7 +222,7 @@ function _matpower_branch_kind_overrides(mpc, nbranch::Int; apply_branch_kind::B
   return [_normalize_matpower_branch_kind(k) for k in kinds]
 end
 
-# mpc.sparlectra.links matrix (fbus tbus status) or nothing. hasproperty
+# mpc.sparlectra.links matrix (fbus tbus status imax_kA) or nothing. hasproperty
 # guards keep MatpowerCase values built by older constructors (extension
 # NamedTuple without a links field) importable.
 function _matpower_sparlectra_links(mpc)::Union{Nothing,Matrix{Float64}}
@@ -232,6 +232,9 @@ function _matpower_sparlectra_links(mpc)::Union{Nothing,Matrix{Float64}}
   hasproperty(sp, :links) || return nothing
   return getproperty(sp, :links)
 end
+
+# the current limit in kA of a links row, nothing without the column or with 0
+_matpower_link_limit(row)::Union{Nothing,Float64} = length(row) >= 4 && row[4] > 0.0 ? Float64(row[4]) : nothing
 
 # The reference buses of a MATPOWER case (#465). MATPOWER carries one
 # reference (BUS_TYPE 3) per synchronous area, so a case whose areas are
@@ -974,7 +977,7 @@ function createNetFromMatPowerCase(; mpc, log::Bool=false, flatstart::Bool=false
       tb = Int(row[2])
       haskey(bus_name_by_orig, fb) || throw(ArgumentError("mpc.sparlectra.links references unknown fbus $(fb)."))
       haskey(bus_name_by_orig, tb) || throw(ArgumentError("mpc.sparlectra.links references unknown tbus $(tb)."))
-      addLink!(net = myNet, fromBus = bus_name_by_orig[fb], toBus = bus_name_by_orig[tb], status = Int(row[3]))
+      addLink!(net = myNet, fromBus = bus_name_by_orig[fb], toBus = bus_name_by_orig[tb], status = Int(row[3]), iMax_kA = _matpower_link_limit(row))
     end
   end
 

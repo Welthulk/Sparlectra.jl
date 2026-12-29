@@ -1415,7 +1415,9 @@ function _scf_extra(net::Net, ids::ScfIdMap)
   end
   for i in eachindex(net.linkVec)
     lk = net.linkVec[i]
-    put(ids.link[i], Dict{String,Any}("name" => lk.cName, "external_id" => lk.cID, "link_index" => i))
+    d = Dict{String,Any}("name" => lk.cName, "external_id" => lk.cID, "link_index" => i)
+    lk.iMax_kA === nothing || (d["i_max_ka"] = lk.iMax_kA)
+    put(ids.link[i], d)
   end
   for i in eachindex(net.prosumpsVec)
     ps = net.prosumpsVec[i]

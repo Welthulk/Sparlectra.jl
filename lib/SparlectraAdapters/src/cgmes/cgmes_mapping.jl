@@ -5303,19 +5303,21 @@ function importCGMES(;
   has_dl = path isa CGMESStore || any(fi -> :DL in fi.profiles || (isempty(fi.profiles) && fi.object_count > 0), store.files)
   dl = path isa CGMESStore ? path : has_dl ? _cached_document(() -> loadCGMES(path; profile_filter = Set([:DL])), path isa AbstractString ? (path,) : path, :cgmes_layout) : nothing
   net.layout = dl === nothing ? nothing : _cgmesLayout(dl, store, topo, ctx.element_by_mrid, net, ctx.messages)
-  _cgmesLineRatings!(net, store, ctx.element_by_mrid, ctx.messages)
+  _cgmesRatings!(net, store, ctx.element_by_mrid, ctx.messages)
   return CGMESImportResult(net, store, topo, sc, slack_bus, ctx.messages, ctx.branch_side, ctx.skipped, no_sv_buses, ctx.element_by_mrid, sv_tap_step_fits, dynamics)
 end
 
 # The permanent current limit (PATL) of every ACLineSegment as the rating of
-# its branch, sn_MVA = sqrt(3) * U_n * I: the loading and the overload flag
-# of a line need it. A limit set hangs on a terminal or on the equipment; a
+# its branch, sn_MVA = sqrt(3) * U_n * I, and of every element that became a
+# bus link as the current limit of that link: the loading and the overload
+# flag need it. A link without a PATL takes the ratedCurrent of its switch.
+# A limit set hangs on a terminal or on the equipment; a
 # limit counts as PATL when its type says limitType patl, or, without a
 # limitType, when the type has no acceptableDuration or is named PATL. The
 # smallest PATL over both ends wins. A branch with a rating of its own keeps it.
-function _cgmesLineRatings!(net::Sparlectra.Net, store::CGMESStore, element_by_mrid::Dict{String,Tuple{Symbol,Int}}, messages::Vector{String})
-  countOf(store, :CurrentLimit) == 0 && return 0
+function _cgmesRatings!(net::Sparlectra.Net, store::CGMESStore, element_by_mrid::Dict{String,Tuple{Symbol,Int}}, messages::Vector{String})
   best = Dict{Int,Float64}()
+  link_ka = Dict{Int,Float64}()
   for lim in objectsOf(store, :CurrentLimit)
     i_a = num(lim, :value)
     (i_a === nothing || !(i_a > 0.0)) && continue
@@ -5332,9 +5334,11 @@ function _cgmesLineRatings!(net::Sparlectra.Net, store::CGMESStore, element_by_m
       term === nothing && continue
       eq = ref(store, term, :ConductingEquipment)
     end
-    (eq === nothing || eq.class !== :ACLineSegment) && continue
+    eq === nothing && continue
     key = get(element_by_mrid, eq.mrid, nothing)
-    (key === nothing || key[1] !== :branch) && continue
+    key === nothing && continue
+    key[1] === :link && (link_ka[key[2]] = min(get(link_ka, key[2], Inf), i_a / 1000.0))
+    (key[1] === :branch && eq.class === :ACLineSegment) || continue
     br = net.branchVec[key[2]]
     vn = Sparlectra.getNodeVn(net.nodeVec[br.fromBus])
     s = sqrt(3.0) * vn * i_a / 1000.0
@@ -5348,7 +5352,18 @@ function _cgmesLineRatings!(net::Sparlectra.Net, store::CGMESStore, element_by_m
     n += 1
   end
   n > 0 && push!(messages, string("notice: ", n, " line rating(s) from the PATL current limits"))
-  return n
+  isempty(net.linkVec) && return nothing
+  for cls in _SWITCH_CLASSES, sw in objectsOf(store, cls)
+    key = get(element_by_mrid, sw.mrid, nothing)
+    (key === nothing || key[1] !== :link || haskey(link_ka, key[2])) && continue
+    i_a = num(sw, :ratedCurrent)
+    (i_a === nothing || !(i_a > 0.0)) || (link_ka[key[2]] = i_a / 1000.0)
+  end
+  for (k, i_ka) in link_ka
+    Sparlectra.setLinkLimit!(net.linkVec[k], i_ka)
+  end
+  isempty(link_ka) || push!(messages, string("notice: ", length(link_ka), " coupler limit(s) from the PATL current limits and rated currents"))
+  return nothing
 end
 
 """

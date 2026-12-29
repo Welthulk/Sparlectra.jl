@@ -37,7 +37,7 @@ measurement table, a scenarios block and a start state.
 | `sp_case14_islands` | 14 | `sp_case14` with a measurement set that leaves the transformer `Wehrden_110_20` and the injections at both its ends unmeasured: two observable islands, the transformer unobservable. Its case configuration switches zero injection off and sets `state_estimation.observability.on_unobservable = observable_islands`, so an SE run estimates the islands one by one. The demo for the observability gap modes and the measurement placement, see [Observability](@ref se_observability_gaps). |
 | `sp_case16_islands` | 16 | `sp_case6tap` plus two attached networks on switchable ties, see [sp_case16_islands](@ref sp_case16_islands_ties). The measurement table leaves one tie unmeasured: two observable islands, estimated one by one (`on_unobservable = observable_islands` in its case configuration); the scenarios open the ties into three network islands. |
 | `sp_case60` | 60 | The feature-dense operated grid: 220/110/20 kV, a PST holding its corridor flow, a combined ratio-and-phase Schraegregler, an SVC, a 40 percent series-compensated corridor, a same-name double circuit across two busbar sections joined by an impedance-less link, and a bridge branch whose outage island solves via PV promotion. No branch above 80 percent in the base case: the screening fixture. |
-| `sp_case188` | 188 | The benchmark: a 380 kV double ring with a double busbar, a steerable HVDC pair (60 MW setpoint), four parametric 110/20 kV zones, a STATCOM with a remote target, an SSSC, a PST and a series-compensated corridor. |
+| `sp_case188` | 188 | The benchmark: a 380 kV double ring with a station of four busbar sections in a ring of couplers, 20 kV networks with open tie cables, scenarios with [remedial actions](@ref sp_case188_actions), a steerable HVDC pair (60 MW setpoint), four parametric 110/20 kV zones, a STATCOM with a remote target, an SSSC, a PST and a series-compensated corridor. |
 
 `data/mpower/sp_case118.m` is a shipped MATPOWER file: a synthetic
 118-bus case with the cardinalities of the IEEE 118-bus system (118
@@ -136,6 +136,23 @@ step +2. `runse!` and `runse_multi_area!` both fix the changer at +2 and
 end with J 52.1 at dof 51; the multi-area run takes three passes with the
 changer continuous and two with it fixed. The Literate workshop on state
 estimation walks through it (Example 17).
+
+## [sp_case188: remedial actions](@id sp_case188_actions)
+
+Press **Scenarios** on the page **Runs**. Five of the seven outages need help:
+
+| Outage | Problem | Action found |
+|:---|:---|:---|
+| `double_system_Eichried_Falkwik_out` | coupler at 107 % | 20 MW from Falkwik to Rossbach |
+| `cable_Alttal_Falkau_out` | 0.6 MW without supply | close the tie Falkau_Sanddorf |
+| `line_Eichwik_Bornau_out` | 0.891 pu | voltage at Osthof to 1.04 pu |
+| `Falkwik_bus_coupler_1_out` | the next coupler at 107 % | split the busbar at Falkwik |
+| `unit_Osthof_out` | 0.852 pu | none is enough |
+
+Falkwik has four busbar sections in a ring of couplers with a current limit
+(see [Links](@ref link_current_limit)). Each of the four 20 kV networks has
+eight open tie cables, dotted in the line diagram. Close one in the case file or
+the scenario editor and a load behind a lost cable is back.
 
 ## PowSyBl networks
 

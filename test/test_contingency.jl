@@ -54,7 +54,7 @@ function run_contingency_tests()
       validate!(net = rest)
       runpf!(rest, 30, 1e-10, 0)
       # one case runs on the working copy, four and more on arrays
-      for n in (1, 4), r in runContingencies!(net, fill(ContingencyCase(name("B", "C")), n); parallel_enabled = false)
+      for n in (1, 4), r in runContingencies!(net, fill(ContingencyCase(name("B", "C")), n); parallel_enabled = false, tol = 1e-8)
         @test r.converged
         @test isapprox(r.min_vm_pu, rest.nodeVec[2]._vm_pu; atol = 1e-9)
         @test r.shed_load_mw == 9.0
@@ -674,7 +674,7 @@ function run_contingency_case_tests()
         cases = generateN1Branches(net)
 
         # default [:warm]: converged cases report :warm, failed cases :none
-        base = runContingencies!(net, cases)
+        base = runContingencies!(net, cases; tol = 1e-8)
         @test all(r -> r.converged ? r.start_used === :warm : r.start_used === :none, base)
         # :warm starts from the solved base voltages even when the imported
         # net carries a flat-start flag (power_flow.flatstart = true): the
@@ -684,7 +684,7 @@ function run_contingency_case_tests()
         # (case6495rte: no outage converged).
         flagged = load_fixture_net("sp_case14")
         flagged.flatstart = true
-        warm_flag = runContingencies!(flagged, cases)
+        warm_flag = runContingencies!(flagged, cases; tol = 1e-8)
         @test [r.iterations for r in warm_flag] == [r.iterations for r in base]
         @test all(isapprox(a.min_vm_pu, b.min_vm_pu; atol = 1e-9) || (isnan(a.min_vm_pu) && isnan(b.min_vm_pu)) for (a, b) in zip(warm_flag, base))
         # the table gains a start column, the CSV a start_used field
@@ -700,7 +700,7 @@ function run_contingency_case_tests()
 
         # a longer ladder never loses a case that already converged warm, and its
         # extra stages only ever help (bitwise-equal for the warm-converging cases)
-        longer = runContingencies!(net, cases; rescue_ladder = [:warm, :dc, :flat])
+        longer = runContingencies!(net, cases; rescue_ladder = [:warm, :dc, :flat], tol = 1e-8)
         @test count(r -> r.converged, longer) >= count(r -> r.converged, base)
         @test all(base[i].converged ? _contingency_results_equal(base[i], longer[i]) : true for i in eachindex(base))
         # serial vs parallel identity with a multi-stage ladder:
@@ -801,8 +801,8 @@ function run_contingency_case_tests()
         cases14 = generateN1Branches(net14)
         _, (warm14, apslf14) = Test.collect_test_logs() do
           redirect_stdout(devnull) do
-            w = runContingencies!(net14, cases14; parallel_enabled = false, distributed_slack_enabled = true, rescue_ladder = [:warm])
-            a = runContingencies!(net14, cases14; parallel_enabled = false, distributed_slack_enabled = true, rescue_ladder = [:apslf])
+            w = runContingencies!(net14, cases14; parallel_enabled = false, distributed_slack_enabled = true, rescue_ladder = [:warm], tol = 1e-8)
+            a = runContingencies!(net14, cases14; parallel_enabled = false, distributed_slack_enabled = true, rescue_ladder = [:apslf], tol = 1e-8)
             (w, a)
           end
         end
@@ -951,6 +951,82 @@ function run_outage_solver_tests()
     for other in (rows[1][2], rows[2][1], rows[2][2])
       @test [a.name for (a, b) in zip(rows[1][1], other) if !same_result(a, b)] == String[]
     end
+  end)() end
+
+  @testset "couplers with a current limit" begin (function ()
+    # three sections A1, A2, A3 in a ring of couplers with the reference on
+    # A1, a unit with a wide and one with a narrow Q band on A2 and A3, a
+    # shunt, and three lines to B and C, one of them open at B
+    net = Net(name = "coupler_limit", baseMVA = 100.0)
+    foreach(b -> addBus!(net = net, busName = b, vn_kV = 110.0), ("A1", "A2", "A3", "B", "C"))
+    line(f, t; kw...) = addPIModelACLine!(net = net, fromBus = f, toBus = t, r_pu = 0.01, x_pu = 0.06, b_pu = 0.02, status = 1, ratedS = 200.0; kw...)
+    for (f, t) in (("A1", "A2"), ("A2", "A3"), ("A3", "A1"))
+      addLink!(net = net, fromBus = f, toBus = t)
+    end
+    @test_throws ArgumentError addLink!(net = net, fromBus = "A1", toBus = "A2", iMax_kA = -1.0)
+    line("A1", "B")
+    line("A2", "B")
+    line("A3", "C")
+    line("B", "C")
+    line("A2", "C"; to_status = 0)
+    addProsumer!(net = net, busName = "A1", type = "EXTERNALNETWORKINJECTION", vm_pu = 1.02, va_deg = 0.0, referencePri = "A1")
+    addProsumer!(net = net, busName = "A2", type = "SYNCHRONOUSMACHINE", p = 30.0, vm_pu = 1.02, qMin = -60.0, qMax = 60.0)
+    addProsumer!(net = net, busName = "A3", type = "SYNCHRONOUSMACHINE", p = 20.0, vm_pu = 1.02, qMin = -10.0, qMax = 20.0)
+    addProsumer!(net = net, busName = "A3", type = "ENERGYCONSUMER", p = 40.0, q = 12.0)
+    addProsumer!(net = net, busName = "B", type = "ENERGYCONSUMER", p = 50.0, q = 15.0)
+    addProsumer!(net = net, busName = "C", type = "ENERGYCONSUMER", p = 35.0, q = 10.0)
+    addShunt!(net = net, busName = "A2", pShunt = 0.0, qShunt = 12.0)
+    @test all(l -> l.iMax_kA === nothing && isnan(linkLoading(l)), net.linkVec)
+    @test_throws ArgumentError setLinkLimit!(net.linkVec[1], 0.0)
+    @test length(net.linkVec) == 3
+    cases = vcat(generateN1Branches(net), generateN1Generators(net))
+    plain = redirect_stdout(() -> runContingencies!(net, cases; compact_outages = false), devnull)
+    @test all(r -> !any(o -> o.name in contingency_names(net).link, r.overloads), plain)
+
+    # low limits, so that every coupler reports its loading
+    foreach(l -> setLinkLimit!(l, 0.0005), net.linkVec)
+    names = contingency_names(net)
+    arrays, full = map(c -> redirect_stdout(() -> runContingencies!(net, cases; parallel_enabled = false, compact_outages = c, tol = 1.0e-8), devnull), (true, false))
+    @test [a.name for (a, b) in zip(arrays, full) if !same_result(a, b)] == String[]
+    # the units of the station are left to the working copy, no other outage is
+    @test solved_on_arrays(net, cases) == length(generateN1Branches(net))
+    # the loading is the one of a power flow with the branch taken out
+    for (k, r) in enumerate(arrays[1:4])
+      hand = deepcopy(net)
+      br = hand.branchVec[k]
+      br.status = br.from_status = br.to_status = 0
+      @test last(redirect_stdout(() -> runpf!(hand, 40, 1.0e-10, 0), devnull)) == 0
+      calcNetLosses!(hand)
+      calcLinkFlowsKCL!(hand)
+      for (n, l) in zip(names.link, hand.linkVec)
+        s = hypot(l.pFlow_MW, l.qFlow_MVar)
+        want = 100.0 * s / (sqrt(3.0) * 110.0 * hand.nodeVec[l.fromBus]._vm_pu) / 0.0005
+        @test linkLoading(l) ≈ want rtol = 1.0e-9
+        found = [o.loading_pct for o in r.overloads if o.name == n]
+        @test want <= 100.0 ? isempty(found) : isapprox(only(found), want; rtol = 1.0e-6)
+      end
+    end
+    # the base value next to the outage, and the report of a power flow
+    base = deepcopy(net)
+    redirect_stdout(() -> runpf!(base, 40, 1.0e-10, 0), devnull)
+    calcNetLosses!(base)
+    calcLinkFlowsKCL!(base)
+    o = first(o for o in arrays[1].overloads if o.name in names.link)
+    @test o.loading_base_pct ≈ linkLoading(base.linkVec[findfirst(==(o.name), names.link)]) rtol = 1.0e-6
+
+    # no outage that overloads a coupler is screened away: limits between the
+    # base value and the highest value of an outage
+    for scale in (1.05, 1.2, 1.5, 2.0)
+      foreach((l, b) -> setLinkLimit!(l, scale * max(b.iFrom_kA, 1.0e-3)), net.linkVec, base.linkVec)
+      truth = redirect_stdout(() -> runContingencies!(net, cases), devnull)
+      flagged = redirect_stdout(() -> runContingencies!(net, cases; screening_mode = :flag), devnull)
+      @test [t.name for (t, f) in zip(truth, flagged) if f.screened && (!t.converged || !isempty(t.overloads))] == String[]
+    end
+
+    # the limit survives the case file
+    path = joinpath(mktempdir(), "coupler_limit.scf.json")
+    exportSCF(net; file = path, case_name = "coupler_limit")
+    @test [l.iMax_kA for l in importSCF(path).linkVec] == [l.iMax_kA for l in net.linkVec]
   end)() end
 
   @testset "outages left to the power flow" begin (function ()

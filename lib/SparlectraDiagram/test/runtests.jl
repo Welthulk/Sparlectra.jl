@@ -71,18 +71,19 @@ end
     @test layout_item_info(net, items[10]).unit === :load
     @test layout_item_info(net, items[11]).unit === :generator
     @test isnan(layout_item_info(net, items[6]).vn_kV)
-    # a line out of service is drawn dotted (class sld-off), only that one
-    @test !occursin("sld-off\"", svg)
+    # a line out of service is drawn dotted (class sld-off), like the open
+    # coupler of this net
+    @test count("sld-off\"", svg) == 1
     ln = items[findfirst(it -> it.kind === :branch && it.index != 0 && length(it.points) >= 2, items)]
     net.branchVec[ln.index].status = 0
     off = netDiagramSVG(net)
     net.branchVec[ln.index].status = 1
-    @test count("sld-off\"", off) == 1
+    @test count("sld-off\"", off) == 2
     @test occursin(Regex("class=\"sld-off\"[^>]*data-index=\"$(ln.index)\"|data-index=\"$(ln.index)\"[^>]*class=\"[^\"]*sld-off\""), off)
     @test occursin("(out of service)</title>", off)
     # the script that marks the lines in service without flow of a run, never
     # as out of service, and names both kinds
-    @test occursin("'no flow: '", off) && occursin("'out of service: '", off) && occursin("/^[PQ] at /", off)
+    @test occursin("'no flow: '", off) && occursin("'out of service: '", off) && occursin("/^[PQ] (at|towards) /", off)
     @test occursin("classList.add('sld-noflow')", off) && !occursin("classList.add('sld-off')", off)
     # a switch with an mRID names it and its position, also one the import
     # did not keep (index 0): delivered open, it is drawn hollow and clickable
@@ -202,6 +203,34 @@ end
     (x, y) = unit.points[1]
     net.layout = NetLayout([NetDiagram("wired", vcat(items, LayoutItem(:wire, 0, Int[], [(x, y - 10.0), (x, y)], 0.0)))], net.layout.y_down, String[])
     @test count("class=\"sld-con\"", netDiagramSVG(net)) == 11
+  end
+
+  @testset "a coupler is drawn like a line" begin
+    # sp_case188: the wire through the coupler symbol has the colour and the
+    # width of a 380 kV line, dotted when the coupler is open
+    net = redirect_stdout(() -> importSCF(joinpath(pkgdir(Sparlectra), "data", "scf", "sp_case188.scf.json")), devnull)
+    drawn(svg) = [m.match for m in eachmatch(r"<polyline [^>]*data-link=\"\d+\"[^>]*>", svg)]
+    closed = drawn(netDiagramSVG(net))
+    @test length(closed) == length(net.linkVec)
+    @test all(l -> occursin("stroke=\"#e5484d\" stroke-width=\"2\"", l) && !occursin("sld-off", l), closed)
+    net.linkVec[1].status = 0
+    @test count(contains("class=\"sld-off\""), drawn(netDiagramSVG(net))) == 1
+    # with a current limit it takes the colour of its loading
+    if isdefined(Sparlectra, :linkLoading)
+      redirect_stdout(() -> runpf!(net, 30, 1.0e-8, 0), devnull)
+      Sparlectra.calcNetLosses!(net)
+      Sparlectra.calcLinkFlowsKCL!(net)
+      foreach(l -> Sparlectra.setLinkLimit!(l, l.status == 1 ? 2.0 * l.iFrom_kA : 1.0), net.linkVec)
+      Sparlectra.setLinkLimit!(net.linkVec[2], 0.8 * net.linkVec[2].iFrom_kA)
+      lines = drawn(netDiagramSVG(net))
+      @test count(contains("class=\"sld-l0\" data-load=\"50.0\""), lines) == count(l -> l.status == 1, net.linkVec) - 1
+      @test count(contains("class=\"sld-l3\" data-load=\"125.0\""), lines) == 1
+      @test occursin("highest 125.0 % at $(net.linkVec[2].cName)", netDiagramSVG(net))
+    end
+    # a wire without a coupler symbol stays thin and grey
+    d = net.layout.diagrams[1]
+    net.layout = NetLayout([NetDiagram(d.name, filter(it -> it.kind !== :switch, d.items))], net.layout.y_down, String[])
+    @test isempty(drawn(netDiagramSVG(net)))
   end
 
   @testset "SCF round trip" begin

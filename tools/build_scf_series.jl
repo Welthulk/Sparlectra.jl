@@ -13,14 +13,16 @@
 # limitations under the License.
 
 # file: tools/build_scf_series.jl
-# purpose: build the shipped SCF time series data/qsts/sp_case14_day.qsts.zip
-#          from data/scf/sp_case14.scf.json: 96 steps of 15 minutes on
-#          15 June 2026 (UTC). Loads follow a daily shape by voltage level,
-#          the machines other than the reference follow the load, one line
-#          is out in the afternoon. Taps and the shunt stay as in the base
-#          case; moving them is the work of the controllers. The check mode
-#          (default) builds into a temporary directory and compares the zip
-#          entries with the shipped file; --write replaces the shipped file.
+# purpose: build the shipped SCF time series in data/qsts from the cases in
+#          data/scf, each a day (15 June 2026, UTC): sp_case14_day with 96
+#          steps of 15 minutes and a line out in the afternoon,
+#          sp_case188_day with 24 steps of one hour and a bus coupler open
+#          during the day. Loads follow a daily shape by voltage level, the
+#          machines up to 110 kV other than the reference follow the load.
+#          Taps and shunts stay as in the base case; moving them is the work
+#          of the controllers. The check mode (default) builds into a
+#          temporary directory and compares the zip entries with the shipped
+#          files; --write replaces the shipped files.
 #          The random numbers come from a SplitMix64 generator written out
 #          here, not from Random, so the check gives the same answer on
 #          every Julia version.
@@ -29,16 +31,19 @@
 
 using Sparlectra
 
-const SERIES_NAME = "sp_case14_day"
 const SERIES_SEED = 20261013
 const SERIES_DATE = "2026-06-15"
-const SERIES_STEP_MINUTES = 15
-const SERIES_STEPS = 96
-const BASE_CASE = normpath(joinpath(@__DIR__, "..", "data", "scf", "sp_case14.scf.json"))
-const SHIPPED_SERIES = normpath(joinpath(@__DIR__, "..", "data", "qsts", "sp_case14_day.qsts.zip"))
-# one leg of the double circuit at the reference bus, out from 14:00 to 15:45
-const OUTAGE_BRANCH = "Ostheim_Neuwiese_1"
-const OUTAGE_STEPS = 57:64
+const DATA_DIR = normpath(joinpath(@__DIR__, "..", "data"))
+# name, base case, minutes per step, steps, the element out in the steps `out`,
+# and the machines that follow the load, for the provenance
+const SERIES = [
+  # one leg of the double circuit at the reference bus, out from 14:00 to 15:45
+  (name = "sp_case14_day", case = "sp_case14.scf.json", minutes = 15, n = 96, target = :branch, element = "Ostheim_Neuwiese_1", out = 57:64, machines = "but the reference"),
+  # one coupler of the busbar ring, open from 05:00 to 17:00: the section
+  # coupler next to it passes its current limit when the load has come up
+  (name = "sp_case188_day", case = "sp_case188.scf.json", minutes = 60, n = 24, target = :link, element = "Falkwik_bus_coupler_1", out = 6:18, machines = "up to 110 kV but the reference"),
+]
+shipped_path(spec)::String = joinpath(DATA_DIR, "qsts", string(spec.name, ".qsts.zip"))
 
 # Daily load shapes, one value per full hour (0 to 23 h, 24 h equals 0 h),
 # linear in between. Household (below 30 kV): minimum 0.45 at 04:00, morning
@@ -98,26 +103,25 @@ function shape_at(points::Vector{Float64}, minute::Int)::Float64
   return a + (h - i) * (b - a)
 end
 
-step_minute(k::Int)::Int = (k - 1) * SERIES_STEP_MINUTES
 hhmm(minute::Int)::String = string(lpad(div(minute, 60), 2, '0'), ":", lpad(rem(minute, 60), 2, '0'))
 
-function build_series()::SCFSeries
-  base = read_scf_json(BASE_CASE)
+function build_series(spec)::SCFSeries
+  base = read_scf_json(joinpath(DATA_DIR, "scf", spec.case))
   extra = base.sparlectra.extra
   d = base.data
   u_rated = Dict(r.id => r.u_rated for r in d.node)
   loads = sort(d.sym_load; by = r -> r.id)
-  # every machine but the reference follows the load; sp_case14 has no PV
-  # or wind unit, both other machines are regulated 110 kV generators
-  machines = sort([r for r in d.sym_gen if get(extra[string(r.id)], "reference_pri", false) !== true]; by = r -> r.id)
-  outage = only([parse(Int, id) for (id, e) in extra if get(e, "name", "") == OUTAGE_BRANCH])
-  noise = Dict(r.id => ar1_series(stream(LOAD_STREAM_FIRST + i - 1), SERIES_STEPS) for (i, r) in enumerate(loads))
+  # the machines that follow the load: not the reference, and not the power
+  # stations and the HVDC converters at 380 kV
+  machines = sort([r for r in d.sym_gen if get(extra[string(r.id)], "reference_pri", false) !== true && u_rated[r.node] <= 110.0e3]; by = r -> r.id)
+  outage = only([parse(Int, id) for (id, e) in extra if get(e, "name", "") == spec.element])
+  noise = Dict(r.id => ar1_series(stream(LOAD_STREAM_FIRST + i - 1), spec.n) for (i, r) in enumerate(loads))
   p_base = Dict(r.id => something(r.p_specified, 0.0) for r in loads)
   p_total = sum(values(p_base))
   steps = SCFSeriesStep[]
   ops = Vector{PatchOp}[]
-  for k in 1:SERIES_STEPS
-    minute = step_minute(k)
+  for k in 1:spec.n
+    minute = (k - 1) * spec.minutes
     push!(steps, SCFSeriesStep(k, string(SERIES_DATE, "T", hhmm(minute), "Z"), hhmm(minute)))
     step_ops = PatchOp[]
     weighted = 0.0
@@ -131,25 +135,25 @@ function build_series()::SCFSeries
     for r in machines
       push!(step_ops, PatchOp(op = :scale, target = :generator, id = r.id, field = :p, factor = follow))
     end
-    k in OUTAGE_STEPS && push!(step_ops, PatchOp(op = :status, target = :branch, id = outage, value = 0.0))
+    k in spec.out && push!(step_ops, PatchOp(op = :status, target = spec.target, id = outage, value = 0.0))
     push!(ops, step_ops)
   end
   provenance = Dict{String,Any}(
-    "base_case" => "data/scf/sp_case14.scf.json",
+    "base_case" => string("data/scf/", spec.case),
     "seed" => SERIES_SEED,
     "loads" => "scale per load: daily shape by voltage level (below 30 kV household, else commercial), times 1 + 0.02 r, r an AR(1) series with a = 0.8",
-    "machines" => "scale p of every machine but the reference with the load-weighted mean factor of the step",
-    "outage" => string(OUTAGE_BRANCH, " out in steps ", first(OUTAGE_STEPS), " to ", last(OUTAGE_STEPS)),
+    "machines" => "scale p of every machine $(spec.machines) with the load-weighted mean factor of the step",
+    "outage" => string(spec.element, " out in steps ", first(spec.out), " to ", last(spec.out)),
   )
-  return SCFSeries(name = SERIES_NAME, base = base, steps = steps, ops = ops, step_minutes = SERIES_STEP_MINUTES,
+  return SCFSeries(name = spec.name, base = base, steps = steps, ops = ops, step_minutes = spec.minutes,
                    provenance = provenance, created_by = "tools/build_scf_series.jl")
 end
 
 # the names of the entries in which a fresh build differs from `shipped`;
 # empty when they match
-function check_shipped(; shipped::AbstractString = SHIPPED_SERIES)::Vector{String}
+function check_shipped(spec = first(SERIES); shipped::AbstractString = shipped_path(spec))::Vector{String}
   isfile(shipped) || return ["(file missing)"]
-  built = write_scf_series(joinpath(mktempdir(), basename(shipped)), build_series())
+  built = write_scf_series(joinpath(mktempdir(), basename(shipped)), build_series(spec))
   a = Sparlectra._scf_series_read_entries(built)
   b = Sparlectra._scf_series_read_entries(shipped)
   return [name for name in Sparlectra._SCF_SERIES_ENTRIES if a[name] != b[name]]
@@ -158,20 +162,25 @@ end
 function main(args::Vector{String})::Int
   unknown = filter(!=("--write"), args)
   isempty(unknown) || (println(stderr, "unknown argument(s): ", join(unknown, " "), "; usage: julia --project=. tools/build_scf_series.jl [--write]"); return 2)
-  rel = relpath(SHIPPED_SERIES, normpath(joinpath(@__DIR__, "..")))
-  if "--write" in args
-    series = build_series()
-    write_scf_series(SHIPPED_SERIES, series)
-    println("written: ", rel, " (", length(series.steps), " steps, ", sum(length, series.ops), " rows, ", filesize(SHIPPED_SERIES), " bytes)")
-    return 0
+  code = 0
+  for spec in SERIES
+    path = shipped_path(spec)
+    rel = relpath(path, dirname(DATA_DIR))
+    if "--write" in args
+      series = build_series(spec)
+      write_scf_series(path, series)
+      println("written: ", rel, " (", length(series.steps), " steps, ", sum(length, series.ops), " rows, ", filesize(path), " bytes)")
+      continue
+    end
+    diffs = check_shipped(spec)
+    if isempty(diffs)
+      println("check: ", rel, " matches the build")
+      continue
+    end
+    println("check: ", rel, " differs from the build in ", join(diffs, ", "), "; rerun with --write if the change is intended")
+    code = 1
   end
-  diffs = check_shipped()
-  if isempty(diffs)
-    println("check: ", rel, " matches the build")
-    return 0
-  end
-  println("check: ", rel, " differs from the build in ", join(diffs, ", "), "; rerun with --write if the change is intended")
-  return 1
+  return code
 end
 
 # The shipped files are written with 9 significant digits and values below
