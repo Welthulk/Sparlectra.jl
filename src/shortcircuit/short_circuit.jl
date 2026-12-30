@@ -66,7 +66,14 @@ into `ACPFlowReport` (precedent: `rundcpf!` with its own report type).
   `:equivalent_injection`, `:motor`, `:converter`), `name`, `branch_idx`
   (0 for a source), `remote_bus`, `ik_kA` (magnitude, on the voltage level of the fault bus) and `share_kA`,
   the part in phase with the fault current. The `share_kA` of a bus add up to
-  its `Ik''`; the magnitudes add up to somewhat more.
+  its `Ik''`; the magnitudes add up to somewhat more. The current of a line
+  or transformer includes what converters elsewhere feed through it.
+- `coupler_currents::Vector{NamedTuple}`: the currents through the closed
+  links (busbar couplers, retained switches) at the node of a fault bus,
+  filled with `contributions = true` only, the largest first: `bus` (the
+  fault bus), `name`, `link_idx`, `from_bus` and `to_bus` in the direction
+  of the current, `ik_kA` and `ring` (`true` for a link in a ring of links,
+  where the split is the minimum-norm one of the power flow).
 """
 struct ShortCircuitResult
   case::Symbol
@@ -77,6 +84,7 @@ struct ShortCircuitResult
   status::Symbol
   status_reason::Union{Nothing,String}
   contributions::Vector{NamedTuple}
+  coupler_currents::Vector{NamedTuple}
 end
 
 # prefixes of the messages that count the equivalent branches and the
@@ -682,51 +690,119 @@ end
 # network. With `z` the column of the fault node, node k is at c·(1 - z_k/z_ii)
 # and the fault node at 0; the equivalent voltage source at the fault gives the
 # same currents. The stamps are those of _sc_island_matrix, so the currents add
-# up to c/z_ii exactly. A converter feeds its whole current, as in the row;
-# those elsewhere in the network arrive through the branches and stay one row,
-# because their arithmetic sum has no direction. `ends` holds the closed
-# branches at each node, `s_conv` the converter vector of the island.
-function _sc_fault_contributions(net::Net, row::NamedTuple, sol, s_conv, i_conv_only::Float64, reps::Vector{Int}, ends::Dict{Int,Vector{Int}}, parts, bus_names::Dict{Int,String})::Vector{NamedTuple}
+# up to c/z_ii exactly. A converter at the node feeds its whole current, as in
+# the row. One elsewhere, at node j, arrives through the branches: with the
+# voltage sources shorted and the fault node at 0 it leaves
+# (Z_kj - Z_ki·Z_ij/Z_ii)·I_j at node k, and its current is turned so that its
+# part Z_ij/Z_ii·I_j of the fault current is in phase with it, which is what
+# the arithmetic sum of the row assumes. `ends` holds the closed branches at
+# each node, `i_src` the converter currents by bus, `couplers` the closed links
+# of the node (_sc_coupler_model). Returns the feeding elements and the
+# currents through these links. An island fed by converters alone has no
+# matrix: its converters elsewhere stay one row, and no link current follows.
+function _sc_fault_contributions(net::Net, row::NamedTuple, sol, i_src::Dict{Int,Float64}, i_conv_only::Float64, reps::Vector{Int}, ends::Dict{Int,Vector{Int}}, parts, bus_names::Dict{Int,String}, couplers)
   found = NamedTuple[]
-  (row.status === :ok && sol !== nothing) || return found
+  (row.status === :ok && sol !== nothing) || return found, NamedTuple[]
   node = reps[row.bus_idx]
   to_kA = net.baseMVA / (sqrt(3.0) * row.vn_kV)
-  feed! = (busbar, kind, name, remote, i, share; branch = 0) -> push!(found, (bus = row.bus, busbar = busbar, kind = kind, name = name, branch_idx = branch, remote_bus = remote, ik_kA = abs(i) * to_kA, share_kA = share * to_kA))
+  # what arrives at each busbar of the node, for the currents through its links
+  inflow = Dict{Int,ComplexF64}()
+  feed! = (busbar, kind, name, remote, i, share; branch = 0) -> begin
+    inflow[busbar] = get(inflow, busbar, 0.0im) + i
+    push!(found, (bus = row.bus, busbar = bus_names[busbar], kind = kind, name = name, branch_idx = branch, remote_bus = remote, ik_kA = abs(i) * to_kA, share_kA = share * to_kA))
+  end
   at_node = [p for p in parts if reps[p.bus] == node]
-  i_conv = i_conv_only
-  if sol.factor !== nothing
-    li = sol.local_index[node]
-    rhs = zeros(ComplexF64, length(sol.local_index))
-    rhs[li] = 1.0
-    z = sol.factor \ rhs
-    s_conv === nothing || (i_conv = s_conv[li] / abs(z[li]))
-    # the direction of the fault current
-    unit = conj(row.c / z[li]) / abs(row.c / z[li])
-    for k in get(ends, node, Int[])
-      br = net.branchVec[k]
-      at_from = reps[Int(br.fromBus)] == node
-      here, there = at_from ? (Int(br.fromBus), Int(br.toBus)) : (Int(br.toBus), Int(br.fromBus))
-      lk = get(sol.local_index, reps[there], 0)
-      lk == 0 && continue
-      ys = calcBranchYserBase(br)
-      ratio = calcBranchRatio(br)
-      own, mutual = at_from ? (ys / abs2(ratio), ys / conj(ratio)) : (ys, ys / ratio)
-      i = row.c * (own - mutual * z[lk] / z[li])
-      label = _branch_kind_label(net, br)
-      kind = label == "EqBr" ? :equivalent_branch : label in ("Line", "PI") ? :line : :transformer
-      feed!(bus_names[here], kind, _original_branch_name(net, br), bus_names[there], i, real(i * unit); branch = Int(br.branchIdx))
-    end
+  if sol.factor === nothing
     for p in at_node
-      p.kind === :converter && continue
-      i = row.c * p.y
-      feed!(bus_names[p.bus], p.kind, p.name, "", i, real(i * unit))
+      p.kind === :converter && feed!(p.bus, :converter, p.name, "", p.i, p.i)
     end
+    elsewhere = i_conv_only - sum(p.i for p in at_node; init = 0.0)
+    elsewhere > 1e-9 * i_conv_only && push!(found, (bus = row.bus, busbar = "", kind = :converter, name = "other converters", branch_idx = 0, remote_bus = "", ik_kA = elsewhere * to_kA, share_kA = elsewhere * to_kA))
+    return sort!(found; by = f -> f.ik_kA, rev = true), NamedTuple[]
+  end
+  li = sol.local_index[node]
+  n = length(sol.local_index)
+  at(k) = (e = zeros(ComplexF64, n); e[k] = 1.0; e)
+  z = sol.factor \ at(li)
+  # the direction of the fault current
+  unit = conj(row.c / z[li]) / abs(row.c / z[li])
+  # converters elsewhere in the island: the row of the fault node gives their
+  # part of the fault current, the rows of its neighbours what they leave there
+  far = sort!([(sol.local_index[reps[b]], i) for (b, i) in i_src if reps[b] != node && haskey(sol.local_index, reps[b])])
+  z_row = Dict{Int,Vector{ComplexF64}}()
+  row_of(k) = get!(() -> transpose(sol.factor) \ at(k), z_row, k)
+  turned = map(far) do (lj, i)
+    part = row_of(li)[lj] / z[li]
+    (lj, abs(part) > 0.0 ? i * conj(unit) * conj(part) / abs(part) : 0.0im)
+  end
+  for k in get(ends, node, Int[])
+    br = net.branchVec[k]
+    at_from = reps[Int(br.fromBus)] == node
+    here, there = at_from ? (Int(br.fromBus), Int(br.toBus)) : (Int(br.toBus), Int(br.fromBus))
+    lk = get(sol.local_index, reps[there], 0)
+    lk == 0 && continue
+    ys = calcBranchYserBase(br)
+    ratio = calcBranchRatio(br)
+    own, mutual = at_from ? (ys / abs2(ratio), ys / conj(ratio)) : (ys, ys / ratio)
+    i = row.c * (own - mutual * z[lk] / z[li])
+    for (lj, i_conv) in turned
+      i += mutual * (row_of(lk)[lj] - z[lk] * row_of(li)[lj] / z[li]) * i_conv
+    end
+    label = _branch_kind_label(net, br)
+    kind = label == "EqBr" ? :equivalent_branch : label in ("Line", "PI") ? :line : :transformer
+    feed!(here, kind, _original_branch_name(net, br), bus_names[there], i, real(i * unit); branch = Int(br.branchIdx))
   end
   for p in at_node
-    p.kind === :converter && feed!(bus_names[p.bus], :converter, p.name, "", p.i, p.i)
+    i = p.kind === :converter ? p.i * conj(unit) : row.c * p.y
+    feed!(p.bus, p.kind, p.name, "", i, real(i * unit))
   end
-  elsewhere = i_conv - sum(p.i for p in at_node; init = 0.0)
-  elsewhere > 1e-9 * i_conv && feed!("", :converter, "other converters", "", elsewhere, elsewhere)
+  return sort!(found; by = f -> f.ik_kA, rev = true), _sc_coupler_currents(row, couplers, inflow, unit, to_kA, bus_names)
+end
+
+# The closed links of one node of the short-circuit matrix, for the currents
+# through them: the busbars, the pseudoinverse of their incidence matrix (as
+# calcLinkFlowsKCL! takes it for the power flow) and for every link whether it
+# is part of a ring, where the split is the minimum-norm one.
+function _sc_coupler_model(links::Vector{BusLink})
+  buses = sort!(unique!(vcat([Int(l.fromBus) for l in links], [Int(l.toBus) for l in links])))
+  pos = Dict{Int,Int}(b => k for (k, b) in enumerate(buses))
+  A = zeros(Float64, length(buses), length(links))
+  for (j, l) in enumerate(links)
+    A[pos[Int(l.fromBus)], j] += 1.0
+    A[pos[Int(l.toBus)], j] -= 1.0
+  end
+  # a link is in a ring when its ends stay joined without it
+  ring = length(links) < length(buses) ? falses(length(links)) : map(eachindex(links)) do j
+    reached = Set{Int}(Int(links[j].fromBus))
+    grown = true
+    while grown
+      grown = false
+      for (k, l) in enumerate(links)
+        (k == j || (Int(l.fromBus) in reached) == (Int(l.toBus) in reached)) && continue
+        push!(reached, Int(l.fromBus), Int(l.toBus))
+        grown = true
+      end
+    end
+    Int(links[j].toBus) in reached
+  end
+  return (links = links, pos = pos, split = LinearAlgebra.pinv(A), ring = ring)
+end
+
+# The currents through the closed links of a faulted node: every busbar passes
+# on what arrives at it, the faulted busbar takes the fault current. `from_bus`
+# and `to_bus` follow the current.
+function _sc_coupler_currents(row::NamedTuple, couplers, inflow::Dict{Int,ComplexF64}, unit::ComplexF64, to_kA::Float64, bus_names::Dict{Int,String})::Vector{NamedTuple}
+  couplers === nothing && return NamedTuple[]
+  left = zeros(ComplexF64, length(couplers.pos))
+  for (bus, i) in inflow
+    left[couplers.pos[bus]] += i
+  end
+  left[couplers.pos[row.bus_idx]] -= sum(left)
+  through = couplers.split * left
+  found = map(enumerate(couplers.links)) do (j, l)
+    from, to = real(through[j] * unit) >= 0.0 ? (l.fromBus, l.toBus) : (l.toBus, l.fromBus)
+    (bus = row.bus, name = l.cName, link_idx = l.linkIdx, from_bus = bus_names[Int(from)], to_bus = bus_names[Int(to)], ik_kA = abs(through[j]) * to_kA, ring = couplers.ring[j])
+  end
   return sort!(found; by = f -> f.ik_kA, rev = true)
 end
 
@@ -751,8 +827,9 @@ sequence only, series impedances only.
   converter without `maxIFault` as a multiple of its rated current (below).
 - `contributions`: `true` also lists what feeds each fault, the lines,
   transformers and sources at the bus with their currents
-  (`contributions` of [`ShortCircuitResult`](@ref)). One more solve per
-  fault bus.
+  (`contributions` of [`ShortCircuitResult`](@ref)), and the currents
+  through the closed couplers at the bus (`coupler_currents`). A few more
+  solves per fault bus.
 
 Per fault bus the short-circuit impedance is obtained by a Z-bus column
 solve: one sparse LU factorization per island and case, one triangular solve
@@ -1129,6 +1206,7 @@ function runShortCircuit!(
   end
 
   fed_by = NamedTuple[]
+  through = NamedTuple[]
   if contributions
     ends = Dict{Int,Vector{Int}}()
     for (k, br) in enumerate(net.branchVec)
@@ -1137,14 +1215,24 @@ function runShortCircuit!(
       push!(get!(Vector{Int}, ends, f), k)
       push!(get!(Vector{Int}, ends, t), k)
     end
+    # the closed links of each node, their model built at its first fault
+    node_links = Dict{Int,Vector{BusLink}}()
+    for l in net.linkVec
+      l.status == 1 && push!(get!(Vector{BusLink}, node_links, reps[Int(l.fromBus)]), l)
+    end
+    coupler_models = Dict{Int,Any}()
     for row in rows
       sparlectra_check_abort()
-      append!(fed_by, _sc_fault_contributions(net, row, get(island_solutions, row.island, nothing), get(island_conv, row.island, nothing), get(conv_only_sum, row.island, 0.0), reps, ends, parts, bus_names))
+      node = reps[row.bus_idx]
+      couplers = haskey(node_links, node) ? get!(() -> _sc_coupler_model(node_links[node]), coupler_models, node) : nothing
+      feeds, links = _sc_fault_contributions(net, row, get(island_solutions, row.island, nothing), i_src, get(conv_only_sum, row.island, 0.0), reps, ends, parts, bus_names, couplers)
+      append!(fed_by, feeds)
+      append!(through, links)
     end
   end
 
   run_status = _sc_run_status(_sc_source_data_state(sc_data), rows)
-  return ShortCircuitResult(case, net.baseMVA, c_override, rows, messages, run_status.status, run_status.reason, fed_by)
+  return ShortCircuitResult(case, net.baseMVA, c_override, rows, messages, run_status.status, run_status.reason, fed_by, through)
 end
 
 # the CGMES-result convenience overload lives in the adapters block
@@ -1199,6 +1287,14 @@ function printShortCircuitResult(io::IO, result::ShortCircuitResult; max_rows::I
       println(io, rpad(f.bus, 24), rpad(f.remote_bus, 24), rpad(f.name, 32), rpad(String(f.kind), 22), rpad(string(round(f.ik_kA; sigdigits = 5)), 11), round(f.share_kA; sigdigits = 5))
     end
     length(result.contributions) > max_rows && println(io, "… ", length(result.contributions) - max_rows, " more row(s)")
+  end
+  if !isempty(result.coupler_currents)
+    println(io, "Currents through the closed couplers of the fault bus:")
+    println(io, rpad("fault bus", 24), rpad("coupler", 32), rpad("from", 24), rpad("to", 24), rpad("Ik''[kA]", 11), "in a ring")
+    for f in first(result.coupler_currents, max_rows)
+      println(io, rpad(f.bus, 24), rpad(f.name, 32), rpad(f.from_bus, 24), rpad(f.to_bus, 24), rpad(string(round(f.ik_kA; sigdigits = 5)), 11), f.ring ? "yes" : "no")
+    end
+    length(result.coupler_currents) > max_rows && println(io, "… ", length(result.coupler_currents) - max_rows, " more row(s)")
   end
   flagged = [row for row in result.rows if row.contains_defaulted_data]
   if !isempty(flagged)

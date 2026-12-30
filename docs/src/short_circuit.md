@@ -286,9 +286,32 @@ the fault current (`share_kA`) adds up exactly.
 
 All currents are on the voltage level of the fault bus. Busbars joined by
 closed couplers are one node: the list has the elements of all of them and
-names the busbar (`busbar`); the current through a coupler itself is not
-computed. A converter at the bus is listed with its own current, those
-elsewhere in the network are one row, `other converters`.
+names the busbar (`busbar`). A converter at the bus is listed with its own
+current. What converters elsewhere feed arrives through the lines and
+transformers and is part of their currents. Only in an island fed by
+converters alone they are one row, `other converters`.
+
+### [Current through a coupler](@id sc_coupler_currents)
+
+With `contributions = true` the result also has the currents through the
+closed couplers and switches at the fault bus (`coupler_currents`). Every
+busbar passes on what arrives at it, the faulted busbar takes the fault
+current.
+
+![A fault at busbar B1: the coupler to B2 carries the currents that arrive at B2](assets/sc_coupler_current.svg)
+
+A fault at `Falkwik_380` of `sp_case188`, a ring of four busbar sections:
+
+| coupler | from | to | $I_k''$ (kA) |
+|---|---|---|---|
+| Falkwik_bus_coupler_1 | Falkwik_380b | Falkwik_380 | 0.501 |
+| Falkwik_section_coupler_1 | Falkwik_380c | Falkwik_380 | 0.494 |
+| Falkwik_bus_coupler_2 | Falkwik_380d | Falkwik_380c | 0.167 |
+| Falkwik_section_coupler_2 | Falkwik_380d | Falkwik_380b | 0.160 |
+
+`from` and `to` follow the current. In a ring of couplers the network does not
+fix how the current splits. The result then has the same split as the
+[power flow](links.md), and `ring` is `true`.
 
 ### [Share of the converters](@id sc_converters)
 
