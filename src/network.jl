@@ -55,6 +55,7 @@ constructors.
 - `matpowerDclineMetadata::Vector{NamedTuple}`: Optional imported MATPOWER DC-line terminal-injection metadata.
 - `cgmes_ids::Dict{String,String}`: CGMES mRIDs keyed by structural identity (e.g. `"TN|<bus>"`, `"ACL|<busA>|<busB>|<k>"`); filled by the CGMES importer and reused by the CGMES exporter so exported ids stay stable.
 - `equivalent_branch_metadata::Dict{Int,NamedTuple}`: The delivered values of every branch built from a CGMES `EquivalentBranch`, keyed by branch index: `r`, `x`, `r21`, `x21` in ohm on the base `vn_kV` of terminal 1, and `stamped` for the phase stamp of an asymmetric one. The power flow never reads it; it marks the branch as an equivalent branch in the results and lets the CGMES export write the delivered values.
+- `distributed_lines::Dict{Int,NamedTuple}`: The total values of every line computed with distributed parameters ([`set_line_model!`](@ref)), keyed by branch index: `r_pu`, `x_pu` and the shunt arms `g_from_pu`, `b_from_pu`, `g_to_pu`, `b_to_pu` of the plain pi circuit. The branch itself holds the pi circuit that is exact at both ends.
 - `layout::Union{Nothing,NetLayout}`: the single-line diagram layout ([`NetLayout`](@ref)) from a CGMES DL profile or the `sparlectra.layout` block of an SCF file; `nothing` without one.
 
 # Constructors
@@ -139,6 +140,9 @@ mutable struct Net
   # EquivalentBranch, keyed by branch index (see the docstring). Export
   # metadata and element-kind marker only: the solver model is the branch.
   equivalent_branch_metadata::Dict{Int,NamedTuple}
+  # The plain totals of the lines with distributed parameters, keyed by
+  # branch index (see the docstring); the branch holds the exact pi circuit.
+  distributed_lines::Dict{Int,NamedTuple}
   # Native short-circuit source records (issue #299): filled by
   # addExternalGrid!, read by runShortCircuit!(net). Carrying data here must
   # never change power-flow results by itself (participationFactor precedent).
@@ -259,6 +263,7 @@ mutable struct Net
         AbstractOuterController[],                 # machineControls
         Dict{String,String}(),                     # cgmes_ids
         Dict{Int,NamedTuple}(),                    # equivalent_branch_metadata
+        Dict{Int,NamedTuple}(),                    # distributed_lines
         NativeShortCircuitData(),                  # sc_sources
         HvdcLink[],                                # hvdcLinks
         nothing,                                   # _rectangular_pf_status

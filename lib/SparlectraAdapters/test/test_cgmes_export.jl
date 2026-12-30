@@ -962,6 +962,15 @@ function run_cgmes_export_tests()
     Y1 = Matrix(createYBUS(net = net))[[net.busDict[b] for b in buses], [net.busDict[b] for b in buses]]
     Y2 = Matrix(createYBUS(net = net2))[[net2.busDict[b] for b in buses], [net2.busDict[b] for b in buses]]
     @test isapprox(Y1, Y2; rtol = 1e-12)
+    # a line with distributed parameters goes out as the pi circuit that is
+    # exact at both ends, not with its totals
+    set_line_model!(net, 1, :distributed)
+    far = mktempdir()
+    writeCGMESFiles(net; path = far, created = _EXPORT_STAMP)
+    net3 = importCGMES(path = far, name = "long_back").net
+    Y3 = Matrix(createYBUS(net = net3))[[net3.busDict[b] for b in buses], [net3.busDict[b] for b in buses]]
+    @test isapprox(Matrix(createYBUS(net = net))[[net.busDict[b] for b in buses], [net.busDict[b] for b in buses]], Y3; rtol = 1e-12)
+    @test !isapprox(Y1, Y3; rtol = 1e-9)
   end)() end
 
   @testset "duplicate mRID aborts before writing" begin (function ()

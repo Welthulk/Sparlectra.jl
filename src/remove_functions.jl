@@ -157,6 +157,10 @@ function removeBranch!(; net::Net, branchNr::Int)::Bool
   for k in sort!([k for k in keys(net.equivalent_branch_metadata) if k > branchNr])
     net.equivalent_branch_metadata[k - 1] = pop!(net.equivalent_branch_metadata, k)
   end
+  delete!(net.distributed_lines, branchNr)
+  for k in sort!([k for k in keys(net.distributed_lines) if k > branchNr])
+    net.distributed_lines[k - 1] = pop!(net.distributed_lines, k)
+  end
 
   # Update branch indices
   for i in eachindex(net.branchVec)

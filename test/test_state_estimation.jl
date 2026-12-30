@@ -2145,12 +2145,12 @@ end
 function test_state_estimation_tap_rounds()::Bool
   # The sequential tap fixation in rounds (1.3.4): every round fixes half of
   # the free step columns, closest to their step first, then one solve.
-  # sp_case188, all 13 ratio regulators released, the truth 0.45 steps off
+  # sp_case188, all 15 ratio regulators released, the truth 0.45 steps off
   # the grid and noise-free measurements with tight sigmas: the continuous
   # estimate meets the truth (J about 0), rounding every step at once raises
-  # J far above the 95 % quantile of chi2(13), so the sequential fixation
-  # runs. Rounds 13 -> 7 -> 4 -> 2 -> 1 -> 0 free columns: 5 rounds, the
-  # bound ceil(log2(K)) + 1 = 5 (13 solves when fixing one column per solve).
+  # J far above the 95 % quantile of chi2(15), so the sequential fixation
+  # runs. Rounds 15 -> 8 -> 4 -> 2 -> 1 -> 0 free columns: 5 rounds, the
+  # bound ceil(log2(K)) + 1 = 5 (15 solves when fixing one column per solve).
   @testset "State estimation tap fixation in rounds" begin (function ()
     S = Sparlectra
     c188 = joinpath(dirname(@__DIR__), "data", "scf", "sp_case188.scf.json")
@@ -2181,15 +2181,15 @@ function test_state_estimation_tap_rounds()::Bool
     end
     tf = res.tapFixation
     K = tf.k_removed
-    @test res.converged && K == length(regs) == 13
+    @test res.converged && K == length(regs) == 15
     @test tf.j_before < 1e-9 && tf.j_rise_exceeds_quantile
-    # one solve per round: 5 rounds for 13 columns, at most ceil(log2(K)) + 1
+    # one solve per round: 5 rounds for 15 columns, at most ceil(log2(K)) + 1
     @test tf.sequential_rounds == 5 <= ceil(Int, log2(K)) + 1
     @test occursin("sequential fixation in 5 round(s)", tf.delta_j_notice)
     # rule of the take-over: the sequential result only with a smaller J
     # than the simultaneous one, else the simultaneous state stays
     @test tf.sequential ? tf.j_after < tf.j_simultaneous : isapprox(tf.j_after, tf.j_simultaneous; rtol = 1e-9)
-    @test count(t -> t.role === :ratio && t.fixed, res.tapEstimates) == 13
+    @test count(t -> t.role === :ratio && t.fixed, res.tapEstimates) == 15
   end)() end
   return true
 end

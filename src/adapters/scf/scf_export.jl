@@ -1531,6 +1531,15 @@ function net_to_scf(
   # option here without going through the Net constructor check.
   _check_nominal_frequency(f_nom, "SCF export (f_nom)")
   _scf_assert_base_impedances(net)
+  # A line with distributed parameters goes into the file with its total
+  # values and the mark line_model, so the rows are written from a copy
+  # that has the plain pi circuit. A strict PGM file has no place for the
+  # mark and takes the pi circuit that is exact at both ends.
+  distributed = strict_pgm ? Int[] : sort!(collect(keys(net.distributed_lines)))
+  if !isempty(distributed)
+    net = deepcopy(net)
+    foreach(k -> set_line_model!(net, k, :pi), distributed)
+  end
   ids = scf_id_map(net; controller_shunts = strict_pgm)
   next_id = Ref(isempty(ids.names) ? 0 : maximum(keys(ids.names)))
   data = Dict{String,Any}()
@@ -1579,6 +1588,7 @@ function net_to_scf(
   has_layout = layout === :embedded && net.layout !== nothing
   spar = Dict{String,Any}("format_version" => _scf_written_revision(SCF_FORMAT_VERSION, has_layout), "meta" => meta, "roles" => _scf_roles(net, ids), "extra" => _scf_extra(net, ids))
   units === :pu && _scf_write_pu_blocks!(spar, net, ids)
+  foreach(k -> spar["extra"][string(ids.branch[k])]["line_model"] = "distributed", distributed)
   components = Dict{String,Any}()
   taps = _scf_tap_changers(net, ids)
   isempty(taps) || (components["tap_changer"] = taps)

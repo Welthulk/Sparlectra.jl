@@ -57,6 +57,9 @@ function branch_parameters(net::Net, branch::Integer)
   series = !_branch_impedance_under_control(net, Int(branch))
   free(i, v) = f[i] === nothing ? nothing : v
   rating = br.sn_MVA === nothing || !isfinite(br.sn_MVA) || br.sn_MVA <= 0.0 ? Inf : br.sn_MVA
+  # a line with distributed parameters shows and takes its total values
+  kept = get(net.distributed_lines, Int(branch), nothing)
+  kept === nothing || return Row((kept.r_pu, kept.x_pu, kept.g_from_pu + kept.g_to_pu, kept.b_from_pu + kept.b_to_pu, rating))
   return Row((series ? free(1, br.r_pu) : nothing, series ? free(2, br.x_pu) : nothing, free(3, br.g_pu), free(4, br.b_pu), rating))
 end
 
@@ -106,7 +109,12 @@ function _apply_branch_parameters!(net::Net, entries::Vector{String}, branch_by_
     k == 0 && throw(ArgumentError("$(key): the case has no line or transformer $(repr(id))."))
     br = net.branchVec[k]
     getproperty(branch_parameters(net, k), Symbol(field)) === nothing && throw(ArgumentError("$(key): $(field) of $(id) ($(br.comp.cName)) cannot be set; a controller or a table of the tap changer determines it."))
+    # the value of a line with distributed parameters is a total of the
+    # line: set it on the plain pi circuit and build the exact one again
+    distributed = haskey(net.distributed_lines, k)
+    distributed && set_line_model!(net, k, :pi)
     _set_branch_parameter!(br, field, value)
+    distributed && set_line_model!(net, k, :distributed)
     push!(touched, k)
   end
   for k in touched

@@ -1,3 +1,12 @@
+# Version 2.4.4 - 2026-12-30
+
+Long lines and cables.
+
+- **Added:** A long line or cable can be computed with distributed parameters. The case file keeps its total values and marks the line with `line_model: distributed`; in Julia it is `set_line_model!`, with `long_line_data` and `long_line_voltage` for the electrical length, the natural load and the voltage along the line. See [Long lines and cables](@ref long_lines) (SparlectraAdapters 2.4.3).
+- **Added:** The box of such a line on the line diagram shows its electrical length, its natural load and the highest voltage along it (SparlectraApp 2.4.4).
+- **Changed:** `sp_case188` has a far substation behind 600 km of overhead line and 80 km of cable, 192 buses in all. The ids of its elements in the file changed, the rest of the network and its results did not.
+- **Changed:** The page on the Newton update is a section of the [Solver Guide](@ref newton_update).
+
 # Version 2.4.3 - 2026-12-30
 
 Current through a coupler at a short circuit.

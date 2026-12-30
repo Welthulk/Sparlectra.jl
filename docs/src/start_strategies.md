@@ -10,7 +10,7 @@ and VA columns are what the case
 author stored: a solved state on some files, a rough profile on others.
 Whether plain Newton converges from a flat start depends on the distance
 between start and solution and on how the step is applied
-([Newton update](newton_update.md)), not on the solver or the case alone.
+([Newton update](@ref newton_update)), not on the solver or the case alone.
 
 ## The ladder
 

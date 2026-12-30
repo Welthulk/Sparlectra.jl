@@ -236,8 +236,8 @@ function run_repository_hygiene_tests()
         repo = _repository_root()
         # the shipped demo cases: provenance in the file, a case config that
         # pins the tolerance (machine-neutral), the bad-data twin, and the
-        # size budget (560 kB per bundle since the tie cables of sp_case188 in
-        # 2.4.0, 520 kB since the line diagram layout of 2.0.0; 950 kB total
+        # size budget (570 kB per bundle since the far substation of sp_case188 in
+        # 2.4.4, 520 kB since the line diagram layout of 2.0.0; 950 kB total
         # since 1.2.0, for the multi-area case sp_case10_areas)
         scf_dir = joinpath(repo, "data", "scf")
         for name in ("sp_case5", "sp_case14", "sp_case60", "sp_case188")
@@ -245,15 +245,16 @@ function run_repository_hygiene_tests()
           @test occursin("Self-built Sparlectra demo network", read(scf_path, String))
           @test Sparlectra.load_case_config(scf_path)["power_flow.tol"] == 1.0e-8
           bundle = filter(f -> startswith(f, name), readdir(scf_dir))
-          @test sum(filesize(joinpath(scf_dir, f)) for f in bundle) < 560_000
+          @test sum(filesize(joinpath(scf_dir, f)) for f in bundle) < 570_000
           baddata = joinpath(scf_dir, "$(name).measurements.baddata.csv")
           @test isfile(baddata) && occursin("baddata", read(baddata, String))
         end
         # 2.0.0: the SCF test cases sp_case9 and sp_case118 of the core tests
         # (converted from MATPOWER, 267 kB together) raised the cap from 950 kB,
         # the line diagram layout of the standard cases to 1.45 MB, the one
-        # of every case (2.1.0) to 1.5 MB, the tie cables to 1.55 MB
-        @test sum(filesize(joinpath(scf_dir, f)) for f in filter(f -> startswith(f, "sp_case"), readdir(scf_dir))) < 1_550_000
+        # of every case (2.1.0) to 1.5 MB, the tie cables to 1.55 MB, the far
+        # substation of sp_case188 to 1.57 MB
+        @test sum(filesize(joinpath(scf_dir, f)) for f in filter(f -> startswith(f, "sp_case"), readdir(scf_dir))) < 1_570_000
     end)() end
 
     @testset "citing names the newest version and its year" begin (function ()

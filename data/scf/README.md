@@ -158,7 +158,7 @@ after the fixation. Three 20 kV lines (`Osttal_Westsee`,
 1 MW, below the 4 sigma the topology precheck needs before it reports a
 closed element without flow, so the precheck stays quiet on them.
 
-## sp_case188 (188 buses, the benchmark)
+## sp_case188 (192 buses, the benchmark)
 
 The full family at benchmark size: a 380 kV double ring (station Falkwik with
 the four busbar sections `Falkwik_380`, `_380b`, `_380c`, `_380d`, handles V4,
@@ -167,11 +167,16 @@ V4B to V4D, in a ring of four impedance-less couplers with a current limit of
 V2-V6) at a 60 MW setpoint, four parametric 110/20 kV zones, a STATCOM
 (remote target), an SSSC, a PST, and a series-compensated corridor.
 Every 20 kV spur ends at a load, and eight open tie cables per zone join the
-spur ends. All 215 N-1 cases converge, 36 of them on a reference that an
-island took over; 65 cut off load, most of it at a spur end that a tie can
-supply again. The scenarios block has seven outages and four remedial actions.
-Ships an injection-based measurement set (no flow rows, dof 189) to hold the
-size budget. Reference: 14.0 MW losses, SE J 203.1.
+spur ends. A far substation hangs on the slack station: 600 km of 380 kV
+overhead line to `Falkkamp_380`, 80 km of 110 kV cable from there to
+`Bornheim_110` and its 20 kV bus with 20 MW of load. Both carry the mark
+`line_model = distributed`, and Falkkamp has a reactor for each; the highest
+voltage of the overhead line, 1.063 pu, is in its middle. All 219 N-1 cases
+converge, 36 of them on a reference that an island took over; 69 cut off
+load, most of it at a spur end that a tie can supply again. The scenarios
+block has seven outages and four remedial actions. Ships an injection-based
+measurement set (no flow rows, dof 193) to hold the size budget. Reference:
+16.1 MW losses, SE J 206.3.
 
 ## sp_casePST.scf.json (format fixture, not a demo case)
 

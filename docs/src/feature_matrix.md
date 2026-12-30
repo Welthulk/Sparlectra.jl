@@ -97,6 +97,7 @@ What Sparlectra can do. Details are on the linked pages.
 | Network model | ✅ | `Net` | [Component types](component_types.md) |
 | Physical units, 50/60 Hz | ✅ | | [Component types](component_types.md) |
 | Branch model | ✅ | | [Branch model](branchmodel.md) |
+| Long lines and cables with distributed parameters | ✅ | `line_model` in the case file, `set_line_model!`, `long_line_voltage` | [Long lines and cables](branchmodel.md#long_lines) |
 | Bus links | ✅ | `addLink!` | [Links](links.md) |
 | Switching | ✅ | `setSwitchStatus!`, `cgmes_import.switch_positions`, `model.switch_positions`, a click on the Web UI line diagram | [Retained switches](cgmes_import.md#cgmes_retained_switches) |
 | Tap changers set by hand | ✅ | `model.tap_positions`, `tap_changer_positions`, the box of a transformer on the Web UI line diagram | [Tap positions](configuration.md#tap_positions) |

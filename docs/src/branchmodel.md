@@ -155,6 +155,46 @@ Reversing a PST with $\lvert \tau \rvert = 1$ is electrically a sign flip
 of $\varphi$; with an off-nominal ratio, reversing the orientation also
 moves the ratio tap and is not a pure sign change.
 
+### [Long lines and cables](@id long_lines)
+
+The pi circuit puts the whole impedance in one place and half of the
+charging at each end. On a long line voltage and current change along the
+way like a wave, and that pi circuit is off:
+
+| 380 kV overhead line | 100 km | 300 km | 600 km |
+|---|---|---|---|
+| reactance too large by | 0.2 % | 1.7 % | 7.0 % |
+| charging too small by | 0.1 % | 0.8 % | 3.4 % |
+
+A cable is electrically about three times as long as an overhead line of
+the same length. A line marked as distributed is computed with the pi
+circuit that is exact at both ends, from its total impedance `z` and
+charging admittance `y`:
+
+```math
+z' = z \, \frac{\sinh \gamma l}{\gamma l}, \qquad
+y' = y \, \frac{\tanh (\gamma l / 2)}{\gamma l / 2}, \qquad
+\gamma l = \sqrt{z \, y}
+```
+
+The case file keeps the total values of the line and carries the mark:
+
+```json
+"extra": { "298": { "name": "Lindmoor_Falkkamp", "line_model": "distributed" } }
+```
+
+In Julia it is `set_line_model!(net, branch, :distributed)`.
+`long_line_data` gives the electrical length, the surge impedance and the
+natural load of a line, `long_line_voltage` the voltage along it. Below the
+natural load the highest voltage is inside the line, where no bus shows it:
+
+![Voltage along the 600 km line of sp_case188: 1.02 pu and 0.997 pu at the two buses, 1.063 pu at 270 km](assets/long_line_voltage.svg)
+
+The exports to MATPOWER and CGMES and a file for power-grid-model alone
+write the exact pi circuit. `sp_case188` has both kinds: 600 km of 380 kV
+overhead line to `Falkkamp_380` and 80 km of 110 kV cable from there to
+`Bornheim_110`, with a reactor for each at Falkkamp.
+
 ## 2. Y-bus assembly
 
 ### Diagonal entries (π-model + shunts)

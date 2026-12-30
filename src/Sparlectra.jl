@@ -393,6 +393,9 @@ export
   layout_renderer,                         # The registered renderer, nothing without one.
   tap_changer_positions,                    # Tap changers of a transformer: names, ranges, effect per step.
   branch_parameters,                        # r, x, g, b and rating of a branch that model.branch_parameters can set.
+  set_line_model!,                          # Compute a line with distributed parameters or as the plain pi circuit.
+  long_line_data,                           # Electrical length, surge impedance and natural load of a line.
+  long_line_voltage,                        # The voltage along a line in the solved state.
   unit_setpoints,                           # P, Q and voltage setpoint of a load or infeed that a run takes as given.
   layout_with_branch_switches,             # The layout with a switch at each branch end of a case file.
   layout_item_info,                         # Network data of one drawn object for a renderer.
@@ -525,6 +528,7 @@ export
   adjacentBranches,
   toPU_RXBG,
   fromPU_RXBG,
+  long_line_pi,                           # The pi circuit of a line with distributed parameters, exact at both ends.
   branchFlow_pu,                          # Compute branch flow in per unit.
 
   # nbi.jl
@@ -852,6 +856,7 @@ include("stateestimation/tap_changer_data.jl")
 include("tap_positions.jl")
 include("unit_setpoints.jl")
 include("branch_parameters.jl")
+include("long_line.jl")
 include("stateestimation/tap_estimation.jl")
 include("stateestimation/state_estimation.jl")
 include("stateestimation/measurement_placement.jl")

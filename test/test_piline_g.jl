@@ -15,7 +15,7 @@
 # file: test/test_piline_g.jl
 # purpose: tests the AC line builders: the shunt conductance g of
 #          addPIModelACLine! on branch and YBUS, the per-terminal shunt split,
-#          and the physical input of
+#          the line with distributed parameters, and the physical input of
 #          addACLine! (ohm and siemens totals) and addACLinePerKm! (values per
 #          km, b from the capacitance at the system frequency of the net)
 
@@ -120,6 +120,83 @@ function run_piline_g_tests()
     @test_throws ArgumentError addACLine!(net = newnet(), fromBus = "B1", toBus = "B2", r_ohm = 1.0, x_ohm = 2.0, c_nf_per_km = 9.5)
     @test_throws ArgumentError addACLinePerKm!(net = newnet(), fromBus = "B1", toBus = "B2", length_km = len, r_ohm_per_km = r_km, x_ohm_per_km = x_km, c_nf_per_km = c_km, tanδ = 0.002, g_us_per_km = 0.05)
     @test_throws ArgumentError addACLinePerKm!(net = newnet(), fromBus = "B1", toBus = "B2", length_km = 0.0, r_ohm_per_km = r_km, x_ohm_per_km = x_km, c_nf_per_km = c_km)
+  end)() end
+
+  # A 600 km overhead line at 380 kV (0.03 + j0.26 ohm and 13.8 nF per km).
+  # Its plain pi circuit has a reactance 7 % too large and a charging 3.4 %
+  # too small. With distributed parameters the line meets the same line cut
+  # into 300 sections, and at the open end the value by hand, 1/|cosh(γl)|.
+  @testset "line with distributed parameters" begin (function ()
+    function line_net(sections; load = 0.0)
+      n = Net(name = "long_line", baseMVA = 100.0)
+      foreach(i -> addBus!(net = n, busName = "B$(i)", vn_kV = 380.0), 0:sections)
+      for i in 1:sections
+        addACLinePerKm!(net = n, fromBus = "B$(i - 1)", toBus = "B$(i)", length_km = 600.0 / sections, r_ohm_per_km = 0.03, x_ohm_per_km = 0.26, c_nf_per_km = 13.8)
+      end
+      addProsumer!(net = n, busName = "B0", type = "EXTERNALNETWORKINJECTION", vm_pu = 1.0, va_deg = 0.0, referencePri = "B0")
+      load > 0.0 && addProsumer!(net = n, busName = "B$(sections)", type = "ENERGYCONSUMER", p = load, q = 0.0)
+      return n
+    end
+    solved(n) = (@test runpf!(n, 30, 1e-10, 0)[2] == 0; n)
+    z, y = (0.03 + 0.26im) * 600.0, im * 2.0 * pi * 50.0 * 13.8e-9 * 600.0
+    exact = long_line_pi(z, y)
+    @test isapprox(abs(exact.series_factor), 0.934; atol = 5e-4) && isapprox(abs(exact.shunt_factor), 1.035; atol = 5e-4)
+    # a short line: the series meets the closed form where the two change over
+    for t2 in (0.99e-4im, 1.01e-4im)
+      @test isapprox(collect(Sparlectra._line_factors(t2)), [sinh(sqrt(t2)) / sqrt(t2), tanh(sqrt(t2) / 2.0) / (sqrt(t2) / 2.0)]; rtol = 1e-14)
+    end
+    for load in (0.0, 400.0)
+      plain = solved(line_net(1; load))
+      one = solved(set_line_model!(line_net(1; load), 1, :distributed))
+      chain = solved(line_net(300; load))
+      @test isapprox(one.nodeVec[2]._vm_pu, chain.nodeVec[end]._vm_pu; atol = 1e-6)
+      @test abs(plain.nodeVec[2]._vm_pu - chain.nodeVec[end]._vm_pu) > 5e-3
+      # the middle of the line is bus 150 of the chain
+      along = long_line_voltage(one, 1)
+      @test isapprox(along.vm_pu[51], chain.nodeVec[151]._vm_pu; atol = 1e-6)
+      if load == 0.0
+        @test isapprox(one.nodeVec[2]._vm_pu, 1.0 / abs(cosh(sqrt(z * y))); atol = 1e-8)
+      else
+        # below the natural load the highest voltage is inside the line
+        @test 0.0 < along.at < 1.0 && along.vm_max_pu > one.nodeVec[2]._vm_pu + 1e-3
+      end
+    end
+    one = line_net(1)
+    totals = branch_parameters(one, 1)
+    set_line_model!(one, 1, :distributed)
+    data = long_line_data(one, 1)
+    @test isapprox(data.electrical_length_deg, 36.56; atol = 0.01) && isapprox(data.natural_load_MW, 588.0; atol = 1.0) && isapprox(data.x_change_pct, 7.0; atol = 0.05)
+    @test branch_parameters(one, 1) == totals && one.branchVec[1].x_pu < 0.94 * totals.x
+
+    # the case file has the totals and the mark, and reads back as it was;
+    # a file for power-grid-model alone has the exact pi circuit instead
+    root = Sparlectra.net_to_scf(one)
+    row = only(root["data"]["line"])
+    @test isapprox(row["x1"], 156.0; rtol = 1e-12) && isapprox(row["c1"], 13.8e-9 * 600.0; rtol = 1e-12)
+    @test root["sparlectra"]["extra"][string(row["id"])]["line_model"] == "distributed"
+    back = Sparlectra.scf_to_net(root)
+    @test back.distributed_lines == one.distributed_lines && back.branchVec[1].x_pu == one.branchVec[1].x_pu && back.branchVec[1].b_pu == one.branchVec[1].b_pu
+    @test Sparlectra.net_to_scf(back) == root
+    pgm = @test_logs (:warn, r"strict_pgm") match_mode = :any Sparlectra.scf_to_net(Sparlectra.net_to_scf(one; strict_pgm = true))
+    @test isempty(pgm.distributed_lines) && isapprox(pgm.branchVec[1].x_pu, one.branchVec[1].x_pu; rtol = 1e-12) && isapprox(pgm.branchVec[1].b_pu, one.branchVec[1].b_pu; rtol = 1e-12)
+    root["sparlectra"]["extra"][string(row["id"])]["line_model"] = "wave"
+    @test_throws ArgumentError Sparlectra.scf_to_net(root)
+
+    # a value set by hand is a total of the line
+    Sparlectra._apply_branch_parameters!(one, ["1.x=0.2"], id -> id == "1" ? 1 : 0)
+    @test branch_parameters(one, 1).x == 0.2 && isapprox(one.branchVec[1].x_pu, imag(long_line_pi(totals.r + 0.2im, im * totals.b).z); rtol = 1e-12)
+    # back to the plain pi circuit, and what cannot take the model
+    set_line_model!(one, 1, :pi)
+    @test isempty(one.distributed_lines) && one.branchVec[1].x_pu == 0.2 && one.branchVec[1].b_pu == totals.b
+    @test_throws ArgumentError set_line_model!(one, 1, :wave)
+    addBus!(net = one, busName = "LV", vn_kV = 110.0)
+    add2WTrafo!(net = one, fromBus = "B1", toBus = "LV", sn_mva = 200.0, vk_percent = 13.0, vkr_percent = 0.4, pfe_kw = 80.0, i0_percent = 0.08)
+    @test_throws ArgumentError set_line_model!(one, 2, :distributed)
+    @test long_line_data(one, 2) === nothing
+    # the mark follows its line when a branch before it is removed
+    two = set_line_model!(line_net(2), 2, :distributed)
+    removeBranch!(net = two, branchNr = 1)
+    @test collect(keys(two.distributed_lines)) == [1]
   end)() end
 
   # Y11 = y_ser + (g + jb)/2 and Y12 = -y_ser by hand; the second row is

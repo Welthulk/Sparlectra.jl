@@ -2,11 +2,11 @@
 # case: sp_case188.scf.json
 # generator: Sparlectra measurement generator, seed=20260988
 # noise: gaussian per-type stddev (measurementStdDevs)
-# converted from sp_case188.measurements.csv (measurement CSV v1): 564 row(s), 0 not converted
+# converted from sp_case188.measurements.csv (measurement CSV v1): 576 row(s), 0 not converted
 timestamp,measurement_mrid,terminal_mrid,node_mrid,type,value,sigma,source,valid
 ,,,Lindmoor_380,U,389.5523222,1.9000000000000001,converted;v1,true
-,,,Lindmoor_380,P,-74.1467542,1.0,converted;v1,true
-,,,Lindmoor_380,Q,31.9012244,1.0,converted;v1,true
+,,,Lindmoor_380,P,-51.9858813,1.0,converted;v1,true
+,,,Lindmoor_380,Q,-149.483044,1.0,converted;v1,true
 ,,,Birkloh_380,U,384.336389,1.9000000000000001,converted;v1,true
 ,,,Birkloh_380,P,-59.3469697,1.0,converted;v1,true
 ,,,Birkloh_380,Q,0.252773401,1.0,converted;v1,true
@@ -568,3 +568,15 @@ timestamp,measurement_mrid,terminal_mrid,node_mrid,type,value,sigma,source,valid
 ,,,Eicheck_20,U,19.7979367399999995,0.1,converted;v1,true
 ,,,Eicheck_20,P,-1.0493346,1.0,converted;v1,true
 ,,,Eicheck_20,Q,-0.350559365,1.0,converted;v1,true
+,,,Falkkamp_380,U,383.94550960000004,1.9000000000000001,converted;v1,true
+,,,Falkkamp_380,P,1.30268748,1.0,converted;v1,true
+,,,Falkkamp_380,Q,1.40176776,1.0,converted;v1,true
+,,,Falkkamp_110,U,110.74398939999999,0.55,converted;v1,true
+,,,Falkkamp_110,P,-1.05674915,1.0,converted;v1,true
+,,,Falkkamp_110,Q,-0.710806565,1.0,converted;v1,true
+,,,Bornheim_110,U,113.28315570000001,0.55,converted;v1,true
+,,,Bornheim_110,P,-0.0598907939,1.0,converted;v1,true
+,,,Bornheim_110,Q,0.779754895,1.0,converted;v1,true
+,,,Bornheim_20,U,20.2190708,0.1,converted;v1,true
+,,,Bornheim_20,P,-19.6023299,1.0,converted;v1,true
+,,,Bornheim_20,Q,-6.61728092,1.0,converted;v1,true

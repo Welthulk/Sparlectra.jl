@@ -1249,7 +1249,7 @@ function run_scf_tests()
       f = joinpath(dir, "changed.scf.json")
       cache = Sparlectra.DocumentCache()
       count_buses(source) = (cp(source, f; force = true); length(Sparlectra.with_document_cache(() -> redirect_stdout(() -> Sparlectra.import_case(f, config(f, String[])).net, devnull), cache).nodeVec))
-      @test count_buses(f14) == 14 && count_buses(f188) == 188
+      @test count_buses(f14) == 14 && count_buses(f188) == 192
     end
   end)() end
 
