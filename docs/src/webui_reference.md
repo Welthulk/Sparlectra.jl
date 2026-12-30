@@ -381,7 +381,9 @@ fault at this bus alone and shows `Ik''`, `ip` and `Sk''` in the box, maximum
 and minimum case, the same values as the **Short circuit** run of the whole
 case. A second table lists what feeds the fault: the lines, transformers and
 sources at the bus with their currents
-([What feeds the fault](@ref sc_contributions)). The switches, taps and values
+([What feeds the fault](@ref sc_contributions)), a third the currents through
+the closed couplers at the bus
+([Current through a coupler](@ref sc_coupler_currents)). The switches, taps and values
 are those of the run the diagram shows; changes that wait for **Recompute**
 are not part of it. No run is started and no file is written. **Assumptions**
 lists the source data that was missing and replaced by a default, and a line

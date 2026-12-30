@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 235" font-family="DejaVu Sans, Arial, sans-serif" font-size="14">
+  <!-- file: docs/src/assets/sc_coupler_current.svg -->
+  <!-- purpose: the current through a closed coupler at a fault on one of its busbars (docs/src/short_circuit.md); symbols as in sc_closed_links.svg -->
+  <defs>
+    <marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#c0392b"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="520" height="235" fill="#ffffff"/>
+  <rect x="8" y="10" width="504" height="215" rx="6" fill="#f7f4ec"/>
+  <text x="260" y="32" text-anchor="middle" font-size="14" fill="#2c3e50" font-weight="bold">Fault at B1, closed coupler to B2</text>
+  <text x="260" y="212" text-anchor="middle" font-size="12" fill="#5d6d7e">the coupler carries what arrives at B2</text>
+  <!-- busbars and coupler -->
+  <line x1="170" y1="74" x2="170" y2="126" stroke="#2c3e50" stroke-width="5"/>
+  <line x1="350" y1="74" x2="350" y2="126" stroke="#2c3e50" stroke-width="5"/>
+  <text x="170" y="66" text-anchor="middle" font-size="12" fill="#2c3e50" font-weight="bold">B1</text>
+  <text x="350" y="66" text-anchor="middle" font-size="12" fill="#2c3e50" font-weight="bold">B2</text>
+  <line x1="170" y1="100" x2="247" y2="100" stroke="#2c3e50" stroke-width="2"/>
+  <line x1="247" y1="100" x2="273" y2="100" stroke="#2c3e50" stroke-width="2"/>
+  <circle cx="247" cy="100" r="3" fill="#2c3e50"/>
+  <circle cx="273" cy="100" r="3" fill="#2c3e50"/>
+  <line x1="273" y1="100" x2="350" y2="100" stroke="#2c3e50" stroke-width="2"/>
+  <!-- fault -->
+  <line x1="170" y1="100" x2="110" y2="100" stroke="#2c3e50" stroke-width="2"/>
+  <path d="M110,100 L98,92 L104,100 L90,100 L102,108 L96,100 z" fill="#c0392b"/>
+  <text x="84" y="88" text-anchor="middle" font-size="12" fill="#c0392b" font-weight="bold">fault</text>
+  <!-- machine at B1 -->
+  <line x1="170" y1="126" x2="170" y2="150" stroke="#2c3e50" stroke-width="2"/>
+  <circle cx="170" cy="164" r="14" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  <text x="170" y="169" text-anchor="middle" font-size="13" fill="#2c3e50" font-weight="bold">G</text>
+  <!-- machine and line at B2 -->
+  <line x1="350" y1="126" x2="350" y2="150" stroke="#2c3e50" stroke-width="2"/>
+  <circle cx="350" cy="164" r="14" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  <text x="350" y="169" text-anchor="middle" font-size="13" fill="#2c3e50" font-weight="bold">G</text>
+  <line x1="350" y1="100" x2="460" y2="100" stroke="#2c3e50" stroke-width="2"/>
+  <rect x="400" y="90" width="36" height="20" fill="#ffffff" stroke="#2c3e50" stroke-width="2"/>
+  <!-- currents -->
+  <line x1="182" y1="152" x2="182" y2="132" stroke="#c0392b" stroke-width="2" marker-end="url(#tip)"/>
+  <text x="190" y="147" font-size="12" fill="#c0392b">I₁</text>
+  <line x1="362" y1="152" x2="362" y2="132" stroke="#c0392b" stroke-width="2" marker-end="url(#tip)"/>
+  <text x="370" y="147" font-size="12" fill="#c0392b">I₂</text>
+  <line x1="392" y1="84" x2="366" y2="84" stroke="#c0392b" stroke-width="2" marker-end="url(#tip)"/>
+  <text x="379" y="76" text-anchor="middle" font-size="12" fill="#c0392b">I₃</text>
+  <line x1="300" y1="116" x2="220" y2="116" stroke="#c0392b" stroke-width="2" marker-end="url(#tip)"/>
+  <text x="260" y="134" text-anchor="middle" font-size="12" fill="#c0392b" font-weight="bold">I₂ + I₃</text>
+</svg>

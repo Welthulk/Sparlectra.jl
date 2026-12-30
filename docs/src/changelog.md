@@ -1,3 +1,10 @@
+# Version 2.4.3 - 2026-12-30
+
+Current through a coupler at a short circuit.
+
+- **Added:** A short circuit with `contributions = true` and the box of a bus on the line diagram list the currents through the closed couplers at the bus. See [Current through a coupler](@ref sc_coupler_currents) (SparlectraApp 2.4.3).
+- **Changed:** The current of a line or transformer that feeds a fault includes what converters elsewhere feed through it. The row `other converters` is left only in an island fed by converters alone.
+
 # Version 2.4.2 - 2026-12-29
 
 Short circuit at a bus of the line diagram.

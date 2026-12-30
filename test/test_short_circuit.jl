@@ -104,21 +104,39 @@ function run_short_circuit_tests()
       z_line = 0.01 + 0.1im
       # transformer and machine (x 0.4 pu, R_Gf 0.07 x) seen from the tap side
       z_unit = 1.05^2 * (0.01 + 0.2im + 0.028 + 0.4im)
-      r = runShortCircuit!(net, sc; buses = ["F2", "Q"], contributions = true)
+      r = runShortCircuit!(net, sc; buses = ["F2", "Q", "F1"], contributions = true)
       at(bus) = Dict(f.kind => f for f in r.contributions if f.bus == bus)
       f2, q = at("F2"), at("Q")
       @test f2[:line].ik_kA ≈ 1.1 / abs(z_feeder + z_line) * to_kA rtol = 1e-9
       @test f2[:transformer].ik_kA ≈ 1.1 / abs(z_unit) * to_kA rtol = 1e-9
       @test f2[:converter].ik_kA ≈ 1.1 * 0.2 * to_kA rtol = 1e-9
       @test q[:feeder].ik_kA ≈ 1.1 / abs(z_feeder) * to_kA rtol = 1e-9
-      @test q[:line].ik_kA ≈ 1.1 / abs(z_line + z_unit) * to_kA rtol = 1e-9
+      # the line to Q also carries the part of the converter at F1 that the
+      # unit does not take, in phase with the fault current at Q
+      at_q = 1.1 / z_feeder + 1.1 / (z_line + z_unit)
+      @test Set(keys(q)) == Set([:feeder, :line])
+      @test q[:line].ik_kA ≈ abs(1.1 / (z_line + z_unit) + 0.22 * abs(z_unit / (z_line + z_unit)) * at_q / abs(at_q)) * to_kA rtol = 1e-9
       @test (f2[:line].busbar, f2[:line].remote_bus, f2[:transformer].busbar, f2[:transformer].remote_bus) == ("F1", "Q", "F2", "G")
       for row in r.rows
         @test sum(f.share_kA for f in r.contributions if f.bus == row.bus) ≈ row.ik_kA rtol = 1e-9
         # the converter states its current, so nothing is assumed
         @test !row.contains_defaulted_data
       end
-      @test isempty(runShortCircuit!(net, sc).contributions)
+      # the coupler carries what arrives at the other busbar: line and
+      # converter for a fault at F2, the transformer for one at F1
+      at_f = 1.1 / (z_feeder + z_line) + 1.1 / z_unit
+      through = Dict(f.bus => f for f in r.coupler_currents)
+      @test Set(keys(through)) == Set(["F1", "F2"])
+      @test (through["F2"].from_bus, through["F2"].to_bus, through["F1"].from_bus, through["F1"].to_bus) == ("F1", "F2", "F2", "F1")
+      @test through["F2"].ik_kA ≈ abs(1.1 / (z_feeder + z_line) + 0.22 * at_f / abs(at_f)) * to_kA rtol = 1e-9
+      @test through["F1"].ik_kA ≈ 1.1 / abs(z_unit) * to_kA rtol = 1e-9
+      @test !through["F1"].ring
+      plain = runShortCircuit!(net, sc)
+      @test isempty(plain.contributions) && isempty(plain.coupler_currents)
+      # a second coupler beside the first: a ring, each carries half
+      addLink!(net = net, fromBus = "F1", toBus = "F2")
+      halves = runShortCircuit!(net, sc; buses = ["F1"], contributions = true).coupler_currents
+      @test length(halves) == 2 && all(f -> f.ring && isapprox(f.ik_kA, through["F1"].ik_kA / 2; rtol = 1e-9), halves)
     end)() end
 
     run_short_circuit_parallel_tests()
