@@ -1470,6 +1470,17 @@ function _scf_net_from_case(case::SCFCase; f_nom_default::Float64 = model_config
     net.layout = _scf_read_layout(spar.layout, (node = node_index_by_id, branch = branch_index_by_id, link = link_index_by_id, unit = prosumer_index_by_id, shunt = shunt_index_by_id))
   end
 
+  # --- lines with distributed parameters (extra.line_model) ---------------
+  # The file has the total values of the line; the mark makes the branch the
+  # pi circuit that is exact at both ends. After the controllers, because a
+  # line whose impedance a controller moves cannot take it.
+  for (id, k) in branch_index_by_id
+    model = _scf_get(_scf_get(extra, string(id), Dict{String,Any}()), "line_model", "pi")
+    model == "pi" && continue
+    model == "distributed" || throw(ArgumentError("SCF: extra.line_model of branch $(id) must be \"distributed\" or \"pi\", got $(repr(model))."))
+    set_line_model!(net, k, :distributed)
+  end
+
   _apply_tap_positions!(net, tap_positions, id -> get(branch_index_by_id, something(tryparse(Int, id), 0), 0))
   _apply_branch_parameters!(net, branch_parameters, id -> get(branch_index_by_id, something(tryparse(Int, id), 0), 0))
   _apply_unit_setpoints!(net, unit_setpoints, id -> get(prosumer_index_by_id, something(tryparse(Int, id), 0), 0))

@@ -16,8 +16,9 @@
 # Date: 22.05.2023
 # file: src/equicircuit.jl
 # purpose: equivalent-circuit and per-unit conversion helpers: tap and phase
-#          tap changer ratio/correction math, toPU_RXBG/fromPU_RXBG, and
-#          admittance matrix assembly via createYBUS
+#          tap changer ratio/correction math, toPU_RXBG/fromPU_RXBG, the pi
+#          circuit of a long line (long_line_pi), and admittance matrix
+#          assembly via createYBUS
 
 """
     cubicSplineCoefs(x::Vector{Float64}, y::Vector{Float64})::Tuple{Vector{Float64}, Vector{Float64}, Vector{Float64}, Vector{Float64}}
@@ -750,6 +751,33 @@ function fromPU_RXBG(; r_pu::T, x_pu::T, g_pu::Union{Nothing,T} = nothing, b_pu:
   b = isnothing(b_pu) ? zero(T) : b_pu * y_base
 
   return r, x, b, g
+end
+
+# sinh(t)/t and tanh(t/2)/(t/2) as functions of t² = z·y, so that no square
+# root has to choose a branch; the series for a short line, where the closed
+# form loses digits
+function _line_factors(t2::ComplexF64)::Tuple{ComplexF64,ComplexF64}
+  abs(t2) < 1e-4 && return (1.0 + t2 / 6.0 + t2^2 / 120.0 + t2^3 / 5040.0, 1.0 - t2 / 12.0 + t2^2 / 120.0 - 17.0 * t2^3 / 20160.0)
+  t = sqrt(t2)
+  return (sinh(t) / t, tanh(t / 2.0) / (t / 2.0))
+end
+
+"""
+    long_line_pi(z, y) -> (z, y, series_factor, shunt_factor)
+
+The pi circuit of a uniform line with distributed parameters, exact at both
+ends. `z` is the total series impedance and `y` the total shunt admittance
+of the line, both in the same unit system. With `γl = sqrt(z·y)`
+
+- the series impedance is `z · sinh(γl)/(γl)`,
+- the shunt admittance, half at each end, is `y · tanh(γl/2)/(γl/2)`.
+
+A short line gives the factors 1, a 600 km overhead line at 50 Hz about
+0.93 and 1.035.
+"""
+function long_line_pi(z::Number, y::Number)
+  ks, kp = _line_factors(ComplexF64(z) * ComplexF64(y))
+  return (z = ComplexF64(z) * ks, y = ComplexF64(y) * kp, series_factor = ks, shunt_factor = kp)
 end
 
 """

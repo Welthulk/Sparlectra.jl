@@ -1284,7 +1284,7 @@
     },
     "meta": {
       "case_name": "sp_case14_qu",
-      "created_by": "Sparlectra 2.4.3",
+      "created_by": "Sparlectra 2.4.4",
       "f_nom": 50.0,
       "intended_calculations": ["power_flow", "short_circuit"],
       "notes": "Self-built Sparlectra demo network (sp_case14) plus one synchronous machine at Ilmrode_110 with a voltage-dependent Q(U) characteristic: three points in per unit, natural cubic spline, +-20 MVAr. Shows that the case file carries the characteristic (extra.<machine>.qu_control) and that the result names the machine as Q(U) in the Control column. The bus count in the name does not make it the IEEE case of that size; no data was taken from MATPOWER, DTF or any other source.",

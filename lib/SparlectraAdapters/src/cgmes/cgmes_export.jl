@@ -1145,6 +1145,12 @@ function writeEQFile(net::Sparlectra.Net, ctx::CGMESContext, path::AbstractStrin
       lname = line.comp.cName
       vn = line.comp.cVN
       r, x, b, g = lineParamsOhm(net, line)
+      # a line with distributed parameters is delivered as the pi circuit
+      # that is exact at both ends, which its branch holds
+      if haskey(net.distributed_lines, ctx.lineBranchIdx[i])
+        br = net.branchVec[ctx.lineBranchIdx[i]]
+        r, x, b, g = Sparlectra.fromPU_RXBG(r_pu = br.r_pu, x_pu = br.x_pu, g_pu = br.g_pu, b_pu = br.b_pu, v_kv = vn, baseMVA = net.baseMVA)
+      end
       if ctx.lineEquivalent[i]
         # the delivered r, x while the branch still is their model
         dv = _ebDeliveredValues(net, net.branchVec[ctx.lineBranchIdx[i]])

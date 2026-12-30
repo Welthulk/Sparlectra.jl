@@ -97,29 +97,65 @@ and applies the step with fixed or automatic damping.
 
 ### [Newton Update: Rectangular or Polar](@id newton_update)
 
-`power_flow.newton_update` selects how the step `Δx = (ΔV_r, ΔV_i)` is
-applied to every non-slack bus:
+The rectangular solver and a polar solver such as MATPOWER's `newtonpf`
+solve the same linear system (one Jacobian in different variables), so
+every bus receives the same correction `ΔV`. They differ in how it is
+applied, and `power_flow.newton_update` selects that. With
+`ΔV / V = a + jb` the step asks for a magnitude change by the fraction `a`
+and a turn by the angle `b`:
 
-| value | update | property |
+| value | new voltage | magnitude after the step |
 |---|---|---|
-| `rectangular` | `V ← V + ΔV` | A pure rotation `ΔV/V = jb` inflates the magnitude by `sqrt(1 + b²)`. |
-| `polar` (default) | `V ← V (1 + a) e^{jb}` with `ΔV/V = a + jb` | Magnitude times `\|1 + a\|`, angle plus `b`: exact for rotations and for scalings. |
+| `polar` (default) | `V (1 + a) e^{jb}` | `\|V\| \|1 + a\|`: exact for turns and for scalings |
+| `rectangular` | `V + ΔV = V (1 + a + jb)` | `\|V\| sqrt((1 + a)² + b²)`: a pure turn inflates it by `sqrt(1 + b²)` |
 
-The polar update gives $\lvert V_{new} \rvert = \lvert V \rvert \, \lvert 1 + a
-\rvert$. The implementation does not prevent a step with $a < -1$; such a
-step turns the voltage by an additional $\pi$ (the factor $1 + a$ is
-negative), and only for $a \ge -1$ is the magnitude $\lvert V \rvert (1 + a)$.
-Damping shortens the step before it is applied, which reduces $a$ with it.
+For small corrections the two agree. For a large turn they do not: a bus
+at 1.00 pu that has to turn by 60 degrees (1.05 rad) ends at 1.00 pu and 60
+degrees with the polar update, and at `1 + 1.05j`, 1.45 pu at 46 degrees,
+with the rectangular one. The paths can then end in different states, or
+only one of them converges. The polar update does not prevent a step with
+`a < -1`; the factor `1 + a` is then negative and turns the voltage by an
+additional 180 degrees. Damping (`autodamp`, the merit line search, the
+trust region) shortens the correction before it is applied, so every step
+control works with either update.
 
-Both updates solve the same power-flow equations with the same Newton
-Jacobian, but their iteration paths and convergence behaviour can differ:
-one may converge where the other does not, and where the equations have
-several solutions the two need not reach the same one. From a flat start
-on a large transmission case the difference decides convergence. Damping
-(`autodamp`, the merit line search, the trust region) scales the step
-before it is applied and works with either update. Example and
-measurements: [Newton update](newton_update.md); recipes per case:
+#### Why the flat start is where it matters
+
+A flat start sets every angle to the slack angle, so the first step is
+close to a DC power flow for the angles and turns whole regions by the
+solution angles at once (case9241pegase: -61 to +70 degrees). After that
+one step:
+
+| case | rectangular update | polar update |
+|---|---|---|
+| case9241pegase | 8185 of 9241 buses above 1.1 pu, the worst at 3.9 pu, PV buses up to 2.9 pu off their setpoints | every bus between 0.91 and 1.19 pu, PV buses on their setpoints |
+| case3120sp | 697 buses above 1.1 pu, the worst at 1.18 pu | 0.92 to 1.12 pu |
+| case2869pegase | 699 buses above 1.1 pu, the worst at 1.76 pu | 0.98 to 1.14 pu |
+
+From 8185 buses above 1.1 pu Newton does not come back on case9241pegase
+(mismatch 701, 3220, 3610, 7720, 1.2e5, 4.9e8, not converged after 19
+steps); with `polar` it converges in 6 iterations without damping.
+case3120sp converges in 6 iterations with either update, case2869pegase in
+7 with the rectangular and 6 with the polar one. On distribution feeders,
+whose angles are a few degrees, `polar` costs at most one iteration. From
+the stored voltages of a file the corrections are small and both updates
+reach the same state in the same number of steps. Recipes per case:
 [Start strategies by case](start_strategies.md).
+
+#### In use
+
+`rectangular` is the update of the releases up to 0.20.5 and stays for
+comparisons; with `polar` the rectangular Jacobian reproduces the iterates
+of MATPOWER's `newtonpf` step for step. In the Web UI the select sits in
+the Experimental block at the end of the Advanced options on the Settings
+page, greyed until "Enable experimental settings" is ticked.
+
+A PV bus is switched to PQ on the iterates along the way, so a different
+update can give a different switching sequence and, with binding limits, a
+different limited solution. The default `power_flow.qlimits.start_iter: 3`
+with `start_mode: iteration_or_auto` lets the iterate settle before the
+first switch and protects both updates
+([Q-limit Switching Strategy](q_limit_switching_strategy.md)).
 
 ### Automatic Rectangular Newton Damping
 

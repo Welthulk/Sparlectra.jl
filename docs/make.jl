@@ -350,7 +350,6 @@ makedocs(
     ],
     "Power Flow" => [
       "Solver" => "solver.md",
-      "Newton Update" => "newton_update.md",
       "Start Strategies by Case" => "start_strategies.md",
       "Q-limit Switching Strategy" => "q_limit_switching_strategy.md",
       "Power Limits" => "powerlimits.md",

@@ -400,6 +400,10 @@ a case file per leg. A value set there joins the list of changes, and
 a value the run was started with. The field **Branch parameters** on the Case
 page holds the list for every run of the case (`12.r=0.01; 12.rating=45`).
 
+The box of a line with [distributed parameters](@ref long_lines) shows the
+total values of the case file, its electrical length, its natural load and,
+after a run, the highest voltage along the line.
+
 The Web UI keeps the case computed last in memory, if it has a line diagram:
 the documents it read and the solved AC islands. A switching action then
 does not read the files again and solves only the islands it changes; the

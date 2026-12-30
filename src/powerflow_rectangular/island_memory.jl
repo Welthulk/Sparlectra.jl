@@ -76,7 +76,7 @@ end
 const _ISLAND_HASH_SKIPPED = [
   :linkVec, :switch_changes, :layout, :measurements, :sc_sources, :cgmes_ids, :hvdcLinks, :_import_config,
   :linesAC, :trafos, :machineControls, :tapModelNotices, :area_names, :matpower_branch_metadata,
-  :for001Contingencies, :matpowerDclineMetadata, :equivalent_branch_metadata, :control_result, :totalLosses,
+  :for001Contingencies, :matpowerDclineMetadata, :equivalent_branch_metadata, :distributed_lines, :control_result, :totalLosses,
   :totalBusPower, :_rectangular_pf_status, :_dc_pf_status, :_power_cache, :_se_link_rows, :_marked_iso,
 ]
 
